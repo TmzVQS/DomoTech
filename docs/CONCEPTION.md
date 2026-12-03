@@ -1,7 +1,8 @@
 # Entrepôt MacDroid — conception
 
-> État : **conception seulement**, aucun code. Rédigé le 2026-12-03 depuis le PC Bazzite.
-> Le développement se fera depuis le Mac.
+> Rédigé le 2026-12-03 depuis le PC Bazzite ; **v1.0 développée depuis le Mac** le même jour
+> (téléphone + ordinateur, statistiques des trois applis). Les écarts avec la conception
+> d'origine sont notés dans la section 12.
 
 ## 1. Le besoin
 
@@ -56,7 +57,7 @@ et elles n'ont pas à connaître Entrepôt.
 |---|---|---|---|---|
 | Moni-vie | choisi dans Réglages › Sauvegarde | `Moni-vie-AAAA-MM-JJ_HHhMM.monivie` (garde 7) | 1×/jour après une synchro | **Oui** : `MONIVIE1` + PBKDF2-SHA256 (210 000 it.) → AES-256-GCM, dans un zip `info.json` + `prefs.json` + `monivie.db` (SQLite) |
 | MeloDyx | choisi dans Réglages (sauvegarde auto) | `MeloDyx-auto-AAAA-MM-JJ.json` (garde 4) | **1×/semaine**, à l'ouverture de l'appli | **Non** : JSON en clair (`format: "melodyx-backup"`) |
-| NutriFood | à préciser **depuis le Mac** (le projet n'existe que là-bas) | ? | ? | ? |
+| NutriFood | choisi dans Plus › Sauvegarde (sauvegarde automatique, depuis la 1.1.2) | `Nutrifood-AAAA-MM-JJ.json` (garde 14, celle du jour est remplacée) | **1×/jour** (WorkManager) + à la main | **Non** : JSON en clair (`"type": "nutrifood-sauvegarde"`, `version: 1`) |
 
 Remarques :
 - Le téléphone ne garde que les 7 ou 4 dernières sauvegardes. **L'ordinateur
@@ -67,6 +68,32 @@ Remarques :
   pas pour lui.
 - Entrepôt envoie les fichiers **tels quels**, octet pour octet. Il ne les
   ouvre jamais.
+
+### Format NutriFood (`nutrifood-sauvegarde`, v1)
+
+Code de référence : TmzVQS/Nutrifood, `data/Backup.kt` (et `data/Stats.kt` pour
+les calculs de stats déjà faits sur le téléphone).
+
+```json
+{ "type": "nutrifood-sauvegarde", "version": 1, "date": "2026-12-03T20:00:00",
+  "tables": {
+    "journal": [{ "id", "day": "AAAA-MM-JJ", "meal": 0-3, "name", "grams",
+                  "json": "{\"kcal\":…,\"p\":…,\"g\":…,\"s\":…,\"l\":…,\"ags\":…,\"f\":…,\"sel\":…}",
+                  "source": "ciqual:<code>" | "produit:<code-barres>" | "recette:<id>" | null, "added" }],
+    "weight":  [{ "day", "kg" }],
+    "product": [{ "barcode", "json", "seen", "fav" }],
+    "shopping", "pantry", "plan": …
+  },
+  "reglages": { "profil": {…}, "objectifs": { "kcal", "p", "g", "l" }, "recettes": {…} },
+  "mesRecettes": [ … ] }
+```
+
+- Repas : 0 petit-déjeuner, 1 déjeuner, 2 dîner, 3 collations.
+- `json` d'une ligne du journal = valeurs **pour la quantité mangée** (pas pour
+  100 g), clés courtes : `p` protéines, `g` glucides, `s` sucres, `l` lipides,
+  `ags` acides gras saturés, `f` fibres, `sel`.
+- Une recette mangée a `grams = 0` et un nom en « Titre (×1,5) ».
+- Les objectifs sont des réglages typés : `{"kcal": {"t": "i", "v": 2210}}`.
 
 ## 4. Jumelage (une seule fois, par QR code)
 
@@ -214,9 +241,13 @@ et les chiffres clés du jour et de la semaine.
   titres sur une période ; heures de la journée où tu écoutes ; nouvelles
   découvertes (premier passage) ; playlists et leur contenu.
 
-**NutriFood** : format et vues à définir depuis le Mac (calories, macros,
-repas…). Le code doit déjà prévoir une « source » générique pour l'ajouter
-facilement.
+**NutriFood**
+- JSON `nutrifood-sauvegarde` (section 3), tout l'historique dans la dernière
+  sauvegarde.
+- Vues : mêmes que les statistiques de l'appli (jour, semaine, mois, année,
+  récapitulatif, calories par jour, protéines/glucides/lipides, repères fibres,
+  sucres, sel, fruits et légumes, repas, aliments fréquents, nouveaux aliments,
+  poids, comparatif), en grand.
 
 ### Crates prévues
 `eframe`/`egui`, `egui_plot`, `tray-icon`, `mdns-sd`, `axum` + `tokio` +
@@ -253,8 +284,8 @@ L'appli bureau ne dépend pas que du téléphone : elle **surveille un dossier**
 - Tout fichier de sauvegarde **déposé à la main** (glisser-déposer, Proton
   Drive, Syncthing, clé USB…) dans `~/Entrepôt MacDroid/À ranger/` est
   **reconnu tout seul** : par le magic `MONIVIE1` ou le nom `Moni-vie-*.monivie`,
-  par `"format": "melodyx-backup"` pour MeloDyx, et par la signature de NutriFood
-  (à définir). Il est alors rangé au bon endroit et pris en compte dans les stats.
+  par `"format": "melodyx-backup"` pour MeloDyx, et par `"type": "nutrifood-sauvegarde"`
+  (ou le nom `Nutrifood-*.json`) pour NutriFood. Il est alors rangé au bon endroit et pris en compte dans les stats.
 - Un fichier non reconnu reste où il est et l'appli l'indique (« fichier
   inconnu »).
 
@@ -295,13 +326,36 @@ mettre les sauvegardes dans ce dossier pour les consulter.
    (`SAUVEGARDE_PRETE`) ; MeloDyx en sauvegarde quotidienne.
 5. **v0.4 bureau** : stats MeloDyx (JSON simple, bon premier essai).
 6. **v0.5 bureau** : stats Moni-vie (déchiffrement + SQLite).
-7. **v0.6** : NutriFood (format à étudier sur le Mac).
+7. **v0.6** : stats NutriFood (format connu, section 3).
 8. **Plus tard** : Wake-on-LAN, réveil programmé, élagage, plusieurs
    ordinateurs, PDF médecin depuis l'ordinateur.
 
 ## 11. Questions encore ouvertes
 
-- Format et emplacement des sauvegardes de NutriFood (à regarder sur le Mac).
-- Le Mac est-il en Ethernet ou en Wi-Fi ? Ça décide si Wake-on-LAN est possible.
-- Y a-t-il une Apple TV ou un HomePod (proxy de veille) à la maison ?
-- Mises à jour automatiques avec un dépôt privé : jeton ou releases publiques ?
+- ~~Format et emplacement des sauvegardes de NutriFood~~ : réglé (section 3).
+- ~~Ethernet ou Wi-Fi ?~~ **Wi-Fi** : pas de Wake-on-LAN. → réveil programmé (section 12).
+- ~~Apple TV ou HomePod ?~~ **Non** : pas de proxy de veille, donc « en veille » et « éteint »
+  sont indiscernables ; le téléphone affiche « injoignable ».
+- ~~Mises à jour avec un dépôt privé ?~~ Le dépôt est **public** : mises à jour depuis les
+  releases GitHub (téléphone : installation directe ; ordinateur : bandeau « Télécharger »).
+
+## 12. Ce qui a été fait (v1.0)
+
+- **Version unique** pour le téléphone et l'ordinateur (tag `vX.Y.Z`) ; `scripts/release.sh`
+  signe l'APK sur le Mac, l'action GitHub `bureau.yml` ajoute `.dmg` (universel), `.exe`,
+  `.AppImage` + `.zsync`.
+- **Réveil programmé** (Mac seulement pour l'instant) : `pmset repeat wakeorpoweron` à 3 h ;
+  l'Entrepôt empêche la veille pendant 20 min après ; `reveilProgramme` est annoncé dans
+  `/v1/etat` et le téléphone programme un envoi à l'heure du réveil + 5 min.
+- **Signal immédiat** : NutriFood 1.1.3, MeloDyx 1.4.1 (qui passe aussi en sauvegarde
+  quotidienne) ; Moni-vie : code poussé, à publier depuis le PC (clé de signature). Il faut
+  déclarer `<queries><package android:name="app.entrepot"/></queries>` dans l'appli qui
+  envoie, sinon Android 11+ bloque la diffusion.
+- **Dépôt** (≥ 1.0.6) trouve ce dépôt grâce à l'étiquette GitHub `android` (langage
+  principal : Rust).
+- **Emplacement du dossier** réglable : tout est déplacé (renommage, ou copie vérifiée vers
+  un autre disque), sans redémarrer.
+- **Pas d'icône de zone de notification sous Linux** (elle demanderait GTK) : la fenêtre
+  reste ouverte.
+- Écart : `zxing-android-embedded` comme prévu ; jumelage aussi possible par le lien
+  `entrepot://jumeler?…` (copié depuis l'ordinateur), pratique sans caméra.

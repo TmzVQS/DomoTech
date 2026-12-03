@@ -1,0 +1,53 @@
+//! Entrepôt MacDroid : reçoit par le Wi-Fi les sauvegardes du téléphone et les garde.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use entrepot::app::{default_root, EntrepotApp, Keep};
+use entrepot::pairing::Identity;
+use entrepot::services;
+use entrepot::state::Shared;
+use entrepot::store::Store;
+use std::sync::Arc;
+
+fn main() -> eframe::Result {
+    let dirs = directories::ProjectDirs::from("app", "entrepot", "Entrepot MacDroid");
+    let config = dirs.as_ref().map(|d| d.config_dir().join("entrepot.json")).unwrap_or_else(|| default_root().join(".entrepot.json"));
+    let mut identity = Identity::load_or_create(&config, &services::friendly_name(), &format!("{}.local", services::host_name())).expect("identité");
+    // Le nom suit celui de l'ordinateur (s'il a été renommé)
+    let nom = services::friendly_name();
+    if identity.nom != nom {
+        identity.nom = nom;
+        let _ = identity.save(&config);
+    }
+    let root = identity.dossier.clone().unwrap_or_else(default_root);
+    let store = Store::new(&root);
+    let _ = store.ensure();
+    let shared = Arc::new(Shared::new(Some(root.join("journal.log"))));
+
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().worker_threads(2).build().expect("tokio");
+    let ctx = services::context(&identity, store.clone(), shared.clone());
+    let token = ctx.token.clone();
+    let wake = ctx.wake.clone();
+    let running = services::start(&runtime, &identity, ctx, shared.clone());
+    if running.port != identity.port {
+        identity.port = running.port;
+        let _ = identity.save(&config);
+        shared.log(format!("Port {} déjà pris : l'Entrepôt écoute sur le port {}", identity.port, running.port));
+    }
+    let watcher = services::watch_inbox(store.clone(), shared.clone());
+    services::keep_awake_after_wake(wake.clone(), shared.clone());
+    // Lancé à l'ouverture de session : directement dans la barre de menus, sans fenêtre
+    let hidden = std::env::args().any(|a| a == "--cache");
+    shared.log("Entrepôt démarré, prêt à recevoir");
+
+    let options = eframe::NativeOptions {
+        viewport: eframe::egui::ViewportBuilder::default().with_title("Entrepôt MacDroid").with_inner_size([1080.0, 760.0]).with_min_inner_size([760.0, 520.0])
+            .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon-256.png")).unwrap_or_default()),
+        ..Default::default()
+    };
+    let keep = Keep { runtime, running, watcher };
+    eframe::run_native(
+        "Entrepôt MacDroid",
+        options,
+        Box::new(move |cc| Ok(Box::new(EntrepotApp::new(cc, store, shared, identity, config, token, wake, keep, hidden)))),
+    )
+}

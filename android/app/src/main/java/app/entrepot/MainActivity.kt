@@ -1,0 +1,82 @@
+package app.entrepot
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import app.entrepot.data.Computer
+import app.entrepot.ui.DarkColors
+import app.entrepot.ui.HomeScreen
+import app.entrepot.ui.LightColors
+import app.entrepot.work.SyncWorker
+import app.entrepot.ui.JournalScreen
+import app.entrepot.ui.Onboarding
+import app.entrepot.ui.SettingsScreen
+
+class MainActivity : ComponentActivity() {
+    override fun onStart() { super.onStart(); (application as EntrepotApp).updater.onAppVisible() }
+    override fun onStop() { super.onStop(); (application as EntrepotApp).updater.onAppHidden() }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handleLink(intent)
+    }
+
+    /** Lien `entrepot://jumeler?…` : jumelage direct avec l'ordinateur. */
+    private fun handleLink(intent: android.content.Intent?) {
+        val text = intent?.dataString ?: return
+        val app = application as EntrepotApp
+        val c = Computer.parse(text) ?: return
+        app.store.setComputer(c)
+        app.store.log("Jumelé avec ${c.name}")
+        app.sync.let { s -> lifecycleScope.launch { s.check() } }
+        if (app.store.onboarded) SyncWorker.now(app)
+        intent.data = null
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        val app = application as EntrepotApp
+        handleLink(intent)
+        setContent {
+            val dark = isSystemInDarkTheme()
+            val scheme = if (dark) DarkColors else LightColors
+            MaterialTheme(colorScheme = scheme) {
+                Surface(Modifier.fillMaxSize(), color = scheme.background) {
+                    Box(Modifier.safeDrawingPadding()) {
+                        val revision by app.store.revision.collectAsStateWithLifecycle()
+                        val computer by app.store.computer.collectAsStateWithLifecycle()
+                        var screen by rememberSaveable { mutableStateOf("accueil") }
+                        @Suppress("UNUSED_EXPRESSION") revision
+                        if (computer == null || !app.store.onboarded) {
+                            Onboarding(app) { screen = "accueil" }
+                        } else {
+                            BackHandler(enabled = screen != "accueil") { screen = "accueil" }
+                            when (screen) {
+                                "reglages" -> SettingsScreen(app, onBack = { screen = "accueil" })
+                                "journal" -> JournalScreen(app, onBack = { screen = "accueil" })
+                                else -> HomeScreen(app, onSettings = { screen = "reglages" }, onJournal = { screen = "journal" })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

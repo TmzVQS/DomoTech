@@ -17,3 +17,5 @@ bureau/dist/
 # Données personnelles : jamais dans le dépôt
 *.monivie
 MeloDyx-*.json
+Nutrifood-*.json
+!**/testdata/**

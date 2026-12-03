@@ -1,0 +1,1046 @@
+//! La fenêtre : menu à gauche (accueil, statistiques des trois applis, jumelage, journal,
+//! réglages) et l'icône de la barre de menus.
+
+use crate::look::{self, card, card_title, pal};
+use crate::pairing::{pairing_uri, Identity};
+use crate::services::{host_name, local_ip, mac_addr};
+use crate::state::Shared;
+use crate::stats::{melodyx, monivie, nutrifood, Period, Report};
+use crate::store::{Source, Store};
+use crate::system;
+use chrono::{Local, NaiveDate};
+use eframe::egui::{self, RichText, Vec2};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::SystemTime;
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Page {
+    Home,
+    Stats(Source),
+    Pair,
+    Journal,
+    Settings,
+}
+
+/// Demandes venant du menu de la barre de menus (autre fil d'exécution).
+pub static MENU_REQUEST: AtomicU8 = AtomicU8::new(0);
+const REQ_OPEN: u8 = 1;
+const REQ_PAIR: u8 = 2;
+const REQ_QUIT: u8 = 3;
+
+/// Résultat d'un déplacement du dossier, rempli par le fil qui le fait.
+type MoveSlot = Arc<Mutex<Option<Result<PathBuf, String>>>>;
+
+const KEYRING: (&str, &str) = ("Entrepot MacDroid", "monivie");
+
+/// Tout ce qui doit rester vivant tant que l'appli tourne.
+pub struct Keep {
+    pub runtime: tokio::runtime::Runtime,
+    pub running: crate::services::Running,
+    pub watcher: Option<notify::RecommendedWatcher>,
+}
+
+/// Données lues dans la dernière sauvegarde d'une appli.
+#[derive(Clone)]
+enum Loaded {
+    NutriFood(Arc<nutrifood::Data>),
+    MeloDyx(Arc<melodyx::Data>),
+    MoniVie(Arc<monivie::Data>),
+}
+
+#[derive(Clone)]
+enum Load {
+    Loading,
+    Ready { data: Loaded, file: String, stamp: Option<SystemTime> },
+    NeedPassword { error: Option<String> },
+    Failed { error: String, file: String },
+}
+
+struct StatsView {
+    period: Period,
+    anchor: NaiveDate,
+    chart: usize,
+    /// Rapport calculé et ce qui l'a produit (période, jour, fichier).
+    cached: Option<((Period, NaiveDate, String), Report)>,
+}
+
+pub struct EntrepotApp {
+    page: Page,
+    store: Store,
+    shared: Arc<Shared>,
+    identity: Identity,
+    identity_file: PathBuf,
+    token: Arc<RwLock<String>>,
+    wake: Arc<RwLock<Option<String>>>,
+    port: u16,
+    qr: Option<(String, egui::TextureHandle)>,
+    confirm_new_pairing: bool,
+    quitting: bool,
+    tray: Option<Tray>,
+    loads: Arc<Mutex<HashMap<Source, Load>>>,
+    views: HashMap<Source, StatsView>,
+    password: String,
+    remember: bool,
+    autostart: bool,
+    message: Option<(String, bool)>,
+    update: Arc<Mutex<Option<system::Update>>>,
+    /// Déplacement du dossier en cours (résultat quand il est fini).
+    moving: Option<MoveSlot>,
+    _keep: Keep,
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+struct Tray {
+    _icon: tray_icon::TrayIcon,
+    status: tray_icon::menu::MenuItem,
+    last_status: String,
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+impl Tray {
+    fn set_status(&mut self, s: String) {
+        if self.last_status != s {
+            self.status.set_text(&s);
+            self.last_status = s;
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+struct Tray;
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+impl Tray {
+    fn set_status(&mut self, _s: String) {}
+}
+
+fn keyring_entry() -> Option<keyring::Entry> {
+    keyring::Entry::new(KEYRING.0, KEYRING.1).ok()
+}
+
+impl EntrepotApp {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(cc: &eframe::CreationContext, store: Store, shared: Arc<Shared>, mut identity: Identity, identity_file: PathBuf, token: Arc<RwLock<String>>,
+               wake: Arc<RwLock<Option<String>>>, keep: Keep, hidden: bool) -> Self {
+        let ctx = cc.egui_ctx.clone();
+        shared.on_change(move || ctx.request_repaint());
+        look::install(&cc.egui_ctx);
+        if cfg!(debug_assertions) && std::env::var("ENTREPOT_THEME").as_deref() == Ok("clair") {
+            cc.egui_ctx.set_theme(egui::Theme::Light);
+        }
+        let tray = make_tray(&cc.egui_ctx);
+        if hidden && tray.is_some() {
+            cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        }
+        // Premier lancement : l'Entrepôt démarre avec la session (c'est tout l'intérêt), réglable ensuite
+        if !identity.demarrage_regle {
+            let ok = system::set_autostart(true).is_ok();
+            identity.demarrage_regle = true;
+            let _ = identity.save(&identity_file);
+            if ok {
+                shared.log("L'Entrepôt se lancera à chaque ouverture de session (réglable dans Réglages)");
+            }
+        }
+        // Mise à jour disponible ?
+        let update = Arc::new(Mutex::new(None));
+        {
+            let (u, ctx) = (update.clone(), cc.egui_ctx.clone());
+            std::thread::spawn(move || {
+                if let Some(found) = system::check_update() {
+                    *u.lock().unwrap() = Some(found);
+                    ctx.request_repaint();
+                }
+            });
+        }
+        let port = keep.running.port;
+        let never = Source::ALL.iter().all(|s| store.files(*s).is_empty());
+        let today = Local::now().date_naive();
+        // Version de développement : page de départ choisie (captures d'écran, essais)
+        let start = if cfg!(debug_assertions) {
+            match std::env::var("ENTREPOT_PAGE").as_deref() {
+                Ok("nutrifood") => Some(Page::Stats(Source::NutriFood)),
+                Ok("melodyx") => Some(Page::Stats(Source::MeloDyx)),
+                Ok("monivie") => Some(Page::Stats(Source::MoniVie)),
+                Ok("jumeler") => Some(Page::Pair),
+                Ok("journal") => Some(Page::Journal),
+                Ok("reglages") => Some(Page::Settings),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let mut views: HashMap<Source, StatsView> = Source::ALL.iter().map(|s| (*s, StatsView { period: Period::Week, anchor: today, chart: 0, cached: None })).collect();
+        if cfg!(debug_assertions)
+            && let Ok(p) = std::env::var("ENTREPOT_PERIODE") {
+                let period = match p.as_str() { "jour" => Period::Day, "mois" => Period::Month, "annee" => Period::Year, _ => Period::Week };
+                views.values_mut().for_each(|v| v.period = period);
+            }
+        let mut app = EntrepotApp {
+            page: start.unwrap_or(if never { Page::Pair } else { Page::Home }),
+            store,
+            shared,
+            identity,
+            identity_file,
+            token,
+            wake,
+            port,
+            qr: None,
+            confirm_new_pairing: false,
+            quitting: false,
+            tray,
+            loads: Arc::new(Mutex::new(HashMap::new())),
+            views,
+            password: String::new(),
+            remember: true,
+            autostart: system::autostart_enabled(),
+            message: None,
+            update,
+            moving: None,
+            _keep: keep,
+        };
+        if cfg!(debug_assertions)
+            && let Ok(p) = std::env::var("ENTREPOT_DEPLACER") {
+                app.move_store(PathBuf::from(p), &cc.egui_ctx);
+            }
+        app
+    }
+
+    fn uri(&self) -> String {
+        let mut id = self.identity.clone();
+        id.port = self.port;
+        pairing_uri(&id, &format!("{}.local", host_name()), local_ip().as_deref(), mac_addr().as_deref())
+    }
+
+    fn qr_texture(&mut self, ctx: &egui::Context) -> egui::TextureHandle {
+        let uri = self.uri();
+        if let Some((u, t)) = &self.qr
+            && *u == uri {
+                return t.clone();
+            }
+        let code = qrcode::QrCode::new(uri.as_bytes()).expect("QR");
+        let w = code.width();
+        let border = 3;
+        let size = w + 2 * border;
+        let mut pixels = vec![egui::Color32::WHITE; size * size];
+        for y in 0..w {
+            for x in 0..w {
+                if code[(x, y)] == qrcode::Color::Dark {
+                    pixels[(y + border) * size + x + border] = egui::Color32::from_rgb(0x1d, 0x22, 0x28);
+                }
+            }
+        }
+        let tex = ctx.load_texture("qr", egui::ColorImage::new([size, size], pixels), egui::TextureOptions::NEAREST);
+        self.qr = Some((uri, tex.clone()));
+        tex
+    }
+
+    fn save_identity(&mut self) {
+        if let Err(e) = self.identity.save(&self.identity_file) {
+            self.shared.log(format!("Réglages non enregistrés : {e}"));
+        }
+    }
+
+    fn new_pairing(&mut self) {
+        self.identity.new_pairing();
+        self.save_identity();
+        *self.token.write().unwrap() = self.identity.jeton.clone();
+        self.qr = None;
+        self.shared.log("Nouveau QR code : le téléphone devra le scanner pour continuer à envoyer");
+    }
+
+    /// Pastille, titre, détail de l'état de réception.
+    fn status(&self, dark: bool) -> (egui::Color32, String, Option<String>) {
+        let p = look::palette(dark);
+        let s = self.shared.state.lock().unwrap();
+        if let Some(pb) = &s.problem {
+            (p.bad, "Problème".into(), Some(pb.clone()))
+        } else if let Some(r) = &s.receiving {
+            (p.accent, "Réception en cours".into(), Some(r.clone()))
+        } else {
+            (p.good, "Prêt à recevoir".into(), None)
+        }
+    }
+
+    // ------------------------------------------------------------------ chargement des sauvegardes
+
+    /// Lit la dernière sauvegarde d'une appli si elle a changé (en arrière-plan).
+    fn ensure_loaded(&mut self, src: Source, ctx: &egui::Context) {
+        let Some(path) = self.store.latest(src) else { return };
+        let stamp = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+        let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        {
+            let loads = self.loads.lock().unwrap();
+            match loads.get(&src) {
+                Some(Load::Loading) | Some(Load::NeedPassword { .. }) => return,
+                Some(Load::Ready { file: f, stamp: st, .. }) if *f == file && *st == stamp => return,
+                Some(Load::Failed { file: f, .. }) if *f == file => return,
+                _ => {}
+            }
+        }
+        let password = if src == Source::MoniVie {
+            let dev = if cfg!(debug_assertions) { std::env::var("ENTREPOT_MDP_TEST").ok() } else { None };
+            match dev.or_else(|| keyring_entry().and_then(|e| e.get_password().ok())) {
+                Some(p) => Some(p),
+                None => {
+                    self.loads.lock().unwrap().insert(src, Load::NeedPassword { error: None });
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+        self.start_load(src, path, file, stamp, password, false, ctx);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn start_load(&self, src: Source, path: PathBuf, file: String, stamp: Option<SystemTime>, password: Option<String>, remember: bool, ctx: &egui::Context) {
+        self.loads.lock().unwrap().insert(src, Load::Loading);
+        let (loads, ctx) = (self.loads.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let failed = |e: String| Load::Failed { error: e, file: file.clone() };
+            let result = (|| -> Result<Loaded, Load> {
+                let bytes = std::fs::read(&path).map_err(|e| failed(format!("Lecture impossible : {e}")))?;
+                Ok(match src {
+                    Source::NutriFood => Loaded::NutriFood(Arc::new(nutrifood::parse(&String::from_utf8_lossy(&bytes)).map_err(|e| failed(e.to_string()))?)),
+                    Source::MeloDyx => Loaded::MeloDyx(Arc::new(melodyx::parse(&String::from_utf8_lossy(&bytes)).map_err(|e| failed(e.to_string()))?)),
+                    Source::MoniVie => {
+                        let pw = password.clone().unwrap_or_default();
+                        let zip = monivie::decrypt(&bytes, &pw).map_err(|e| match e {
+                            monivie::Error::WrongPassword => Load::NeedPassword { error: Some(e.to_string()) },
+                            other => failed(other.to_string()),
+                        })?;
+                        let data = monivie::read(&zip).map_err(|e| failed(e.to_string()))?;
+                        if remember
+                            && let Some(e) = keyring_entry() {
+                                let _ = e.set_password(&pw);
+                            }
+                        Loaded::MoniVie(Arc::new(data))
+                    }
+                })
+            })();
+            let state = match result {
+                Ok(data) => Load::Ready { data, file: file.clone(), stamp },
+                Err(l) => l,
+            };
+            loads.lock().unwrap().insert(src, state);
+            ctx.request_repaint();
+        });
+    }
+
+    // ------------------------------------------------------------------ menu
+
+    fn sidebar(&mut self, ui: &mut egui::Ui) {
+        let p = pal(ui);
+        ui.add_space(20.0);
+        ui.horizontal(|ui| {
+            ui.add_space(8.0);
+            ui.label(RichText::new("Entrepôt").size(21.0).strong());
+        });
+        let (color, text, _) = self.status(ui.visuals().dark_mode);
+        ui.horizontal(|ui| {
+            ui.add_space(6.0);
+            look::dot(ui, color, 4.0);
+            ui.label(RichText::new(text).size(12.5).color(p.weak));
+        });
+        ui.add_space(20.0);
+        let mut item = |ui: &mut egui::Ui, page: Page, label: &str| {
+            let selected = self.page == page;
+            let b = egui::Button::new(RichText::new(label).color(if selected { p.accent } else { p.text }))
+                .fill(if selected { p.accent_soft } else { egui::Color32::TRANSPARENT })
+                .min_size(Vec2::new(ui.available_width(), 34.0))
+                .corner_radius(8);
+            if ui.add(b).clicked() {
+                self.page = page;
+            }
+        };
+        let heading = |ui: &mut egui::Ui, t: &str| {
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                ui.add_space(10.0);
+                ui.label(RichText::new(t).size(11.0).color(p.weak).strong());
+            });
+        };
+        ui.with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
+            ui.spacing_mut().item_spacing.y = 3.0;
+            ui.spacing_mut().button_padding = Vec2::new(12.0, 7.0);
+            item(ui, Page::Home, "Accueil");
+            heading(ui, "STATISTIQUES");
+            item(ui, Page::Stats(Source::NutriFood), "NutriFood");
+            item(ui, Page::Stats(Source::MeloDyx), "MeloDyx");
+            item(ui, Page::Stats(Source::MoniVie), "Moni-vie");
+            heading(ui, "ORDINATEUR");
+            item(ui, Page::Pair, "Jumeler un téléphone");
+            item(ui, Page::Journal, "Journal");
+            item(ui, Page::Settings, "Réglages");
+        });
+    }
+
+    fn update_banner(&mut self, ui: &mut egui::Ui) {
+        let u = self.update.lock().unwrap().clone();
+        if let Some(u) = u {
+            let p = pal(ui);
+            egui::Frame::new().fill(p.accent_soft).corner_radius(10).inner_margin(12).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(format!("Version {} disponible", u.version)).strong());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if look::primary(ui, "Télécharger").clicked() {
+                            system::open_url(&u.url);
+                        }
+                    });
+                });
+            });
+            ui.add_space(12.0);
+        }
+    }
+
+    // ------------------------------------------------------------------ pages
+
+    fn home(&mut self, ui: &mut egui::Ui) {
+        let p = pal(ui);
+        look::title(ui, "Accueil");
+        look::subtitle(ui, "Les sauvegardes du téléphone arrivent ici toutes seules, par le Wi-Fi de la maison.");
+        ui.add_space(18.0);
+        self.update_banner(ui);
+        let (color, text, detail) = self.status(ui.visuals().dark_mode);
+        let (phone_seen, address, last) = {
+            let s = self.shared.state.lock().unwrap();
+            (s.phone_seen, s.address.clone(), s.last.clone())
+        };
+        card(ui, |ui| {
+            ui.horizontal(|ui| {
+                look::dot(ui, color, 6.0);
+                ui.label(RichText::new(text).size(18.0).strong());
+            });
+            if let Some(d) = detail {
+                ui.label(d);
+            }
+            ui.label(RichText::new(match phone_seen {
+                Some(t) => format!("Téléphone vu {}", when(t)),
+                None => "Aucun téléphone ne s'est encore connecté : va dans « Jumeler un téléphone ».".into(),
+            }).color(p.weak));
+            if let Some(a) = address {
+                ui.label(RichText::new(format!("{} · {a}", self.identity.nom)).size(12.0).color(p.weak));
+            }
+        });
+        ui.add_space(14.0);
+        let gap = 12.0;
+        let cols = if ui.available_width() > 700.0 { 3 } else { 1 };
+        let w = (ui.available_width() - gap * (cols as f32 - 1.0)) / cols as f32;
+        const ORDER: [Source; 3] = [Source::NutriFood, Source::MeloDyx, Source::MoniVie];
+        for chunk in ORDER.chunks(cols) {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                for s in chunk {
+                    ui.allocate_ui_with_layout(Vec2::new(w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.set_width(w);
+                        card(ui, |ui| {
+                            ui.label(RichText::new(s.label()).size(16.0).strong());
+                            let n = self.store.files(*s).len();
+                            let latest = self.store.latest(*s);
+                            match (last.get(s), &latest) {
+                                (Some((t, _)), _) => {
+                                    ui.label(format!("Dernière sauvegarde reçue {}", when(*t)));
+                                }
+                                (None, Some(path)) => {
+                                    let t = std::fs::metadata(path).and_then(|m| m.modified()).ok().map(chrono::DateTime::<Local>::from);
+                                    ui.label(t.map(|t| format!("Dernière sauvegarde reçue {}", when(t))).unwrap_or_else(|| "Sauvegarde présente".into()));
+                                }
+                                _ => {
+                                    ui.label(RichText::new("Rien reçu pour l'instant").color(p.weak));
+                                }
+                            }
+                            ui.label(RichText::new(format!("{n} sauvegarde{} gardée{}", if n > 1 { "s" } else { "" }, if n > 1 { "s" } else { "" })).size(12.5).color(p.weak));
+                            ui.add_space(8.0);
+                            if ui.add_enabled(latest.is_some(), egui::Button::new("Voir les statistiques")).clicked() {
+                                self.page = Page::Stats(*s);
+                            }
+                        });
+                    });
+                }
+            });
+            ui.add_space(gap);
+        }
+        ui.add_space(2.0);
+        ui.horizontal(|ui| {
+            if ui.button("Ouvrir le dossier de l'Entrepôt").clicked() {
+                open_path(&self.store.root());
+            }
+            if ui.button("Ouvrir « À ranger »").on_hover_text("Une sauvegarde déposée ici (clé USB, cloud…) est reconnue et rangée toute seule.").clicked() {
+                open_path(&self.store.inbox());
+            }
+        });
+        ui.add_space(4.0);
+        ui.label(RichText::new("Astuce : une sauvegarde glissée dans « À ranger » est reconnue et rangée toute seule, même sans téléphone.").size(12.5).color(p.weak));
+    }
+
+    fn stats_page(&mut self, ui: &mut egui::Ui, src: Source) {
+        let p = pal(ui);
+        let ctx = ui.ctx().clone();
+        self.ensure_loaded(src, &ctx);
+        look::title(ui, src.label());
+        let load = self.loads.lock().unwrap().get(&src).cloned();
+        let Some(load) = load else {
+            look::subtitle(ui, "Aucune sauvegarde reçue pour l'instant.");
+            ui.add_space(16.0);
+            card(ui, |ui| {
+                ui.label(format!("Dès que le téléphone aura envoyé une sauvegarde {}, ses statistiques s'afficheront ici.", src.label()));
+                ui.label(RichText::new("Tu peux aussi glisser une sauvegarde dans le dossier « À ranger ».").color(p.weak));
+            });
+            return;
+        };
+        match load {
+            Load::Loading => {
+                look::subtitle(ui, "Lecture de la dernière sauvegarde…");
+                ui.add_space(24.0);
+                ui.spinner();
+            }
+            Load::Failed { error, .. } => {
+                look::subtitle(ui, "La dernière sauvegarde n'a pas pu être lue.");
+                ui.add_space(16.0);
+                card(ui, |ui| {
+                    ui.colored_label(p.bad, error);
+                });
+            }
+            Load::NeedPassword { error } => self.password_form(ui, src, error),
+            Load::Ready { data, file, .. } => {
+                look::subtitle(ui, &format!("D'après la dernière sauvegarde reçue : {file}"));
+                ui.add_space(16.0);
+                self.period_bar(ui, src);
+                ui.add_space(16.0);
+                let today = Local::now().date_naive();
+                let view = self.views.get_mut(&src).unwrap();
+                let key = (view.period, view.anchor, file.clone());
+                if view.cached.as_ref().map(|c| &c.0) != Some(&key) {
+                    let report = match &data {
+                        Loaded::NutriFood(d) => nutrifood::report(d, view.period, view.anchor, today),
+                        Loaded::MeloDyx(d) => melodyx::report(d, view.period, view.anchor, today),
+                        Loaded::MoniVie(d) => monivie::report(d, view.period, view.anchor, today),
+                    };
+                    view.chart = view.chart.min(report.charts.len().saturating_sub(1));
+                    view.cached = Some((key, report));
+                }
+                let report = view.cached.as_ref().unwrap().1.clone();
+                self.report(ui, src, &report);
+            }
+        }
+    }
+
+    fn password_form(&mut self, ui: &mut egui::Ui, src: Source, error: Option<String>) {
+        let p = pal(ui);
+        look::subtitle(ui, "Les sauvegardes Moni-vie sont chiffrées.");
+        ui.add_space(16.0);
+        card(ui, |ui| {
+            card_title(ui, "Mot de passe de sauvegarde", None);
+            ui.label("C'est celui choisi dans Moni-vie › Réglages › Sauvegarde. Il sert seulement à lire les sauvegardes sur cet ordinateur.");
+            ui.add_space(8.0);
+            let field = ui.add(egui::TextEdit::singleline(&mut self.password).password(true).hint_text("Mot de passe").desired_width(300.0));
+            ui.checkbox(&mut self.remember, "Le retenir dans le trousseau de l'ordinateur");
+            if let Some(e) = error {
+                ui.colored_label(p.bad, e);
+            }
+            ui.add_space(4.0);
+            let go = look::primary(ui, "Ouvrir").clicked() || (field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+            if go && !self.password.is_empty()
+                && let Some(path) = self.store.latest(src) {
+                    let stamp = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+                    let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let pw = std::mem::take(&mut self.password);
+                    self.start_load(src, path, file, stamp, Some(pw), self.remember, &ui.ctx().clone());
+                }
+        });
+    }
+
+    fn period_bar(&mut self, ui: &mut egui::Ui, src: Source) {
+        let p = pal(ui);
+        let today = Local::now().date_naive();
+        let view = self.views.get_mut(&src).unwrap();
+        ui.horizontal(|ui| {
+            let mut period = view.period;
+            look::segmented(ui, &mut period, &Period::ALL.map(|x| (x, x.label())));
+            if period != view.period {
+                view.period = period;
+                view.chart = 0;
+            }
+            ui.add_space(12.0);
+            let (from, to) = view.period.range(view.anchor);
+            if ui.add(egui::Button::new("‹").min_size(Vec2::new(32.0, 30.0))).on_hover_text("Période précédente").clicked() {
+                view.anchor = view.period.shift(view.anchor, -1);
+            }
+            ui.label(RichText::new(view.period.title(from, to)).size(15.5).strong());
+            if ui.add_enabled(to < today, egui::Button::new("›").min_size(Vec2::new(32.0, 30.0))).on_hover_text("Période suivante").clicked() {
+                view.anchor = view.period.shift(view.anchor, 1).min(today);
+            }
+            if to < today && ui.add(egui::Button::new(RichText::new("Aujourd'hui").color(p.accent)).frame(false)).clicked() {
+                view.anchor = today;
+            }
+        });
+    }
+
+    fn report(&mut self, ui: &mut egui::Ui, src: Source, r: &Report) {
+        let p = pal(ui);
+        let period = self.views[&src].period;
+        if !r.recap.is_empty() {
+            card(ui, |ui| {
+                card_title(ui, "Récapitulatif", None);
+                for line in &r.recap {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new("•").color(p.accent));
+                        ui.label(line);
+                    });
+                }
+            });
+            ui.add_space(12.0);
+        }
+        look::kpis(ui, &r.kpis, period.previous_label());
+        if !r.charts.is_empty() {
+            let view = self.views.get_mut(&src).unwrap();
+            let idx = view.chart.min(r.charts.len() - 1);
+            let c = &r.charts[idx];
+            let mut clicked = None;
+            card(ui, |ui| {
+                if r.charts.len() > 1 {
+                    egui::ComboBox::from_id_salt(("graph", src.id())).selected_text(RichText::new(&c.title).strong()).width(340.0).show_ui(ui, |ui| {
+                        for (i, ch) in r.charts.iter().enumerate() {
+                            ui.selectable_value(&mut view.chart, i, &ch.title);
+                        }
+                    });
+                } else {
+                    card_title(ui, &c.title, None);
+                }
+                ui.add_space(10.0);
+                clicked = look::chart(ui, c, 220.0);
+            });
+            if let Some(i) = clicked
+                && let (Some(d), false) = (c.bars[i].date, c.line) {
+                    view.period = if view.period == Period::Year { Period::Month } else { Period::Day };
+                    view.anchor = d;
+                    view.chart = 0;
+                }
+            ui.add_space(12.0);
+        }
+        look::two_columns(ui, &r.sections);
+    }
+
+    fn pair(&mut self, ui: &mut egui::Ui) {
+        let p = pal(ui);
+        look::title(ui, "Jumeler un téléphone");
+        look::subtitle(ui, "Une seule fois : ensuite, tout se fait tout seul.");
+        ui.add_space(18.0);
+        let tex = self.qr_texture(ui.ctx());
+        let wide = ui.available_width() > 680.0;
+        let mut copied = false;
+        let uri = self.uri();
+        let steps = |ui: &mut egui::Ui, copied: &mut bool| {
+            for (n, t) in [
+                (1, "Installe « Entrepôt » sur ton téléphone Android (avec Dépôt ou depuis GitHub) et ouvre-le."),
+                (2, "Touche « Scanner le QR code de l'ordinateur » et vise ce code."),
+                (3, "Choisis les dossiers où Moni-vie, MeloDyx et NutriFood rangent leurs sauvegardes."),
+            ] {
+                ui.horizontal_top(|ui| {
+                    egui::Frame::new().fill(p.accent_soft).corner_radius(12).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
+                        ui.label(RichText::new(n.to_string()).strong().color(p.accent));
+                    });
+                    ui.add(egui::Label::new(t).wrap());
+                });
+                ui.add_space(8.0);
+            }
+            ui.label(RichText::new("Le téléphone et l'ordinateur doivent être sur le même Wi-Fi. Les envois sont chiffrés et ne quittent jamais la maison.").size(12.5).color(p.weak));
+            ui.add_space(8.0);
+            if ui.button("Copier le lien (téléphone sans caméra)").clicked() {
+                ui.ctx().copy_text(uri.clone());
+                *copied = true;
+            }
+        };
+        card(ui, |ui| {
+            if wide {
+                ui.horizontal_top(|ui| {
+                    egui::Frame::new().fill(egui::Color32::WHITE).stroke(egui::Stroke::new(1.0, p.border)).corner_radius(12).inner_margin(12).show(ui, |ui| {
+                        ui.image((tex.id(), Vec2::splat(250.0)));
+                    });
+                    ui.add_space(20.0);
+                    ui.vertical(|ui| steps(ui, &mut copied));
+                });
+            } else {
+                ui.vertical_centered(|ui| {
+                    egui::Frame::new().fill(egui::Color32::WHITE).corner_radius(12).inner_margin(12).show(ui, |ui| {
+                        ui.image((tex.id(), Vec2::splat(230.0)));
+                    });
+                });
+                ui.add_space(14.0);
+                steps(ui, &mut copied);
+            }
+        });
+        if copied {
+            self.message = Some(("Lien copié : colle-le dans Entrepôt sur le téléphone.".into(), false));
+        }
+        if let Some((m, _)) = &self.message
+            && m.starts_with("Lien copié") {
+                ui.add_space(6.0);
+                ui.colored_label(p.good, m);
+            }
+        ui.add_space(12.0);
+        card(ui, |ui| {
+            card_title(ui, "Téléphone perdu ou changé ?", None);
+            ui.label("Crée un nouveau code : l'ancien téléphone ne pourra plus rien envoyer.");
+            ui.label(RichText::new(format!("Empreinte de sécurité de cet ordinateur : {}…", &self.identity.empreinte[..16])).size(12.5).color(p.weak));
+            ui.add_space(4.0);
+            if self.confirm_new_pairing {
+                ui.horizontal(|ui| {
+                    if ui.button(RichText::new("Oui, créer un nouveau code").color(p.bad)).clicked() {
+                        self.new_pairing();
+                        self.confirm_new_pairing = false;
+                    }
+                    if ui.button("Annuler").clicked() {
+                        self.confirm_new_pairing = false;
+                    }
+                });
+            } else if ui.button("Créer un nouveau code").clicked() {
+                self.confirm_new_pairing = true;
+            }
+        });
+    }
+
+    /// Choisir un nouvel emplacement : tout l'Entrepôt y est déplacé (en arrière-plan), sans redémarrer.
+    fn choose_folder(&mut self, ctx: &egui::Context) {
+        let current = self.store.root();
+        let start = current.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| current.clone());
+        let Some(chosen) = rfd::FileDialog::new().set_title("Où ranger l'Entrepôt ?").set_directory(&start).pick_folder() else { return };
+        self.move_store(crate::store::target_in(&chosen), ctx);
+    }
+
+    fn move_store(&mut self, target: PathBuf, ctx: &egui::Context) {
+        let current = self.store.root();
+        if target == current {
+            return;
+        }
+        let slot = Arc::new(Mutex::new(None));
+        self.moving = Some(slot.clone());
+        let (store, ctx) = (self.store.clone(), ctx.clone());
+        self.shared.log(format!("Déplacement de l'Entrepôt vers {}…", target.display()));
+        std::thread::spawn(move || {
+            let r = store.move_to(&target).map(|_| target).map_err(|e| e.to_string());
+            *slot.lock().unwrap() = Some(r);
+            ctx.request_repaint();
+        });
+    }
+
+    /// Fin d'un déplacement : on enregistre le nouvel emplacement et tout le reste le suit.
+    fn finish_move(&mut self) {
+        let Some(slot) = &self.moving else { return };
+        let Some(result) = slot.lock().unwrap().take() else { return };
+        self.moving = None;
+        match result {
+            Ok(new) => {
+                self.shared.set_log_file(Some(new.join("journal.log")));
+                if let Some(w) = self._keep.watcher.as_mut() {
+                    use notify::Watcher;
+                    let _ = w.watch(&self.store.inbox(), notify::RecursiveMode::NonRecursive);
+                }
+                self.identity.dossier = Some(new.clone());
+                self.save_identity();
+                self.loads.lock().unwrap().clear();
+                self.shared.log(format!("L'Entrepôt est maintenant dans {}", new.display()));
+                self.message = Some((format!("Entrepôt déplacé dans {}", new.display()), false));
+            }
+            Err(e) => {
+                self.shared.log(format!("Déplacement impossible : {e}"));
+                self.message = Some((format!("Déplacement impossible : {e}"), true));
+            }
+        }
+    }
+
+    fn journal(&mut self, ui: &mut egui::Ui) {
+        let p = pal(ui);
+        look::title(ui, "Journal");
+        look::subtitle(ui, "Ce qui s'est passé récemment.");
+        ui.add_space(18.0);
+        let entries = self.shared.state.lock().unwrap().journal.clone();
+        card(ui, |ui| {
+            if entries.is_empty() {
+                ui.label(RichText::new("Rien pour l'instant.").color(p.weak));
+            }
+            for (i, (t, msg)) in entries.iter().enumerate() {
+                if i > 0 {
+                    ui.add_space(2.0);
+                    ui.separator();
+                }
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(t.format("%d/%m %H:%M").to_string()).size(12.5).color(p.weak));
+                    ui.label(msg);
+                });
+            }
+        });
+    }
+
+    fn settings(&mut self, ui: &mut egui::Ui) {
+        let p = pal(ui);
+        look::title(ui, "Réglages");
+        ui.add_space(18.0);
+        self.update_banner(ui);
+        if let Some((m, err)) = self.message.clone()
+            && !m.starts_with("Lien copié") {
+                ui.colored_label(if err { p.bad } else { p.good }, m);
+                ui.add_space(8.0);
+            }
+        card(ui, |ui| {
+            card_title(ui, "Démarrage", None);
+            let mut on = self.autostart;
+            if ui.checkbox(&mut on, "Lancer l'Entrepôt à l'ouverture de session").changed() {
+                match system::set_autostart(on) {
+                    Ok(()) => self.autostart = on,
+                    Err(e) => self.message = Some((format!("Démarrage non modifié : {e}"), true)),
+                }
+            }
+            ui.label(RichText::new("Il démarre alors discrètement dans la barre de menus, prêt à recevoir.").size(12.5).color(p.weak));
+        });
+        ui.add_space(12.0);
+        card(ui, |ui| {
+            card_title(ui, "Quand l'ordinateur dort", None);
+            ui.label("En veille, l'ordinateur ne reçoit rien, et le téléphone ne peut pas le réveiller par le Wi-Fi. Les sauvegardes partent dès qu'il est rallumé.");
+            if system::wake_supported() {
+                ui.add_space(4.0);
+                let mut on = self.identity.reveil;
+                if ui.checkbox(&mut on, format!("Réveiller ce Mac chaque nuit à {} h pour recevoir les sauvegardes", system::WAKE_TIME[..2].trim_start_matches('0'))).changed() {
+                    match system::set_wake(on) {
+                        Ok(()) => {
+                            self.identity.reveil = on;
+                            self.save_identity();
+                            *self.wake.write().unwrap() = on.then(|| system::WAKE_TIME.to_string());
+                            self.message = Some((if on { "Réveil programmé chaque nuit à 3 h.".into() } else { "Réveil de la nuit annulé.".into() }, false));
+                        }
+                        Err(e) => self.message = Some((format!("Réveil non modifié : {e}"), true)),
+                    }
+                }
+                ui.label(RichText::new(format!("Le Mac reste alors éveillé {} minutes et le téléphone en profite pour envoyer. Le mot de passe administrateur du Mac est demandé une fois.", system::WAKE_MINUTES)).size(12.5).color(p.weak));
+                if self.identity.reveil && !system::wake_scheduled() {
+                    ui.colored_label(p.warn, "Le réveil ne figure plus dans les réglages du Mac : décoche puis recoche pour le reprogrammer.");
+                }
+            } else {
+                ui.label(RichText::new("Le réveil programmé n'est pas encore disponible sur ce système.").size(12.5).color(p.weak));
+            }
+        });
+        ui.add_space(12.0);
+        card(ui, |ui| {
+            card_title(ui, "Dossier de l'Entrepôt", None);
+            ui.label(self.store.root().display().to_string());
+            ui.horizontal(|ui| {
+                if ui.button("Ouvrir").clicked() {
+                    open_path(&self.store.root());
+                }
+                if self.moving.is_some() {
+                    ui.spinner();
+                    ui.label("Déplacement en cours…");
+                } else if ui.button("Changer d'emplacement…").on_hover_text("Par exemple vers un autre disque. Tout ce qui est déjà gardé est déplacé.").clicked() {
+                    self.choose_folder(ui.ctx());
+                }
+            });
+            ui.label(RichText::new("Tout l'historique est gardé. Les sauvegardes Moni-vie restent chiffrées ; celles de MeloDyx et NutriFood sont en clair : garde le chiffrement du disque activé (FileVault, BitLocker ou LUKS).").size(12.5).color(p.weak));
+        });
+        ui.add_space(12.0);
+        card(ui, |ui| {
+            card_title(ui, "Moni-vie", None);
+            let has = keyring_entry().is_some_and(|e| e.get_password().is_ok());
+            ui.label(if has { "Mot de passe de sauvegarde retenu dans le trousseau." } else { "Aucun mot de passe retenu." });
+            if has && ui.button("Oublier le mot de passe").clicked() {
+                if let Some(e) = keyring_entry() {
+                    let _ = e.inner.delete_credential();
+                }
+                self.loads.lock().unwrap().remove(&Source::MoniVie);
+                self.message = Some(("Mot de passe Moni-vie oublié.".into(), false));
+            }
+        });
+        ui.add_space(12.0);
+        card(ui, |ui| {
+            card_title(ui, "À propos", None);
+            ui.label(format!("Entrepôt MacDroid {} · {} · port {}", env!("CARGO_PKG_VERSION"), self.identity.nom, self.port));
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if ui.button("Page du projet").clicked() {
+                    system::open_url(&format!("https://github.com/{}", system::REPO));
+                }
+                if ui.button(RichText::new("Quitter l'Entrepôt").color(p.bad)).on_hover_text("Le téléphone ne pourra plus envoyer tant que l'Entrepôt n'est pas relancé.").clicked() {
+                    self.quitting = true;
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            });
+        });
+    }
+}
+
+impl eframe::App for EntrepotApp {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.finish_move();
+        match MENU_REQUEST.swap(0, Ordering::SeqCst) {
+            REQ_OPEN => show_window(ctx),
+            REQ_PAIR => {
+                self.page = Page::Pair;
+                show_window(ctx);
+            }
+            REQ_QUIT => {
+                self.quitting = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            _ => {}
+        }
+        // Fermer la fenêtre la cache seulement : l'Entrepôt continue de recevoir (barre de menus)
+        if self.tray.is_some() && !self.quitting && ctx.input(|i| i.viewport().close_requested()) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        }
+        let (_, status, detail) = self.status(false);
+        let status = detail.map(|d| format!("{status} · {d}")).unwrap_or(status);
+        if let Some(t) = self.tray.as_mut() {
+            t.set_status(status);
+        }
+        // Les dates relatives (« il y a 5 min ») restent à jour
+        ctx.request_repaint_after(std::time::Duration::from_secs(30));
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let p = pal(ui);
+        egui::Panel::left("menu")
+            .exact_size(220.0)
+            .resizable(false)
+            .frame(egui::Frame::new().fill(p.sidebar).inner_margin(egui::Margin { left: 12, right: 12, top: 0, bottom: 12 }))
+            .show(ui, |ui| self.sidebar(ui));
+        egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(p.bg)).show(ui, |ui| {
+            let mut area = egui::ScrollArea::vertical().auto_shrink(false);
+            // Version de développement : défilement imposé (captures d'écran)
+            if cfg!(debug_assertions)
+                && let Some(y) = std::env::var("ENTREPOT_DEFILER").ok().and_then(|v| v.parse::<f32>().ok()) {
+                    area = area.vertical_scroll_offset(y);
+                }
+            area.show(ui, |ui| {
+                // Contenu centré, largeur limitée pour rester lisible
+                let max = 960.0;
+                let side = ((ui.available_width() - max) / 2.0).clamp(28.0, 120.0);
+                egui::Frame::new().inner_margin(egui::Margin { left: side as i8, right: side as i8, top: 28, bottom: 32 }).show(ui, |ui| {
+                    ui.set_max_width(max.min(ui.available_width()));
+                    match self.page {
+                        Page::Home => self.home(ui),
+                        Page::Stats(s) => self.stats_page(ui, s),
+                        Page::Pair => self.pair(ui),
+                        Page::Journal => self.journal(ui),
+                        Page::Settings => self.settings(ui),
+                    }
+                });
+            });
+        });
+    }
+}
+
+fn show_window(ctx: &egui::Context) {
+    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+    ctx.request_repaint();
+}
+
+/// « à l'instant », « il y a 5 min », « aujourd'hui à 08:30 », « hier à 23:10 », « le 01/12 à 09:00 ».
+pub fn when(t: chrono::DateTime<Local>) -> String {
+    let now = Local::now();
+    let secs = (now - t).num_seconds();
+    if secs < 60 {
+        "à l'instant".into()
+    } else if secs < 3600 {
+        format!("il y a {} min", secs / 60)
+    } else if t.date_naive() == now.date_naive() {
+        format!("aujourd'hui à {}", t.format("%H:%M"))
+    } else if t.date_naive() == now.date_naive() - chrono::Days::new(1) {
+        format!("hier à {}", t.format("%H:%M"))
+    } else {
+        format!("le {} à {}", t.format("%d/%m"), t.format("%H:%M"))
+    }
+}
+
+pub fn open_path(p: &std::path::Path) {
+    let _ = std::fs::create_dir_all(p);
+    #[cfg(target_os = "macos")]
+    let cmd = "open";
+    #[cfg(target_os = "windows")]
+    let cmd = "explorer";
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let cmd = "xdg-open";
+    let _ = std::process::Command::new(cmd).arg(p).spawn();
+}
+
+/// Icône de la barre de menus : une boîte avec une flèche (en noir, « modèle » sur Mac).
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn tray_image() -> tray_icon::Icon {
+    let n = 36usize;
+    let mut px = vec![0u8; n * n * 4];
+    let s = n as f32 / 32.0;
+    let mut line = |x0: f32, y0: f32, x1: f32, y1: f32| {
+        let steps = ((x1 - x0).abs().max((y1 - y0).abs()) * 4.0) as i32 + 1;
+        for k in 0..=steps {
+            let t = k as f32 / steps as f32;
+            let (x, y) = ((x0 + (x1 - x0) * t) * s, (y0 + (y1 - y0) * t) * s);
+            for dx in [-1.0f32, 0.0, 1.0] {
+                for dy in [-1.0f32, 0.0, 1.0] {
+                    let (px_, py_) = ((x + dx * 0.9).round() as i64, (y + dy * 0.9).round() as i64);
+                    if px_ >= 0 && py_ >= 0 && (px_ as usize) < n && (py_ as usize) < n {
+                        let i = (py_ as usize * n + px_ as usize) * 4;
+                        px[i..i + 4].copy_from_slice(&[0, 0, 0, 255]);
+                    }
+                }
+            }
+        }
+    };
+    line(6.0, 17.0, 6.0, 26.0);
+    line(6.0, 26.0, 26.0, 26.0);
+    line(26.0, 26.0, 26.0, 17.0);
+    line(16.0, 4.0, 16.0, 20.0);
+    line(10.0, 14.0, 16.0, 20.0);
+    line(22.0, 14.0, 16.0, 20.0);
+    tray_icon::Icon::from_rgba(px, n as u32, n as u32).expect("icône")
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn make_tray(ctx: &egui::Context) -> Option<Tray> {
+    use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+    let status = MenuItem::new("Prêt à recevoir", false, None);
+    let open = MenuItem::new("Ouvrir l'Entrepôt", true, None);
+    let pair = MenuItem::new("Jumeler un téléphone…", true, None);
+    let quit = MenuItem::new("Quitter", true, None);
+    let menu = Menu::new();
+    let _ = menu.append_items(&[&status, &PredefinedMenuItem::separator(), &open, &pair, &PredefinedMenuItem::separator(), &quit]);
+    let (open_id, pair_id, quit_id) = (open.id().clone(), pair.id().clone(), quit.id().clone());
+    let ctx = ctx.clone();
+    MenuEvent::set_event_handler(Some(Arc::new(move |e: MenuEvent| {
+        let req = if e.id() == &open_id {
+            REQ_OPEN
+        } else if e.id() == &pair_id {
+            REQ_PAIR
+        } else if e.id() == &quit_id {
+            REQ_QUIT
+        } else {
+            0
+        };
+        MENU_REQUEST.store(req, Ordering::SeqCst);
+        if req == REQ_OPEN || req == REQ_PAIR {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+        }
+        ctx.request_repaint();
+    })));
+    #[cfg(target_os = "macos")]
+    let builder = tray_icon::TrayIconBuilder::new().with_icon_templated(tray_image());
+    #[cfg(not(target_os = "macos"))]
+    let builder = tray_icon::TrayIconBuilder::new().with_icon(tray_image());
+    let icon = builder.with_menu(Box::new(menu)).with_tooltip("Entrepôt MacDroid").build().ok()?;
+    Some(Tray { _icon: icon, status, last_status: String::new() })
+}
+
+/// Sous Linux, l'icône de zone de notification demande GTK : pas d'icône (la fenêtre reste ouverte).
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn make_tray(_ctx: &egui::Context) -> Option<Tray> {
+    None
+}
+
+/// Le chemin par défaut du dossier de l'Entrepôt.
+pub fn default_root() -> PathBuf {
+    directories::UserDirs::new().map(|d| d.home_dir().to_path_buf()).unwrap_or_else(|| PathBuf::from(".")).join("Entrepôt MacDroid")
+}

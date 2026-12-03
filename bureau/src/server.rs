@@ -1,0 +1,262 @@
+//! Serveur HTTPS local (section 5 de la conception) : état, inventaire, dépôt.
+
+use crate::pairing::same_token;
+use crate::state::Shared;
+use crate::store::{safe_name, sha256_hex, Outcome, Source, Store};
+use axum::body::Body;
+use axum::extract::{Path, Request, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, put};
+use axum::{Json, Router};
+use futures_util::StreamExt;
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use std::io::Write;
+use std::sync::{Arc, RwLock};
+
+#[derive(Clone)]
+pub struct Ctx {
+    pub store: Store,
+    /// Jeton attendu (changé quand on rejumelle).
+    pub token: Arc<RwLock<String>>,
+    pub nom: Arc<RwLock<String>>,
+    pub shared: Arc<Shared>,
+    /// Heure du réveil quotidien (« 03:00 »), si programmé.
+    pub wake: Arc<RwLock<Option<String>>>,
+}
+
+pub fn router(ctx: Ctx) -> Router {
+    Router::new()
+        .route("/v1/etat", get(etat))
+        .route("/v1/inventaire/{source}", get(inventaire))
+        .route("/v1/depot/{source}/{nom}", put(depot))
+        .route_layer(middleware::from_fn_with_state(ctx.clone(), auth))
+        .with_state(ctx)
+}
+
+fn err(code: StatusCode, msg: &str) -> Response {
+    (code, Json(json!({ "erreur": msg }))).into_response()
+}
+
+/// Seul le téléphone jumelé (qui connaît le jeton) peut parler à l'ordinateur.
+async fn auth(State(ctx): State<Ctx>, req: Request, next: Next) -> Response {
+    let given = req.headers().get("authorization").and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).unwrap_or("");
+    let ok = same_token(given, &ctx.token.read().unwrap());
+    if !ok {
+        return err(StatusCode::UNAUTHORIZED, "Téléphone non jumelé : scanne à nouveau le QR code de l'ordinateur.");
+    }
+    ctx.shared.update(|s| s.phone_seen = Some(chrono::Local::now()));
+    next.run(req).await
+}
+
+async fn etat(State(ctx): State<Ctx>) -> Json<serde_json::Value> {
+    let mut derniers = serde_json::Map::new();
+    for s in Source::ALL {
+        if let Some(p) = ctx.store.latest(s) {
+            let date = std::fs::metadata(&p).and_then(|m| m.modified()).ok().map(|t| chrono::DateTime::<chrono::Local>::from(t).to_rfc3339());
+            derniers.insert(s.id().into(), json!({ "nom": p.file_name().map(|n| n.to_string_lossy()), "date": date }));
+        }
+    }
+    Json(json!({
+        "nom": *ctx.nom.read().unwrap(),
+        "version": env!("CARGO_PKG_VERSION"),
+        "os": std::env::consts::OS,
+        "espaceLibre": fs4::available_space(ctx.store.root()).ok(),
+        "derniersDepots": derniers,
+        "reveilProgramme": *ctx.wake.read().unwrap(),
+        "wolPossible": false,
+    }))
+}
+
+async fn inventaire(State(ctx): State<Ctx>, Path(source): Path<String>) -> Response {
+    let Some(s) = Source::from_id(&source) else { return err(StatusCode::NOT_FOUND, "Appli inconnue") };
+    let store = ctx.store.clone();
+    let inv = tokio::task::spawn_blocking(move || store.inventory(s)).await.unwrap_or_default();
+    Json(inv).into_response()
+}
+
+fn is_disk_full(e: &std::io::Error) -> bool {
+    matches!(e.raw_os_error(), Some(28) | Some(112)) || e.kind() == std::io::ErrorKind::StorageFull
+}
+
+async fn depot(State(ctx): State<Ctx>, Path((source, nom)): Path<(String, String)>, headers: HeaderMap, body: Body) -> Response {
+    let Some(src) = Source::from_id(&source) else { return err(StatusCode::NOT_FOUND, "Appli inconnue") };
+    let Some(name) = safe_name(&nom) else { return err(StatusCode::BAD_REQUEST, "Nom de fichier refusé") };
+    let expected = headers.get("x-sha256").and_then(|v| v.to_str().ok()).map(|s| s.trim().to_lowercase());
+    let Some(expected) = expected.filter(|s| s.len() == 64) else { return err(StatusCode::BAD_REQUEST, "En-tête X-SHA256 manquant") };
+    let dir = ctx.store.dir_for(src, &name);
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("Impossible de créer le dossier : {e}"));
+    }
+    // Assez de place ?
+    let length = headers.get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok());
+    if let (Some(len), Ok(free)) = (length, fs4::available_space(&dir))
+        && len + 50 * 1024 * 1024 > free {
+            ctx.shared.log(format!("{} : disque plein, {name} refusé", src.label()));
+            return err(StatusCode::INSUFFICIENT_STORAGE, "Disque de l'ordinateur plein");
+        }
+
+    // L'ordinateur ne s'endort pas pendant la réception
+    let _awake = keepawake::Builder::default().idle(true).reason("Réception d'une sauvegarde").app_name("Entrepôt MacDroid").create().ok();
+    ctx.shared.update(|s| s.receiving = Some(format!("{} : {name}", src.label())));
+    let result = receive(&ctx, src, &name, &dir, &expected, body).await;
+    ctx.shared.update(|s| s.receiving = None);
+
+    match result {
+        Ok(out) => {
+            let stored = out.path().file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let (code, word) = match &out {
+                Outcome::Created(_) => (StatusCode::CREATED, "reçu"),
+                Outcome::AlreadyThere(_) => (StatusCode::OK, "déjà présent"),
+                Outcome::Renamed(_) => (StatusCode::CONFLICT, "gardé sous un autre nom"),
+            };
+            if !matches!(out, Outcome::AlreadyThere(_)) {
+                ctx.shared.received(src, &stored);
+                ctx.shared.log(format!("{} : {stored} {word}", src.label()));
+            }
+            (code, Json(json!({ "nom": stored, "resultat": word }))).into_response()
+        }
+        Err((code, msg)) => {
+            ctx.shared.log(format!("{} : {name} refusé ({msg})", src.label()));
+            err(code, &msg)
+        }
+    }
+}
+
+async fn receive(ctx: &Ctx, src: Source, name: &str, dir: &std::path::Path, expected: &str, body: Body) -> Result<Outcome, (StatusCode, String)> {
+    let part = dir.join(format!("{name}.part"));
+    let cleanup = |p: &std::path::Path| {
+        let _ = std::fs::remove_file(p);
+    };
+    let mut file = std::fs::File::create(&part).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let mut hasher = Sha256::new();
+    let mut head: Vec<u8> = Vec::new();
+    let mut stream = body.into_data_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = match chunk {
+            Ok(c) => c,
+            Err(_) => {
+                cleanup(&part);
+                return Err((StatusCode::BAD_REQUEST, "envoi interrompu".into()));
+            }
+        };
+        if head.len() < 4096 {
+            head.extend_from_slice(&chunk[..chunk.len().min(4096 - head.len())]);
+        }
+        hasher.update(&chunk);
+        if let Err(e) = file.write_all(&chunk) {
+            cleanup(&part);
+            return Err(if is_disk_full(&e) { (StatusCode::INSUFFICIENT_STORAGE, "Disque de l'ordinateur plein".into()) } else { (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()) });
+        }
+    }
+    if let Err(e) = file.sync_all() {
+        cleanup(&part);
+        return Err((StatusCode::INTERNAL_SERVER_ERROR, e.to_string()));
+    }
+    drop(file);
+    let sha = hex::encode(hasher.finalize());
+    if sha != expected {
+        cleanup(&part);
+        return Err((StatusCode::BAD_REQUEST, "fichier abîmé pendant l'envoi (empreinte différente) : il sera renvoyé".into()));
+    }
+    // Un fichier d'une autre appli envoyé au mauvais endroit
+    if let Some(other) = Source::detect(name, &head)
+        && other != src {
+            cleanup(&part);
+            return Err((StatusCode::UNPROCESSABLE_ENTITY, format!("ce fichier est une sauvegarde de {}, pas de {}", other.label(), src.label())));
+        }
+    let store = ctx.store.clone();
+    let (name, part2, sha2) = (name.to_string(), part.clone(), sha.clone());
+    tokio::task::spawn_blocking(move || store.commit(src, &name, &part2, &sha2))
+        .await
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map_err(|e| {
+            cleanup(&part);
+            (StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
+        })
+}
+
+/// Pour les tests et le client de démonstration.
+pub fn sha_of(data: &[u8]) -> String {
+    sha256_hex(data)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::Request;
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+
+    fn ctx(root: &std::path::Path) -> Ctx {
+        let store = Store::new(root);
+        store.ensure().unwrap();
+        Ctx { store, token: Arc::new(RwLock::new("secret".into())), nom: Arc::new(RwLock::new("Mac de test".into())), shared: Arc::new(Shared::new(None)), wake: Arc::new(RwLock::new(Some("03:00".into()))) }
+    }
+
+    async fn call(app: &Router, req: Request<Body>) -> (StatusCode, serde_json::Value) {
+        let res = app.clone().oneshot(req).await.unwrap();
+        let code = res.status();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        (code, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
+    }
+
+    fn put(path: &str, data: &'static [u8], sha: &str, token: &str) -> Request<Body> {
+        Request::put(path).header("authorization", format!("Bearer {token}")).header("x-sha256", sha).header("content-length", data.len()).body(Body::from(data)).unwrap()
+    }
+
+    #[tokio::test]
+    async fn protocol() {
+        let tmp = tempfile::tempdir().unwrap();
+        let c = ctx(tmp.path());
+        let app = router(c.clone());
+        // Sans jeton : refusé
+        let (code, _) = call(&app, Request::get("/v1/etat").body(Body::empty()).unwrap()).await;
+        assert_eq!(code, StatusCode::UNAUTHORIZED);
+        let (code, _) = call(&app, Request::get("/v1/etat").header("authorization", "Bearer faux").body(Body::empty()).unwrap()).await;
+        assert_eq!(code, StatusCode::UNAUTHORIZED);
+        // État
+        let (code, v) = call(&app, Request::get("/v1/etat").header("authorization", "Bearer secret").body(Body::empty()).unwrap()).await;
+        assert_eq!(code, StatusCode::OK);
+        assert_eq!(v["nom"], "Mac de test");
+        assert_eq!(v["reveilProgramme"], "03:00");
+        // Dépôt
+        let data: &'static [u8] = br#"{"type":"nutrifood-sauvegarde","version":1}"#;
+        let sha = sha_of(data);
+        let (code, v) = call(&app, put("/v1/depot/nutrifood/Nutrifood-2026-12-03.json", data, &sha, "secret")).await;
+        assert_eq!(code, StatusCode::CREATED, "{v}");
+        assert!(tmp.path().join("NutriFood/2026/Nutrifood-2026-12-03.json").exists());
+        let (code, _) = call(&app, put("/v1/depot/nutrifood/Nutrifood-2026-12-03.json", data, &sha, "secret")).await;
+        assert_eq!(code, StatusCode::OK);
+        // Contenu différent sous le même nom
+        let other: &'static [u8] = br#"{"type":"nutrifood-sauvegarde","version":1,"x":2}"#;
+        let (code, v) = call(&app, put("/v1/depot/nutrifood/Nutrifood-2026-12-03.json", other, &sha_of(other), "secret")).await;
+        assert_eq!(code, StatusCode::CONFLICT);
+        assert_eq!(v["nom"], "Nutrifood-2026-12-03 (2).json");
+        // Empreinte fausse : refusé, rien ne reste
+        let (code, _) = call(&app, put("/v1/depot/nutrifood/Nutrifood-2026-12-05.json", data, &"0".repeat(64), "secret")).await;
+        assert_eq!(code, StatusCode::BAD_REQUEST);
+        assert!(!tmp.path().join("NutriFood/2026/Nutrifood-2026-12-05.json.part").exists());
+        // Mauvaise appli
+        let melo: &'static [u8] = br#"{"format":"melodyx-backup"}"#;
+        let (code, _) = call(&app, put("/v1/depot/monivie/a.monivie", melo, &sha_of(melo), "secret")).await;
+        assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+        // Nom dangereux, appli inconnue
+        let (code, _) = call(&app, put("/v1/depot/nutrifood/..%2F..%2Fx", data, &sha, "secret")).await;
+        assert_eq!(code, StatusCode::BAD_REQUEST);
+        let (code, _) = call(&app, put("/v1/depot/autre/x.json", data, &sha, "secret")).await;
+        assert_eq!(code, StatusCode::NOT_FOUND);
+        // Inventaire
+        let (code, v) = call(&app, Request::get("/v1/inventaire/nutrifood").header("authorization", "Bearer secret").body(Body::empty()).unwrap()).await;
+        assert_eq!(code, StatusCode::OK);
+        assert_eq!(v.as_array().unwrap().len(), 2);
+        assert!(v.as_array().unwrap().iter().any(|f| f["nom"] == "Nutrifood-2026-12-03.json" && f["sha256"] == sha.as_str()));
+        // État : dernier dépôt connu, journal rempli
+        let (_, v) = call(&app, Request::get("/v1/etat").header("authorization", "Bearer secret").body(Body::empty()).unwrap()).await;
+        assert!(v["derniersDepots"]["nutrifood"]["nom"].is_string());
+        assert!(c.shared.state.lock().unwrap().journal.len() >= 3);
+        assert!(c.shared.state.lock().unwrap().phone_seen.is_some());
+    }
+}

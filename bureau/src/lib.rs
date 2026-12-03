@@ -1,0 +1,12 @@
+//! Entrepôt MacDroid, appli bureau : reçoit les sauvegardes du téléphone par le Wi-Fi.
+
+pub mod pairing;
+pub mod server;
+pub mod state;
+pub mod store;
+pub mod app;
+pub mod services;
+pub mod metrics;
+pub mod stats;
+pub mod look;
+pub mod system;
