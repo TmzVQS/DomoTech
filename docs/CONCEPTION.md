@@ -1,0 +1,307 @@
+# Entrepôt MacDroid — conception
+
+> État : **conception seulement**, aucun code. Rédigé le 2026-12-03 depuis le PC Bazzite.
+> Le développement se fera depuis le Mac.
+
+## 1. Le besoin
+
+- Moni-vie, MeloDyx et NutriFood font déjà des **sauvegardes locales**, chacune
+  dans **son propre dossier** du téléphone (Pixel 6a, GrapheneOS).
+- On veut que ces sauvegardes partent **toutes seules, par le Wi-Fi de la
+  maison**, vers l'ordinateur perso (le Mac d'abord, mais aussi le PC Linux
+  ou un PC Windows), qui sert d'« entrepôt ».
+- Quand ? **Dès que possible** : juste après une sauvegarde locale, sinon au
+  moins **une fois par jour**.
+- Le téléphone doit **montrer l'état de l'ordinateur** : allumé, en veille,
+  injoignable, envoi en cours, erreur…
+- Sur l'ordinateur, on veut **garder l'historique** des sauvegardes et pouvoir
+  **consulter les données** (statistiques santé, écoute, nutrition).
+- Règle de la maison : **noob friendly**. Pas de compte, pas d'IP à taper, pas
+  de mot de passe à inventer pour le jumelage. On scanne un QR code et c'est fini.
+
+## 2. Vue d'ensemble
+
+```
+ Téléphone (Android)                         Ordinateur (Mac / Linux / Windows)
+ ┌──────────────────────────────┐            ┌─────────────────────────────────┐
+ │ Moni-vie  → dossier A         │            │ Entrepôt (Rust/egui)              │
+ │ MeloDyx   → dossier B         │   Wi-Fi    │  • icône barre de menus / tray    │
+ │ NutriFood → dossier C         │  HTTPS     │  • serveur HTTPS local (Bonjour)  │
+ │                               │ ────────▶  │  • rangement + historique         │
+ │ Entrepôt (Android)            │            │  • fenêtre de stats               │
+ │  • lit A, B, C (accès SAF)    │ ◀────────  │                                   │
+ │  • envoie ce qui est nouveau  │   état     │ ~/Entrepôt MacDroid/              │
+ │  • affiche l'état du Mac      │            │   Moni-vie/  MeloDyx/  NutriFood/ │
+ └──────────────────────────────┘            └─────────────────────────────────┘
+```
+
+Deux applis :
+
+| Appli | Techno | Rôle |
+|---|---|---|
+| **Entrepôt pour Android** (`android/`) | Kotlin + Compose, comme Moni-vie, MeloDyx et Nuage | Surveille les 3 dossiers, envoie, affiche l'état |
+| **Entrepôt bureau** (`bureau/`) | **Rust + egui (eframe)**, un seul code pour macOS, Linux et Windows | Reçoit, range, garde l'historique, affiche les stats |
+
+### Pourquoi une appli Android séparée marche ici
+
+Une appli Android ne peut pas lire les données **privées** des autres applis.
+Mais ici, chaque appli écrit déjà ses sauvegardes dans un **dossier choisi par
+l'utilisateur** (Storage Access Framework). Entrepôt demande simplement
+l'accès en **lecture** à ces trois dossiers : on ne touche pas aux trois applis,
+et elles n'ont pas à connaître Entrepôt.
+
+## 3. Ce qu'on envoie (formats déjà existants)
+
+| Source | Dossier | Fichiers | Fréquence actuelle | Chiffré ? |
+|---|---|---|---|---|
+| Moni-vie | choisi dans Réglages › Sauvegarde | `Moni-vie-AAAA-MM-JJ_HHhMM.monivie` (garde 7) | 1×/jour après une synchro | **Oui** : `MONIVIE1` + PBKDF2-SHA256 (210 000 it.) → AES-256-GCM, dans un zip `info.json` + `prefs.json` + `monivie.db` (SQLite) |
+| MeloDyx | choisi dans Réglages (sauvegarde auto) | `MeloDyx-auto-AAAA-MM-JJ.json` (garde 4) | **1×/semaine**, à l'ouverture de l'appli | **Non** : JSON en clair (`format: "melodyx-backup"`) |
+| NutriFood | à préciser **depuis le Mac** (le projet n'existe que là-bas) | ? | ? | ? |
+
+Remarques :
+- Le téléphone ne garde que les 7 ou 4 dernières sauvegardes. **L'ordinateur
+  garde tout** : c'est lui l'historique.
+- MeloDyx en clair : le transport est en HTTPS, et sur l'ordinateur le disque
+  est chiffré (FileVault, LUKS ou BitLocker). Option pour plus tard : passer
+  MeloDyx en sauvegarde **quotidienne**, sinon l'objectif « 1×/jour » ne vaut
+  pas pour lui.
+- Entrepôt envoie les fichiers **tels quels**, octet pour octet. Il ne les
+  ouvre jamais.
+
+## 4. Jumelage (une seule fois, par QR code)
+
+1. Au premier lancement, l'appli bureau crée :
+   - un **certificat TLS auto-signé** (rcgen) ;
+   - un **jeton secret** de 32 octets aléatoires.
+2. Elle affiche un QR code :
+   ```
+   entrepot://jumeler?n=<nom de l'ordi>&h=<hôte.local>&ip=<IP>&p=<port>
+                     &t=<jeton base64url>&fp=<SHA-256 du certificat>&mac=<adresse MAC>
+   ```
+3. Le téléphone le scanne avec **ZXing** (`zxing-android-embedded`), pas ML Kit
+   qui a besoin des services Google, absents de GrapheneOS.
+4. Le téléphone **épingle le certificat** (`fp`) et envoie le jeton dans chaque
+   requête (`Authorization: Bearer …`). Personne d'autre sur le Wi-Fi ne peut
+   envoyer ni lire.
+5. Ensuite, le téléphone choisit les 3 dossiers (un bouton par appli, avec le
+   nom de fichier attendu indiqué pour ne pas se tromper).
+
+Plusieurs ordinateurs possibles plus tard (le Mac + le PC), mais la v1 n'en
+gère qu'un.
+
+## 5. Protocole (HTTPS, JSON)
+
+Découverte : Bonjour/mDNS `_entrepot._tcp` (bureau : crate `mdns-sd` ;
+Android : `NsdManager`). Si Bonjour échoue, on essaie la dernière IP connue.
+
+| Requête | Réponse |
+|---|---|
+| `GET /v1/etat` | `{ nom, version, os, espaceLibre, derniersDepots: {source: date}, reveilProgramme: "03:00"?, wolPossible: bool }` |
+| `GET /v1/inventaire/{source}` | `[{ nom, taille, sha256 }]` : ce que l'ordinateur a déjà |
+| `PUT /v1/depot/{source}/{nom}` + en-tête `X-SHA256` | `201` reçu, `200` déjà présent (identique), `409` même nom mais contenu différent (gardé sous `nom (2)`), `507` disque plein |
+
+Côté bureau, à la réception :
+- écriture dans `nom.part`, vérification du SHA-256, puis renommage, pour ne
+  jamais garder un fichier à moitié reçu ;
+- l'ordinateur est **empêché de dormir pendant le transfert** (crate
+  `keepawake` : IOPMAssertion sur Mac, `SetThreadExecutionState` sur Windows,
+  inhibit logind sur Linux).
+
+## 6. Quand envoyer (côté téléphone)
+
+Trois déclencheurs, tous via **WorkManager** avec la contrainte
+« réseau non facturé » (= Wi-Fi), donc rien ne part en 4G :
+
+1. **Vérification périodique toutes les heures** : on liste les 3 dossiers et
+   on compare (nom, taille, date) au journal local des envois. C'est quasi
+   gratuit en batterie : **aucune connexion réseau s'il n'y a rien de neuf**.
+2. **Retour sur le Wi-Fi** : quand un envoi attend, WorkManager le relance tout
+   seul dès que le Wi-Fi revient.
+3. **Signal immédiat (facultatif)** : une ligne à ajouter dans Moni-vie,
+   MeloDyx et NutriFood après leur sauvegarde locale :
+   ```kotlin
+   sendBroadcast(Intent("app.entrepot.SAUVEGARDE_PRETE").setPackage("app.entrepot"))
+   ```
+   Entrepôt lance alors l'envoi tout de suite. Sans cette ligne, le fichier part
+   au plus tard dans l'heure.
+
+Garantie « 1×/jour » : si aucun contact réussi depuis 24 h, une notification
+discrète le signale (« Le Mac n'a rien reçu depuis hier : il dort ? »).
+
+Le serveur garde aussi l'inventaire : si le journal du téléphone est perdu
+(réinstallation), on compare avec `GET /v1/inventaire` et on n'envoie que ce
+qui manque.
+
+## 7. Afficher l'état de l'ordinateur sur le téléphone
+
+| Pastille | Signification | Comment on le sait |
+|---|---|---|
+| 🟢 **En ligne** | répond | `GET /v1/etat` OK |
+| ⏫ **Envoi en cours** | « Moni-vie 2/3… » | WorkManager en cours |
+| 🌙 **En veille** | ne répond plus, mais il est toujours annoncé sur le réseau | annonce Bonjour toujours présente (proxy de veille Apple : Apple TV ou HomePod) mais connexion refusée |
+| ⚪ **Injoignable** | en veille, éteint ou hors réseau, impossible de savoir lequel | ni annonce ni réponse ; on affiche « vu pour la dernière fois à 23 h 10 » |
+| 📵 **Pas sur le Wi-Fi** | c'est le téléphone qui n'est pas à la maison | pas de réseau non facturé |
+| ⚠️ **Erreur** | jeton refusé (rejumeler), disque plein, fichier refusé… | code HTTP, avec le message en clair |
+
+Il faut être honnête dans l'affichage : sans proxy de veille, **un ordi qui
+dort et un ordi éteint sont indiscernables** depuis le téléphone. On n'affiche
+« en veille » que quand on en est sûr.
+
+Pour que ça marche quand même la nuit :
+- **Bouton « Réveiller l'ordi »** : paquet Wake-on-LAN vers l'adresse MAC du QR.
+  Ça ne marche qu'en Ethernet, avec « Réactiver pour l'accès au réseau » sur
+  le Mac (l'appli bureau vérifie ce réglage et le dit via `wolPossible`). En
+  Wi-Fi seul, c'est le proxy de veille Apple qui peut réveiller le Mac.
+- **Réveil programmé (option)** : l'appli bureau peut programmer un réveil
+  quotidien (Mac : `pmset repeat wake`, avec mot de passe admin une fois ;
+  Linux : `rtcwake`, comme BazziteAutoUpdater ; Windows : tâche planifiée
+  « réveiller l'ordinateur »). Elle annonce l'heure dans `reveilProgramme`, et
+  le téléphone vise ce créneau.
+
+## 8. L'appli bureau (Rust + egui)
+
+### Icône barre de menus / zone de notification (crate `tray-icon`)
+- Pastille d'état : « Prêt », « Réception… », « Erreur ».
+- « Dernière réception : Moni-vie il y a 2 h ».
+- « Jumeler un téléphone… » : affiche le QR.
+- « Ouvrir l'Entrepôt » : ouvre la fenêtre de stats.
+- Lancement à l'ouverture de session (LaunchAgent sur Mac, `.desktop` autostart
+  sur Linux, clé Run sur Windows).
+
+### Rangement
+```
+~/Entrepôt MacDroid/
+  Moni-vie/2026/12/Moni-vie-2026-12-03_08h30.monivie
+  MeloDyx/2026/MeloDyx-auto-2026-12-01.json
+  NutriFood/…
+  journal.log
+```
+Conservation, réglable : **tout garder** par défaut. Option d'élagage : tout
+sur 30 jours, puis 1 par semaine sur 1 an, puis 1 par mois.
+
+### Fenêtre de consultation (onglets)
+On lit toujours **la sauvegarde la plus récente** de chaque appli (plus les
+anciennes si on veut remonter loin). L'historique complet de MeloDyx et de
+Moni-vie est de toute façon dans la dernière sauvegarde.
+
+**Tableau de bord** : une carte par appli (dernière sauvegarde, taille, état)
+et les chiffres clés du jour et de la semaine.
+
+**Moni-vie**
+- Déchiffrement : mot de passe de sauvegarde demandé une fois, rangé dans le
+  trousseau du système (crate `keyring` : Trousseau macOS, Secret Service sous
+  Linux, Gestionnaire d'identifiants sous Windows). Algorithme identique à
+  `BackupCrypto` (crates `pbkdf2`, `aes-gcm`). Format à respecter : magic
+  `MONIVIE1` (aussi utilisé comme AAD), itérations sur 4 octets big-endian,
+  sel 16, IV 12, données + tag GCM 128 bits.
+- Base SQLite ouverte **en lecture seule** depuis un fichier temporaire effacé
+  ensuite (crate `rusqlite`, feature `bundled`).
+  - `daily(metric, day, source, value)` : valeurs par jour.
+  - `samples(metric, time, source, value)` : mesures horodatées (poids,
+    fréquence cardiaque…).
+  - `workouts(id, source, sport, start, end_time, distance, kcal, avg_hr, max_hr, title)`.
+  - Priorité des sources, comme dans l'appli : manuel > withings > hc > apple > calcul.
+- Vues : chaque mesure en jour, semaine, mois et année avec comparaison à la
+  période précédente (comme sur le téléphone, en grand), sport (séances,
+  durée, kcal, distance), poids et composition corporelle. Graphiques avec
+  `egui_plot`.
+- Plus tard : export PDF pour le médecin depuis l'ordinateur.
+
+**MeloDyx**
+- JSON `melodyx-backup` : `listens` = `[horodatage, id, titre, artiste, durée_s]`,
+  plus `history`, `playlists`, `prefs`, `edits`, `downloads`.
+- Vues : temps d'écoute par jour, semaine, mois et année ; top artistes et top
+  titres sur une période ; heures de la journée où tu écoutes ; nouvelles
+  découvertes (premier passage) ; playlists et leur contenu.
+
+**NutriFood** : format et vues à définir depuis le Mac (calories, macros,
+repas…). Le code doit déjà prévoir une « source » générique pour l'ajouter
+facilement.
+
+### Crates prévues
+`eframe`/`egui`, `egui_plot`, `tray-icon`, `mdns-sd`, `axum` + `tokio` +
+`rustls` (serveur HTTPS), `rcgen` (certificat), `qrcode`, `rusqlite`
+(bundled), `serde_json`, `aes-gcm`, `pbkdf2` + `sha2`, `keyring`, `keepawake`,
+`directories`, `notify`, `cargo-packager`. Pièges egui connus sous Linux : voir la mémoire « egui Linux
+ports pitfalls » (rfd et tokio, icône Wayland via `.desktop`, etc.).
+
+### Distribution : un seul code, trois paquets
+| Système | Paquet | Où le construire |
+|---|---|---|
+| macOS | `Entrepôt MacDroid.app` dans un `.dmg` (Apple Silicon + Intel) | sur le Mac, ou GitHub Actions `macos-latest` |
+| Windows | `Entrepot-MacDroid.exe` portable (plus tard, un installateur) | GitHub Actions `windows-latest`, ou depuis Linux (`x86_64-pc-windows-gnu`) |
+| Linux | `Entrepot-MacDroid-x86_64.AppImage` + `.zsync` | sur le PC Bazzite (même méthode que DoomLauncher et MinimalSteam) |
+
+- Le paquetage se fait avec `cargo-packager` (ou `cargo-bundle`) : icône, nom,
+  `Info.plist`, `LSUIElement` pour une appli de barre de menus sans icône dans
+  le Dock.
+- Le plus simple : **une GitHub Action qui construit les trois à chaque tag**
+  et les attache à la release. Dépôt privé = 2 000 minutes gratuites par mois,
+  et une minute macOS en compte 10, donc ça reste largement suffisant pour
+  quelques releases par mois.
+- `.app` non signé au début : clic droit → Ouvrir la première fois.
+  `.exe` non signé : SmartScreen affiche « Informations complémentaires →
+  Exécuter quand même ». À expliquer dans le README, pour les débutants.
+- Mise à jour automatique depuis les releases GitHub, comme les autres applis.
+  Comme le dépôt est **privé**, il faudra soit un jeton, soit des releases
+  publiques ailleurs. À décider.
+
+### Le dossier de dépôt : tout ce qui y arrive est lu
+L'appli bureau ne dépend pas que du téléphone : elle **surveille un dossier**
+(crate `notify`), par défaut `~/Entrepôt MacDroid/`, réglable.
+- Tout ce que le téléphone envoie y est rangé.
+- Tout fichier de sauvegarde **déposé à la main** (glisser-déposer, Proton
+  Drive, Syncthing, clé USB…) dans `~/Entrepôt MacDroid/À ranger/` est
+  **reconnu tout seul** : par le magic `MONIVIE1` ou le nom `Moni-vie-*.monivie`,
+  par `"format": "melodyx-backup"` pour MeloDyx, et par la signature de NutriFood
+  (à définir). Il est alors rangé au bon endroit et pris en compte dans les stats.
+- Un fichier non reconnu reste où il est et l'appli l'indique (« fichier
+  inconnu »).
+
+Résultat : même sans le téléphone, ou sur un ordi pas jumelé, il suffit de
+mettre les sauvegardes dans ce dossier pour les consulter.
+
+## 9. L'appli Android
+
+- Package `app.entrepot` (debug `app.entrepot.debug`), Kotlin + Compose, même
+  squelette que Nuage et Moni-vie (release.sh, autoupdate, R8).
+- Écrans :
+  1. **Accueil** : grosse pastille d'état de l'ordinateur (section 7), puis une
+     ligne par appli : « Dernière sauvegarde locale : ce matin 08:30 · envoyée
+     ✓ » ou « en attente (Mac en veille) ». Bouton **Envoyer maintenant**.
+  2. **Premier lancement (assistant)** : ① ouvre l'Entrepôt sur ton ordi et
+     clique « Jumeler » ; ② scanne le QR ; ③ choisis le dossier de Moni-vie
+     (avec le nom attendu, `Moni-vie-….monivie`) ; ④ pareil pour MeloDyx et
+     NutriFood (« passer » possible). Tester le parcours en débutant avant de
+     publier.
+  3. **Réglages** : ordinateur jumelé (rejumeler / oublier), dossiers,
+     fréquence, notifications, Réveiller l'ordi.
+  4. **Journal** : les 50 derniers événements, en clair.
+- Batterie : pas de service permanent, seulement WorkManager. Pas de
+  connexion s'il n'y a rien à envoyer, sauf quand l'écran Accueil est ouvert
+  (on rafraîchit l'état toutes les 10 s, uniquement à l'écran).
+- Pas de Google Play Services (GrapheneOS) : ZXing pour le QR, `NsdManager`
+  pour Bonjour, OkHttp avec `CertificatePinner` ou un `TrustManager` maison
+  qui épingle l'empreinte du certificat auto-signé.
+
+## 10. Feuille de route
+
+1. **v0.1 bureau** : serveur HTTPS + Bonjour + QR + rangement + dossier
+   surveillé + icône de barre de menus (sans stats). Testable avec `curl`.
+   GitHub Action qui produit `.dmg`, `.exe` et `.AppImage`.
+2. **v0.1 Android** : jumelage + 1 dossier (Moni-vie) + envoi manuel + état.
+3. **v0.2** : 3 dossiers, WorkManager horaire, journal, notifications.
+4. **v0.3** : signal immédiat dans Moni-vie, MeloDyx et NutriFood
+   (`SAUVEGARDE_PRETE`) ; MeloDyx en sauvegarde quotidienne.
+5. **v0.4 bureau** : stats MeloDyx (JSON simple, bon premier essai).
+6. **v0.5 bureau** : stats Moni-vie (déchiffrement + SQLite).
+7. **v0.6** : NutriFood (format à étudier sur le Mac).
+8. **Plus tard** : Wake-on-LAN, réveil programmé, élagage, plusieurs
+   ordinateurs, PDF médecin depuis l'ordinateur.
+
+## 11. Questions encore ouvertes
+
+- Format et emplacement des sauvegardes de NutriFood (à regarder sur le Mac).
+- Le Mac est-il en Ethernet ou en Wi-Fi ? Ça décide si Wake-on-LAN est possible.
+- Y a-t-il une Apple TV ou un HomePod (proxy de veille) à la maison ?
+- Mises à jour automatiques avec un dépôt privé : jeton ou releases publiques ?

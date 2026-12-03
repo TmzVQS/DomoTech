@@ -1,0 +1,19 @@
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.jks
+keystore.properties
+release/
+
+# Bureau (Rust) + macOS
+.DS_Store
+bureau/target/
+bureau/dist/
+*.AppImage
+*.zsync
+
+# Données personnelles : jamais dans le dépôt
+*.monivie
+MeloDyx-*.json
