@@ -19,3 +19,6 @@ bureau/dist/
 MeloDyx-*.json
 Nutrifood-*.json
 !**/testdata/**
+
+# Construction Linux locale (conteneur)
+bureau/dist-linux/
