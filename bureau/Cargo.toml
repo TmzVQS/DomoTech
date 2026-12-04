@@ -1,6 +1,6 @@
 [package]
 name = "entrepot"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 description = "Reçoit par le Wi-Fi les sauvegardes du téléphone et en affiche les statistiques"
 license = "GPL-3.0-or-later"
