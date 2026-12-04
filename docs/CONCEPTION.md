@@ -377,3 +377,20 @@ mettre les sauvegardes dans ce dossier pour les consulter.
   d'une heure, ou à la main (`Schedule` dans `Model.kt`, testé). « Envoyer maintenant » ignore ce
   réglage et propose « Tous les ordinateurs » ou l'un d'eux.
 
+## 14. Version 1.0.3 (2026-12-04)
+
+- **Statistiques sur le téléphone sans ordinateur** : les calculs de `bureau/src/stats` sont portés en
+  Kotlin (`android/.../stats/`). Le test `StatsParityTest` compare 48 rapports à ceux de l'ordinateur
+  (`android/app/src/test/resources/reference`, régénérés par
+  `ENTREPOT_REFERENCE=1 TZ=Europe/Paris cargo test reference_reports` dans `bureau/`) : toute
+  modification d'un calcul se fait des deux côtés, puis on régénère les références.
+  Le téléphone lit la dernière sauvegarde de chaque appli dans son dossier (chacune contient tout
+  l'historique) ; sans sauvegarde sur le téléphone, il demande à l'ordinateur jumelé.
+  Mot de passe Moni-vie retenu chiffré (clé AES du Keystore d'Android, `data/Secret.kt`).
+- **Deux onglets** sur le téléphone : Envois (jumelage, état, envois) et Statistiques.
+- **Rangement par année / mois / semaine** : `2026/12 - Décembre/Semaine 49 (30 nov. - 6 déc.)/`
+  (semaine ISO, du lundi au dimanche ; le numéro garde l'ordre). L'ordinateur y déplace au démarrage
+  les fichiers des versions précédentes ; Moni-vie, MeloDyx et NutriFood rangent de même dans leur
+  dossier (`CalendarFolder.kt`, identique dans les trois). Entrepôt lit les dossiers et leurs
+  sous-dossiers (4 niveaux).
+
