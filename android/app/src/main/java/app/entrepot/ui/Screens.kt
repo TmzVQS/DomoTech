@@ -60,6 +60,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import app.entrepot.data.Schedule
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material3.Switch
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -159,14 +164,36 @@ internal fun Bar(title: String, onBack: (() -> Unit)? = null, actions: @Composab
 @Composable
 fun HomeScreen(app: EntrepotApp, onSettings: () -> Unit, onJournal: () -> Unit, onStats: () -> Unit) {
     val store = app.store
-    val computer by store.computer.collectAsStateWithLifecycle()
-    val state by app.sync.state.collectAsStateWithLifecycle()
+    val computers by store.computers.collectAsStateWithLifecycle()
+    val states by app.sync.states.collectAsStateWithLifecycle()
     val revision by store.revision.collectAsStateWithLifecycle()
     val update by app.updater.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val c = MaterialTheme.colorScheme
     var sending by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
+    var choose by remember { mutableStateOf(false) }
+    /** Envoi à la main : à un ordinateur ([fp]) ou à tous (null). */
+    fun send(fp: String?) {
+        sending = true
+        result = null
+        scope.launch {
+            val list = if (fp != null) listOf(fp) else store.computers.value.map { it.fingerprint }
+            var sent = 0; var reached = false; var error: String? = null
+            for (f in list) {
+                val r = app.sync.run(force = true, only = f)
+                sent += r.sent; reached = reached || r.reached
+                if (r.error != null) error = if (list.size > 1) "${store.byFingerprint(f)?.name} : ${r.error}" else r.error
+            }
+            sending = false
+            result = when {
+                sent > 0 -> "$sent envoi${if (sent > 1) "s" else ""} réussi${if (sent > 1) "s" else ""}" + (error?.let { " · $it" } ?: "")
+                error != null -> error
+                reached -> if (list.size > 1) "Tout est déjà sur les ordinateurs" else "Tout est déjà sur ${store.byFingerprint(list[0])?.name ?: "l'ordinateur"}"
+                else -> null
+            }
+        }
+    }
     // État de l'ordinateur rafraîchi toutes les 10 s, seulement tant que cet écran est affiché
     LaunchedEffect(Unit) {
         while (true) {
@@ -175,7 +202,7 @@ fun HomeScreen(app: EntrepotApp, onSettings: () -> Unit, onJournal: () -> Unit, 
         }
     }
     LaunchedEffect(Unit) { if (app.updater.enabled) app.updater.check() }
-    val pc = computer ?: return
+    if (computers.isEmpty()) return
     Column(Modifier.fillMaxSize()) {
         Bar("Entrepôt") {
             IconButton(onClick = onJournal) { Icon(Icons.AutoMirrored.Rounded.ReceiptLong, "Journal") }
@@ -192,43 +219,42 @@ fun HomeScreen(app: EntrepotApp, onSettings: () -> Unit, onJournal: () -> Unit, 
                 }
                 Spacer(Modifier.height(12.dp))
             }
-            val l = look(state, pc.name, store.lastContact)
             Card {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (state is ComputerState.Sending || state == ComputerState.Unknown) {
-                        Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(30.dp), strokeWidth = 3.dp) }
-                    } else IconBadge(l.icon, l.color, 52)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(l.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                        Text(l.detail, fontSize = 14.sp, color = c.onSurfaceVariant)
-                    }
-                }
-                store.wake?.let { w ->
-                    HorizontalDivider(Modifier.padding(vertical = 12.dp), color = c.outlineVariant)
+                computers.forEachIndexed { i, pc ->
+                    val fp = pc.fingerprint
+                    val state = states[fp] ?: ComputerState.Unknown
+                    val l = look(state, pc.name, store.lastContact(fp))
+                    if (i > 0) HorizontalDivider(Modifier.padding(vertical = 12.dp), color = c.outlineVariant)
+                    val big = computers.size == 1
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Schedule, null, tint = c.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                        Text("  Réveil chaque nuit à ${hour(w)} : envoi prévu juste après", fontSize = 13.5.sp, color = c.onSurfaceVariant)
+                        if (state is ComputerState.Sending || state == ComputerState.Unknown) {
+                            Box(Modifier.size(if (big) 52.dp else 40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(if (big) 30.dp else 22.dp), strokeWidth = 3.dp) }
+                        } else IconBadge(l.icon, l.color, if (big) 52 else 40)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            if (big) {
+                                Text(l.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                                Text(l.detail, fontSize = 14.sp, color = c.onSurfaceVariant)
+                            } else {
+                                Text(pc.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                Text(l.title + (shortDetail(state)?.let { " · $it" } ?: "") + if (!store.auto(fp)) " · envois à la main" else "",
+                                    fontSize = 13.5.sp, color = if (state is ComputerState.Error) c.error else c.onSurfaceVariant)
+                            }
+                        }
                     }
-                }
-                if (state is ComputerState.Error && (state as ComputerState.Error).repair) {
-                    TextButton(onClick = onSettings, modifier = Modifier.padding(top = 6.dp)) { Text("Rejumeler dans Réglages") }
+                    store.wake(fp)?.let { w ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp, start = if (big) 0.dp else 54.dp)) {
+                            Icon(Icons.Rounded.Schedule, null, tint = c.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                            Text("  Réveil chaque nuit à ${hour(w)}", fontSize = 13.sp, color = c.onSurfaceVariant)
+                        }
+                    }
+                    if (state is ComputerState.Error && state.repair) {
+                        TextButton(onClick = onSettings, modifier = Modifier.padding(top = 4.dp)) { Text("Rejumeler dans Réglages") }
+                    }
                 }
             }
-            Button(onClick = {
-                sending = true
-                result = null
-                scope.launch {
-                    val r = app.sync.run(force = true)
-                    sending = false
-                    result = when {
-                        r.sent > 0 -> "${r.sent} sauvegarde${if (r.sent > 1) "s" else ""} envoyée${if (r.sent > 1) "s" else ""}"
-                        r.error != null -> r.error
-                        r.reached -> "Tout est déjà sur l'ordinateur"
-                        else -> null
-                    }
-                }
-            }, enabled = !sending, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(54.dp)) {
+            Button(onClick = { if (computers.size > 1) choose = true else send(computers[0].fingerprint) },
+                enabled = !sending, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(54.dp)) {
                 if (sending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = c.onPrimary)
                 else Text("Envoyer maintenant", fontSize = 16.sp, fontWeight = FontWeight.Medium)
             }
@@ -248,7 +274,6 @@ fun HomeScreen(app: EntrepotApp, onSettings: () -> Unit, onJournal: () -> Unit, 
             }
 
             SectionTitle("Sauvegardes")
-            val sent = remember(revision) { store.sent() }
             Card {
                 Source.entries.forEachIndexed { i, s ->
                     if (i > 0) HorizontalDivider(Modifier.padding(vertical = 12.dp), color = c.outlineVariant)
@@ -270,16 +295,43 @@ fun HomeScreen(app: EntrepotApp, onSettings: () -> Unit, onJournal: () -> Unit, 
                         when {
                             folder == null || files == null -> Chip("Choisir", c.primary)
                             latest == null -> Chip("Vide", c.onSurfaceVariant)
-                            latest.key in sent -> Chip("Envoyée", good())
+                            store.sentEverywhere(latest.key) -> Chip("Envoyée", good())
                             else -> Chip("En attente", warn())
                         }
                     }
                 }
             }
-            Text("Les envois se font tout seuls sur le Wi-Fi, au plus tard dans l'heure qui suit une sauvegarde. Rien ne part en 4G, et rien ne quitte la maison.",
+            Text(when (store.schedule.mode) {
+                Schedule.Mode.ASAP -> "Les envois se font tout seuls sur le Wi-Fi, au plus tard dans l'heure qui suit une sauvegarde."
+                Schedule.Mode.MANUAL -> "Les envois se font seulement quand tu appuies sur « Envoyer maintenant »."
+                else -> "Envois automatiques : ${store.schedule.describe().replaceFirstChar { it.lowercase() }}, sur le Wi-Fi."
+            } + " Rien ne part en 4G, et rien ne quitte la maison. À changer dans Réglages.",
                 fontSize = 13.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp))
         }
     }
+    if (choose) AlertDialog(onDismissRequest = { choose = false }, title = { Text("Envoyer à…") },
+        text = {
+            Column {
+                listOf<Pair<String?, String>>(null to "Tous les ordinateurs").plus(computers.map { it.fingerprint to it.name }).forEach { (fp, name) ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { choose = false; send(fp) }.padding(vertical = 14.dp, horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (fp == null) Icons.Rounded.CloudSync else Icons.Rounded.Computer, null, tint = c.primary)
+                        Text("  $name", fontSize = 16.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = {}, dismissButton = { TextButton(onClick = { choose = false }) { Text("Annuler") } })
+}
+
+/** Détail court d'un état (accueil avec plusieurs ordinateurs). */
+private fun shortDetail(s: ComputerState): String? = when (s) {
+    is ComputerState.Online -> s.freeBytes?.let { "${bytes(it)} libres" }
+    is ComputerState.Sending -> s.what
+    ComputerState.Asleep -> "recevra à son réveil"
+    is ComputerState.Unreachable -> s.lastSeen?.let { "vu ${ago(it)}" }
+    is ComputerState.Error -> s.message
+    else -> null
 }
 
 // ---------------------------------------------------------------------- Premier lancement
@@ -303,11 +355,11 @@ fun Onboarding(app: EntrepotApp, onDone: () -> Unit) {
         val pc = Computer.parse(text)
         if (pc == null) { problem = "Ce QR code n'est pas celui de l'Entrepôt. Ouvre l'Entrepôt sur l'ordinateur, page « Jumeler un téléphone »."; return }
         problem = null
-        store.setComputer(pc)
+        store.addComputer(pc)
         step = 1
         testing = true
         scope.launch {
-            val s = app.sync.check()
+            val s = app.sync.check(pc)
             testing = false
             when (s) {
                 is ComputerState.Online, ComputerState.Asleep -> { store.log("Jumelé avec ${pc.name}"); step = 2 }
@@ -444,38 +496,73 @@ private fun FolderRow(app: EntrepotApp, s: Source) {
 fun SettingsScreen(app: EntrepotApp, onBack: () -> Unit) {
     val store = app.store
     val c = MaterialTheme.colorScheme
-    val computer by store.computer.collectAsStateWithLifecycle()
+    val computers by store.computers.collectAsStateWithLifecycle()
+    val revision by store.revision.collectAsStateWithLifecycle()
     val update by app.updater.state.collectAsStateWithLifecycle()
-    var forget by remember { mutableStateOf(false) }
+    var forget by remember { mutableStateOf<Computer?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var paste by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val scanner = rememberScanner { text ->
+    fun add(text: String?) {
         val pc = text?.let { Computer.parse(it) }
         if (text != null && pc == null) message = "Ce QR code n'est pas celui de l'Entrepôt."
         if (pc != null) {
-            store.setComputer(pc)
-            store.log("Rejumelé avec ${pc.name}")
-            message = "Rejumelé avec ${pc.name}"
-            scope.launch { app.sync.check(); SyncWorker.now(app) }
+            val known = store.byFingerprint(pc.fingerprint) != null
+            store.addComputer(pc)
+            store.log(if (known) "Rejumelé avec ${pc.name}" else "Jumelé avec ${pc.name}")
+            message = if (known) "${pc.name} rejumelé" else "${pc.name} ajouté"
+            if (!store.onboarded) store.onboarded = true
+            SyncWorker.schedule(app)
+            scope.launch { app.sync.check(pc); SyncWorker.now(app) }
         }
     }
+    val scanner = rememberScanner { add(it) }
+    @Suppress("UNUSED_EXPRESSION") revision
     Column(Modifier.fillMaxSize()) {
         Bar("Réglages", onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            SectionTitle("Ordinateur")
+            SectionTitle(if (computers.size > 1) "Ordinateurs" else "Ordinateur")
             Card {
-                computer?.let { pc ->
-                    Text(pc.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Adresse ${store.lastIp ?: pc.ip ?: pc.host}, port ${pc.port}", fontSize = 13.5.sp, color = c.onSurfaceVariant)
-                    Text("Empreinte de sécurité ${pc.fingerprint.take(16)}…", fontSize = 13.5.sp, color = c.onSurfaceVariant)
-                    store.wake?.let { Text("Se réveille chaque nuit à ${hour(it)} pour recevoir", fontSize = 13.5.sp, color = c.onSurfaceVariant) }
+                computers.forEachIndexed { i, pc ->
+                    val fp = pc.fingerprint
+                    if (i > 0) HorizontalDivider(Modifier.padding(vertical = 14.dp), color = c.outlineVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconBadge(Icons.Rounded.Computer, c.primary, 40)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(pc.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Adresse ${store.lastIp(fp) ?: pc.ip ?: pc.host}, port ${pc.port}", fontSize = 13.sp, color = c.onSurfaceVariant)
+                        }
+                    }
+                    Text("Empreinte de sécurité ${fp.take(16)}…", fontSize = 13.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                    store.wake(fp)?.let { Text("Se réveille chaque nuit à ${hour(it)} pour recevoir", fontSize = 13.sp, color = c.onSurfaceVariant) }
+                    if (computers.size > 1) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Envois automatiques", fontSize = 15.sp)
+                                Text(if (store.auto(fp)) "Reçoit les sauvegardes toutes seules" else "Seulement quand tu le choisis dans « Envoyer maintenant »",
+                                    fontSize = 12.5.sp, color = c.onSurfaceVariant)
+                            }
+                            Switch(checked = store.auto(fp), onCheckedChange = { store.setAuto(fp, it) })
+                        }
+                    }
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { scanner.launch(scanOptions()) }, shape = RoundedCornerShape(12.dp)) { Text("Rejumeler") }
+                        TextButton(onClick = { forget = pc }) { Text("Oublier", color = c.error) }
+                    }
                 }
-                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { scanner.launch(scanOptions()) }, shape = RoundedCornerShape(12.dp)) { Text("Rejumeler") }
-                    TextButton(onClick = { forget = true }) { Text("Oublier cet ordinateur", color = c.error) }
+                HorizontalDivider(Modifier.padding(vertical = 14.dp), color = c.outlineVariant)
+                Button(onClick = { scanner.launch(scanOptions()) }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text("Ajouter un ordinateur")
                 }
-                message?.let { Text(it, color = c.primary, modifier = Modifier.padding(top = 4.dp)) }
+                TextButton(onClick = { paste = true }) { Text("Pas de caméra ? Coller le lien") }
+                Text("Un autre Mac, un PC… Ouvre l'Entrepôt dessus, page « Jumeler un téléphone », et scanne son QR code. " +
+                    "Un PC qui démarre sous Windows et sous Linux compte pour deux : jumelle chacun des deux.",
+                    fontSize = 13.sp, color = c.onSurfaceVariant)
+                message?.let { Text(it, color = c.primary, modifier = Modifier.padding(top = 6.dp)) }
             }
+            SectionTitle("Quand envoyer")
+            ScheduleCard(app)
             SectionTitle("Dossiers des sauvegardes")
             Card {
                 Source.entries.forEachIndexed { i, s ->
@@ -519,18 +606,74 @@ fun SettingsScreen(app: EntrepotApp, onBack: () -> Unit) {
             Spacer(Modifier.height(28.dp))
         }
     }
-    if (forget) AlertDialog(onDismissRequest = { forget = false }, title = { Text("Oublier ${computer?.name} ?") },
-        text = { Text("Plus rien ne sera envoyé tant que tu n'auras pas jumelé un ordinateur.") },
-        confirmButton = {
-            TextButton(onClick = {
-                forget = false
-                SyncWorker.cancel(app)
-                store.onboarded = false
-                store.wake = null
-                store.setComputer(null)
-            }) { Text("Oublier", color = c.error) }
-        },
-        dismissButton = { TextButton(onClick = { forget = false }) { Text("Annuler") } })
+    forget?.let { pc ->
+        val last = computers.size == 1
+        AlertDialog(onDismissRequest = { forget = null }, title = { Text("Oublier ${pc.name} ?") },
+            text = { Text(if (last) "Plus rien ne sera envoyé tant que tu n'auras pas jumelé un ordinateur." else "Il ne recevra plus rien. Les sauvegardes déjà reçues y restent.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    forget = null
+                    store.removeComputer(pc.fingerprint)
+                    store.log("${pc.name} oublié")
+                    if (last) {
+                        SyncWorker.cancel(app)
+                        store.onboarded = false
+                    } else SyncWorker.scheduleWakes(app)
+                }) { Text("Oublier", color = c.error) }
+            },
+            dismissButton = { TextButton(onClick = { forget = null }) { Text("Annuler") } })
+    }
+    if (paste) PasteDialog(onDismiss = { paste = false }) { paste = false; add(it) }
+}
+
+/** Réglage « quand envoyer » : dès que possible, toutes les X heures, une fois par jour, à la main. */
+@Composable
+private fun ScheduleCard(app: EntrepotApp) {
+    val store = app.store
+    val c = MaterialTheme.colorScheme
+    val revision by store.revision.collectAsStateWithLifecycle()
+    val sch = remember(revision) { store.schedule }
+    fun set(v: Schedule) { store.schedule = v; store.lastAutoRun = 0 }
+    Card {
+        Schedule.Mode.entries.forEachIndexed { i, m ->
+            if (i > 0) HorizontalDivider(color = c.outlineVariant)
+            Row(Modifier.fillMaxWidth().clickable { set(sch.copy(mode = m)) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = sch.mode == m, onClick = { set(sch.copy(mode = m)) })
+                Column(Modifier.weight(1f).padding(start = 6.dp)) {
+                    Text(when (m) {
+                        Schedule.Mode.ASAP -> "Dès qu'une sauvegarde est prête"
+                        Schedule.Mode.EVERY -> "Toutes les X heures"
+                        Schedule.Mode.DAILY -> "Une fois par jour, à partir d'une heure"
+                        Schedule.Mode.MANUAL -> "Seulement à la main"
+                    }, fontSize = 15.5.sp, fontWeight = if (sch.mode == m) FontWeight.Medium else FontWeight.Normal)
+                    Text(when (m) {
+                        Schedule.Mode.ASAP -> "Conseillé : rien ne se perd si le téléphone casse."
+                        Schedule.Mode.EVERY -> "Regroupe les envois."
+                        Schedule.Mode.DAILY -> "Dès que possible après l'heure choisie, une seule fois par jour."
+                        Schedule.Mode.MANUAL -> "Avec le bouton « Envoyer maintenant » de l'accueil."
+                    }, fontSize = 12.5.sp, color = c.onSurfaceVariant)
+                }
+            }
+            if (sch.mode == m && m == Schedule.Mode.EVERY) Choices(listOf(1, 3, 6, 12), sch.everyHours, { if (it == 1) "1 h" else "$it h" }) { set(sch.copy(everyHours = it)) }
+            if (sch.mode == m && m == Schedule.Mode.DAILY) Choices(listOf(0, 3, 6, 9, 12, 15, 18, 20, 22), sch.fromHour, { "$it h" }) { set(sch.copy(fromHour = it)) }
+        }
+        Text("Les envois se font seulement sur le Wi-Fi. « Envoyer maintenant » marche toujours, quel que soit ce réglage.",
+            fontSize = 12.5.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+/** Petites pastilles de choix (heures). */
+@Composable
+private fun Choices(values: List<Int>, selected: Int, label: (Int) -> String, onPick: (Int) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    FlowRow(Modifier.fillMaxWidth().padding(start = 48.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        values.forEach { v ->
+            val on = v == selected
+            Text(label(v), fontSize = 14.sp, color = if (on) c.onPrimary else c.onSurface, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) c.primary else c.surfaceContainerHighest)
+                    .clickable { onPick(v) }.padding(horizontal = 14.dp, vertical = 7.dp))
+        }
+    }
 }
 
 // ---------------------------------------------------------------------- Journal

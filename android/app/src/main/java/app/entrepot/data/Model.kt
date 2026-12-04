@@ -106,3 +106,38 @@ object Errors {
         else -> serverMessage ?: "Erreur de l'ordinateur ($code)."
     }
 }
+
+/**
+ * Quand partent les envois automatiques (réglage du téléphone). « Envoyer maintenant » marche toujours.
+ * [everyHours] sert au mode « toutes les X heures », [fromHour] au mode « une fois par jour ».
+ */
+data class Schedule(val mode: Mode, val everyHours: Int = 3, val fromHour: Int = 20) {
+    enum class Mode(val id: String) {
+        /** Dès qu'une sauvegarde est prête (vérifié au plus tard toutes les heures). */
+        ASAP("asap"),
+        EVERY("toutes"),
+        DAILY("jour"),
+        MANUAL("main");
+
+        companion object {
+            fun byId(id: String?) = entries.firstOrNull { it.id == id } ?: ASAP
+        }
+    }
+
+    /** Un envoi automatique peut-il partir à [now], le dernier ayant joint un ordinateur à [lastRun] ? */
+    fun allows(now: java.time.LocalDateTime, lastRun: java.time.LocalDateTime?): Boolean = when (mode) {
+        Mode.ASAP -> true
+        Mode.MANUAL -> false
+        // Marge de 10 min : le passage horaire d'Android n'est pas à la minute près
+        Mode.EVERY -> lastRun == null || !lastRun.plusHours(everyHours.toLong()).minusMinutes(10).isAfter(now)
+        Mode.DAILY -> now.hour >= fromHour && (lastRun == null || lastRun.isBefore(now.toLocalDate().atTime(fromHour, 0)))
+    }
+
+    /** Phrase affichée dans Réglages et à l'accueil. */
+    fun describe(): String = when (mode) {
+        Mode.ASAP -> "Dès qu'une sauvegarde est prête"
+        Mode.EVERY -> if (everyHours == 1) "Toutes les heures" else "Toutes les $everyHours heures"
+        Mode.DAILY -> "Une fois par jour, à partir de $fromHour h"
+        Mode.MANUAL -> "Seulement quand tu appuies sur « Envoyer maintenant »"
+    }
+}

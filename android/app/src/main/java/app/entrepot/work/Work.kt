@@ -24,18 +24,22 @@ import androidx.work.WorkerParameters
 import app.entrepot.EntrepotApp
 import app.entrepot.MainActivity
 import app.entrepot.R
+import app.entrepot.data.Schedule
 import java.util.concurrent.TimeUnit
 
 /** Envoi en arrière-plan : seulement sur un réseau non facturé (Wi-Fi). */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as EntrepotApp
-        val r = app.sync.run()
+        // Envoi automatique : selon le réglage « quand envoyer » (dès que possible, toutes les X h…)
+        val r = app.sync.runAuto()
         Alerts.checkSilence(applicationContext)
         // Après le réveil de la nuit : on prévoit déjà celui du lendemain
-        if (tags.contains(WAKE_TAG)) scheduleWake(applicationContext, app.store.wake)
+        if (tags.contains(WAKE_TAG)) scheduleWakes(applicationContext)
         // Envoi « tout de suite » qui n'a pas abouti (ordinateur endormi) : WorkManager réessaiera
-        return if (tags.contains(NOW) && app.sync.pending().isNotEmpty() && !r.reached && runAttemptCount < 6) Result.retry() else Result.success()
+        val retry = tags.contains(NOW) && app.store.schedule.mode == Schedule.Mode.ASAP &&
+            app.sync.pending().isNotEmpty() && !r.reached && runAttemptCount < 6
+        return if (retry) Result.retry() else Result.success()
     }
 
     companion object {
@@ -51,7 +55,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
         fun cancel(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)
-            WorkManager.getInstance(context).cancelUniqueWork(WAKE)
+            WorkManager.getInstance(context).cancelAllWorkByTag(WAKE_TAG)
         }
 
         private const val WAKE = "envoi-apres-reveil"
@@ -65,14 +69,20 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             return java.time.Duration.between(now, next).toMillis()
         }
 
-        /** Envoi prévu juste après le réveil quotidien de l'ordinateur (ou annulé s'il n'y en a plus). */
-        fun scheduleWake(context: Context, wake: String?) {
+        /** Envoi prévu juste après le réveil quotidien de chaque ordinateur (annulé s'il n'y en a plus). */
+        fun scheduleWakes(context: Context) {
             val wm = WorkManager.getInstance(context)
-            val delay = wake?.let { delayUntil(it, java.time.LocalDateTime.now()) }
-            if (delay == null) { wm.cancelUniqueWork(WAKE); return }
-            wm.enqueueUniqueWork(WAKE, ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(wifi).addTag(WAKE_TAG)
-                    .setInitialDelay(delay, TimeUnit.MILLISECONDS).build())
+            val store = (context.applicationContext as EntrepotApp).store
+            wm.cancelUniqueWork(WAKE) // ancien nom (1.0.x)
+            val now = java.time.LocalDateTime.now()
+            for (c in store.computers.value) {
+                val name = "$WAKE-${c.fingerprint.take(16)}"
+                val delay = store.wake(c.fingerprint)?.let { delayUntil(it, now) }
+                if (delay == null) { wm.cancelUniqueWork(name); continue }
+                wm.enqueueUniqueWork(name, ExistingWorkPolicy.REPLACE,
+                    OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(wifi).addTag(WAKE_TAG)
+                        .setInitialDelay(delay, TimeUnit.MILLISECONDS).build())
+            }
         }
 
         /** Envoi dès que possible (signal d'une appli, retour sur le Wi-Fi). */
@@ -102,7 +112,7 @@ class ReadyReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
-        if ((context.applicationContext as EntrepotApp).store.computer.value != null) SyncWorker.schedule(context)
+        if ((context.applicationContext as EntrepotApp).store.computers.value.isNotEmpty()) SyncWorker.schedule(context)
     }
 }
 
@@ -120,16 +130,20 @@ object Alerts {
     fun checkSilence(context: Context) {
         val app = context.applicationContext as EntrepotApp
         val store = app.store
-        val computer = store.computer.value ?: return
+        val computers = store.autoComputers()
+        if (computers.isEmpty() || store.schedule.mode == Schedule.Mode.MANUAL) return
         val now = System.currentTimeMillis()
         val day = 24 * 3600_000L
+        // Une fois par jour : on laisse un jour de plus avant de s'inquiéter
+        val quiet = if (store.schedule.mode == Schedule.Mode.DAILY) 2 * day else day
         val sp = context.getSharedPreferences("alertes", Context.MODE_PRIVATE)
-        if (app.sync.pending().isEmpty() || now - store.lastContact < day || now - sp.getLong("derniere", 0) < day) return
+        val lastContact = computers.maxOf { store.lastContact(it.fingerprint) }
+        if (app.sync.pending().isEmpty() || now - lastContact < quiet || now - sp.getLong("derniere", 0) < day) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notif)
-            .setContentTitle("${computer.name} n'a rien reçu depuis hier")
+            .setContentTitle(if (computers.size == 1) "${computers[0].name} n'a rien reçu depuis hier" else "Tes ordinateurs n'ont rien reçu depuis hier")
             .setContentText("Il dort ou il est éteint ? Les sauvegardes partiront dès qu'il sera allumé.")
             .setContentIntent(open).setAutoCancel(true).build()
         NotificationManagerCompat.from(context).notify(1, n)

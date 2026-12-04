@@ -43,9 +43,9 @@ class MainActivity : ComponentActivity() {
         val text = intent?.dataString ?: return
         val app = application as EntrepotApp
         val c = Computer.parse(text) ?: return
-        app.store.setComputer(c)
+        app.store.addComputer(c)
         app.store.log("Jumelé avec ${c.name}")
-        app.sync.let { s -> lifecycleScope.launch { s.check() } }
+        app.sync.let { s -> lifecycleScope.launch { s.check(c) } }
         if (app.store.onboarded) SyncWorker.now(app)
         intent.data = null
     }

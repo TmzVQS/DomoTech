@@ -360,3 +360,20 @@ mettre les sauvegardes dans ce dossier pour les consulter.
   reste ouverte.
 - Écart : `zxing-android-embedded` comme prévu ; jumelage aussi possible par le lien
   `entrepot://jumeler?…` (copié depuis l'ordinateur), pratique sans caméra.
+
+## 13. Version 1.0.2 (2026-12-04)
+
+- **Statistiques interactives** : chaque graphique se dessine en barres, ligne, courbe, aire ou
+  camembert (choix retenu) ; couleurs fixes par mesure (palette validée pour les daltonismes) ;
+  répartitions (repas, artistes, sport, phases de sommeil, origine des calories) en anneau.
+- **Statistiques sur le téléphone** : `GET /v1/stats/{appli}?periode=day|week|month|year&date=AAAA-MM-JJ`
+  renvoie le rapport calculé par l'ordinateur (même code que sa fenêtre, `bureau/src/datasets.rs`).
+  Les sauvegardes Moni-vie étant chiffrées, seul l'ordinateur sait les lire (mot de passe retenu dans
+  son trousseau, sinon réponse 423). Le téléphone garde les 60 dernières réponses pour l'hors-ligne.
+- **Plusieurs ordinateurs** : le téléphone garde une liste (clé `ordis`), avec par empreinte son
+  journal d'envois, son IP, son dernier contact, son réveil et « envois automatiques » oui/non.
+  Les données 1.0.x (un seul ordinateur) sont reprises au premier lancement.
+- **Quand envoyer** : dès que possible (défaut), toutes les 1/3/6/12 h, une fois par jour à partir
+  d'une heure, ou à la main (`Schedule` dans `Model.kt`, testé). « Envoyer maintenant » ignore ce
+  réglage et propose « Tous les ordinateurs » ou l'un d'eux.
+

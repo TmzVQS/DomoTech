@@ -4,6 +4,7 @@ import app.entrepot.data.Computer
 import app.entrepot.data.LocalFile
 import app.entrepot.data.Plan
 import app.entrepot.data.Remote
+import app.entrepot.data.Schedule
 import app.entrepot.data.Source
 import app.entrepot.net.Pinning
 import org.junit.Assert.assertEquals
@@ -76,5 +77,27 @@ class ModelTest {
         val justAfter = java.time.LocalDateTime.of(2026, 12, 4, 3, 10)
         assertEquals(java.time.Duration.ofHours(23).plusMinutes(55).toMillis(), app.entrepot.work.SyncWorker.delayUntil("03:00", justAfter))
         assertNull(app.entrepot.work.SyncWorker.delayUntil("pas une heure", now))
+    }
+
+    @Test fun sendSchedule() {
+        val t = { d: Int, h: Int, m: Int -> java.time.LocalDateTime.of(2026, 12, d, h, m) }
+        val asap = Schedule(Schedule.Mode.ASAP)
+        assertTrue(asap.allows(t(4, 9, 0), t(4, 8, 59)))
+        assertFalse(Schedule(Schedule.Mode.MANUAL).allows(t(4, 9, 0), null))
+        // Toutes les 3 h (marge de 10 min)
+        val every = Schedule(Schedule.Mode.EVERY, everyHours = 3)
+        assertTrue(every.allows(t(4, 9, 0), null))
+        assertFalse(every.allows(t(4, 11, 0), t(4, 9, 0)))
+        assertTrue(every.allows(t(4, 11, 52), t(4, 9, 0)))
+        // Une fois par jour à partir de 20 h
+        val daily = Schedule(Schedule.Mode.DAILY, fromHour = 20)
+        assertFalse(daily.allows(t(4, 19, 59), null))
+        assertTrue(daily.allows(t(4, 20, 5), null))
+        assertTrue("envoyé hier soir : de nouveau ce soir", daily.allows(t(4, 21, 0), t(3, 22, 0)))
+        assertFalse("déjà envoyé ce soir", daily.allows(t(4, 23, 0), t(4, 20, 30)))
+        assertFalse("envoyé ce matin avant 20 h : attendre 20 h", daily.allows(t(4, 15, 0), t(4, 8, 0)))
+        assertTrue(daily.allows(t(4, 20, 0), t(4, 8, 0)))
+        assertEquals("Une fois par jour, à partir de 20 h", daily.describe())
+        assertEquals(Schedule.Mode.ASAP, Schedule.Mode.byId("inconnu"))
     }
 }

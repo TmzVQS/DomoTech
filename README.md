@@ -13,17 +13,18 @@ l'ordinateur jumelé, chiffrés (HTTPS avec certificat épinglé), et rien ne pa
 <img src="docs/captures/bureau-melodyx-clair.png" width="49%" alt="Statistiques MeloDyx, thème clair">
 </p>
 <p>
-<img src="docs/captures/bureau-graphique.png" width="66%" alt="Calories jour par jour et repères">
-<img src="docs/captures/telephone-premier-lancement.png" width="30%" alt="Premier lancement sur le téléphone">
+<img src="docs/captures/bureau-graphique.png" width="66%" alt="Statistiques Moni-vie sur l'ordinateur">
+<img src="docs/captures/telephone-statistiques.png" width="30%" alt="Statistiques sur le téléphone">
 </p>
 
 ## Ce que ça fait
 
 | | |
 |---|---|
-| 📲 **Téléphone** | Surveille les dossiers de sauvegarde des trois applis et envoie ce qui est nouveau : juste après chaque sauvegarde (les applis préviennent Entrepôt), sinon au plus tard dans l'heure. Affiche l'état de l'ordinateur : en ligne, envoi en cours, injoignable, pas sur le Wi-Fi. |
+| 📲 **Téléphone** | Surveille les dossiers de sauvegarde des trois applis et envoie ce qui est nouveau. **Quand ?** Au choix dans Réglages : dès qu'une sauvegarde est prête (les applis préviennent Entrepôt, sinon au plus tard dans l'heure), toutes les 1, 3, 6 ou 12 heures, une fois par jour à partir d'une heure choisie, ou seulement à la main. Affiche l'état de chaque ordinateur : en ligne, envoi en cours, injoignable, pas sur le Wi-Fi. |
+| 🖥️ **Plusieurs ordinateurs** | Deux Mac, un PC sous Windows et Linux… : chaque ordinateur se jumelle avec son QR code (un PC en double démarrage compte pour deux). Chacun peut recevoir les envois automatiques ou seulement ceux faits à la main, et « Envoyer maintenant » demande à qui envoyer. |
 | 💻 **Ordinateur** | Reçoit, range par appli et par date dans `~/Entrepôt MacDroid/` (emplacement réglable, par exemple sur un autre disque), garde tout. Icône dans la barre de menus (Mac, Windows), démarrage avec la session. |
-| 📊 **Statistiques** | Par jour, semaine, mois ou année, avec récapitulatif, graphiques et comparaison avec la période d'avant. **NutriFood** : calories, protéines/glucides/lipides, repères, repas, aliments, poids. **MeloDyx** : temps d'écoute, artistes et titres préférés, heures d'écoute, découvertes, playlists. **Moni-vie** : toutes les mesures (sommeil, cœur, poids, activité…) et le sport. |
+| 📊 **Statistiques** | Sur l'ordinateur **et sur le téléphone**, par jour, semaine, mois ou année, avec récapitulatif, chiffres clés et comparaison avec la période d'avant. Graphiques en couleur au choix (barres, ligne, courbe, aire, camembert), avec moyenne et objectif ; un clic (ou un toucher) donne la valeur et mène au détail du jour. Le téléphone garde une copie pour les revoir quand l'ordinateur dort. **NutriFood** : calories, protéines/glucides/lipides, repères, repas, aliments, poids. **MeloDyx** : temps d'écoute, artistes et titres préférés, heures d'écoute, découvertes, playlists. **Moni-vie** : toutes les mesures (sommeil, cœur, poids, activité…) et le sport. |
 | 🔒 **Moni-vie chiffré** | Les sauvegardes Moni-vie restent chiffrées sur l'ordinateur ; le mot de passe de sauvegarde est demandé une fois pour afficher les statistiques (et peut être retenu dans le trousseau). |
 | 📂 **Dossier « À ranger »** | Une sauvegarde déposée à la main (clé USB, cloud…) est reconnue et rangée toute seule, même sans téléphone. |
 | 🌙 **Quand l'ordinateur dort** | Un ordinateur en veille ne reçoit rien. Sur Mac, l'Entrepôt peut le réveiller chaque nuit à 3 h pour 20 minutes : le téléphone le sait et envoie juste après. |

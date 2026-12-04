@@ -9,41 +9,101 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Ce que l'appli garde : ordinateur jumelé, dossiers, journal des envois, événements. */
+/** Ce que l'appli garde : ordinateurs jumelés, dossiers, journal des envois, événements. */
 class Store(private val context: Context) {
     private val sp = context.getSharedPreferences("entrepot", Context.MODE_PRIVATE)
-
-    private val _computer = MutableStateFlow(readComputer())
-    val computer: StateFlow<Computer?> = _computer.asStateFlow()
 
     private val _revision = MutableStateFlow(0)
     /** Change à chaque modification (les écrans relisent). */
     val revision: StateFlow<Int> = _revision.asStateFlow()
     private fun changed() { _revision.value++ }
 
-    private fun readComputer(): Computer? = sp.getString("ordi", null)?.let { runCatching { Computer.fromJson(JSONObject(it)) }.getOrNull() }
+    init { migrateSingleComputer() }
 
-    fun setComputer(c: Computer?) {
-        sp.edit().apply { if (c == null) remove("ordi") else putString("ordi", c.toJson().toString()) }.apply()
-        _computer.value = c
-        // Nouvel ordinateur : tout est à renvoyer (il dira lui-même ce qu'il a déjà)
-        if (c != null) sp.edit().remove("envoyes").apply()
+    private val _computers = MutableStateFlow(readComputers())
+    /** Ordinateurs jumelés (2 Mac, un PC sous Windows et Linux… chaque installation compte pour un). */
+    val computers: StateFlow<List<Computer>> = _computers.asStateFlow()
+    /** Le premier ordinateur jumelé (null s'il n'y en a aucun). */
+    private val _computer = MutableStateFlow(_computers.value.firstOrNull())
+    val computer: StateFlow<Computer?> = _computer.asStateFlow()
+
+    private fun readComputers(): List<Computer> = runCatching {
+        val a = JSONArray(sp.getString("ordis", "[]"))
+        (0 until a.length()).mapNotNull { runCatching { Computer.fromJson(a.getJSONObject(it)) }.getOrNull() }
+    }.getOrDefault(emptyList())
+
+    private fun writeComputers(list: List<Computer>) {
+        sp.edit().putString("ordis", JSONArray(list.map { it.toJson() }).toString()).apply()
+        _computers.value = list
+        _computer.value = list.firstOrNull()
         changed()
     }
 
+    /** Versions 1.0.x : un seul ordinateur (« ordi ») et son journal d'envois. */
+    private fun migrateSingleComputer() {
+        val old = sp.getString("ordi", null) ?: return
+        val c = runCatching { Computer.fromJson(JSONObject(old)) }.getOrNull()
+        val e = sp.edit().remove("ordi")
+        if (c != null && !sp.contains("ordis")) {
+            val fp = c.fingerprint
+            e.putString("ordis", JSONArray(listOf(c.toJson())).toString())
+            e.putStringSet("envoyes_$fp", sp.getStringSet("envoyes", emptySet()).orEmpty())
+            sp.getString("ip", null)?.let { e.putString("ip_$fp", it) }
+            e.putLong("contact_$fp", sp.getLong("contact", 0))
+            sp.getString("reveil", null)?.let { e.putString("reveil_$fp", it) }
+        }
+        e.remove("envoyes").remove("ip").remove("contact").remove("reveil").apply()
+    }
+
+    fun byFingerprint(fp: String): Computer? = _computers.value.firstOrNull { it.fingerprint == fp }
+
+    /** Ajoute un ordinateur, ou le met à jour s'il est déjà jumelé (même empreinte : rejumelage). */
+    fun addComputer(c: Computer) {
+        val list = _computers.value
+        val i = list.indexOfFirst { it.fingerprint == c.fingerprint }
+        if (i < 0) {
+            // Nouvel ordinateur : tout est à lui envoyer (il dira lui-même ce qu'il a déjà)
+            sp.edit().remove("envoyes_${c.fingerprint}").apply()
+            writeComputers(list + c)
+        } else writeComputers(list.toMutableList().also { it[i] = c })
+    }
+
+    fun removeComputer(fp: String) {
+        sp.edit().remove("envoyes_$fp").remove("ip_$fp").remove("contact_$fp").remove("reveil_$fp").remove("auto_$fp").apply()
+        writeComputers(_computers.value.filter { it.fingerprint != fp })
+    }
+
     /** Adresse IP trouvée par Bonjour (l'IP du QR code peut changer). */
-    var lastIp: String?
-        get() = sp.getString("ip", null)
-        set(v) { sp.edit().putString("ip", v).apply() }
+    fun lastIp(fp: String): String? = sp.getString("ip_$fp", null)
+    fun setLastIp(fp: String, ip: String?) = sp.edit().putString("ip_$fp", ip).apply()
 
-    var lastContact: Long
-        get() = sp.getLong("contact", 0)
-        set(v) { sp.edit().putLong("contact", v).apply(); changed() }
+    /** Dernière réponse de cet ordinateur. */
+    fun lastContact(fp: String): Long = sp.getLong("contact_$fp", 0)
+    fun setLastContact(fp: String, t: Long) { sp.edit().putLong("contact_$fp", t).apply(); changed() }
+    /** Dernière réponse de n'importe quel ordinateur. */
+    val lastContactAny: Long get() = _computers.value.maxOfOrNull { lastContact(it.fingerprint) } ?: 0
 
-    /** Heure du réveil quotidien programmé sur l'ordinateur (« 03:00 »), s'il y en a un. */
-    var wake: String?
-        get() = sp.getString("reveil", null)
-        set(v) { if (v != wake) { sp.edit().putString("reveil", v).apply(); changed() } }
+    /** Heure du réveil quotidien programmé sur cet ordinateur (« 03:00 »), s'il y en a un. */
+    fun wake(fp: String): String? = sp.getString("reveil_$fp", null)
+    fun setWake(fp: String, v: String?) { if (v != wake(fp)) { sp.edit().putString("reveil_$fp", v).apply(); changed() } }
+
+    /** Cet ordinateur reçoit-il les envois automatiques ? (sinon : seulement à la main) */
+    fun auto(fp: String): Boolean = sp.getBoolean("auto_$fp", true)
+    fun setAuto(fp: String, v: Boolean) { sp.edit().putBoolean("auto_$fp", v).apply(); changed() }
+
+    /** Ordinateurs qui reçoivent les envois automatiques. */
+    fun autoComputers(): List<Computer> = _computers.value.filter { auto(it.fingerprint) }
+
+    // ------------------------------------------------------------ quand envoyer
+
+    var schedule: Schedule
+        get() = Schedule(Schedule.Mode.byId(sp.getString("envoi_mode", null)), sp.getInt("envoi_toutes", 3), sp.getInt("envoi_heure", 20))
+        set(v) { sp.edit().putString("envoi_mode", v.mode.id).putInt("envoi_toutes", v.everyHours).putInt("envoi_heure", v.fromHour).apply(); changed() }
+
+    /** Dernier passage automatique qui a joint un ordinateur (pour « toutes les X h », « une fois par jour »). */
+    var lastAutoRun: Long
+        get() = sp.getLong("envoi_dernier_auto", 0)
+        set(v) = sp.edit().putLong("envoi_dernier_auto", v).apply()
 
     var onboarded: Boolean
         get() = sp.getBoolean("accueil", false)
@@ -92,14 +152,22 @@ class Store(private val context: Context) {
 
     // ------------------------------------------------------------ journal des envois
 
-    fun sent(): Set<String> = sp.getStringSet("envoyes", emptySet()).orEmpty()
+    /** Fichiers déjà envoyés à cet ordinateur (clés de [LocalFile.key]). */
+    fun sent(fp: String): Set<String> = sp.getStringSet("envoyes_$fp", emptySet()).orEmpty()
 
-    fun markSent(keys: Collection<String>) {
+    @Synchronized
+    fun markSent(fp: String, keys: Collection<String>) {
         if (keys.isEmpty()) return
         // On ne garde que les 500 dernières clés (le téléphone n'en garde de toute façon que quelques-unes par appli)
-        val all = (sent() + keys).toList().takeLast(500).toSet()
-        sp.edit().putStringSet("envoyes", all).apply()
+        val all = (sent(fp) + keys).toList().takeLast(500).toSet()
+        sp.edit().putStringSet("envoyes_$fp", all).apply()
         changed()
+    }
+
+    /** Ce fichier est-il arrivé sur tous les ordinateurs qui reçoivent les envois automatiques ? */
+    fun sentEverywhere(key: String): Boolean {
+        val targets = autoComputers().ifEmpty { _computers.value }
+        return targets.isNotEmpty() && targets.all { key in sent(it.fingerprint) }
     }
 
     /** Dernier envoi réussi par appli : quand, et quel fichier. */
