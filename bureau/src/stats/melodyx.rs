@@ -132,39 +132,52 @@ pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate) -> 
         for l in d.listens.iter() {
             *per_day.entry(l.at.date_naive()).or_default() += l.seconds / 60.0;
         }
-        r.charts.push(Chart {
-            title: if period == Period::Year { "Minutes d'écoute : moyenne par jour, mois par mois".into() } else { "Minutes d'écoute par jour".into() },
-            bars: day_bars(period, from, to, today, |day| per_day.get(&day).copied(), "min", 0),
-            goal: None,
-            line: false,
-        });
+        r.charts.push(Chart::series(
+            if period == Period::Year { "Minutes d'écoute : moyenne par jour, mois par mois" } else { "Minutes d'écoute par jour" },
+            day_bars(period, from, to, today, |day| per_day.get(&day).copied(), "min", 0),
+            ChartKind::Bars,
+            color::MAGENTA,
+            "min",
+            0,
+        ));
     }
-    r.charts.push(Chart {
-        title: "Heures d'écoute dans la journée".into(),
-        bars: (0..24).map(|h| Bar { label: if h % 3 == 0 { format!("{h} h") } else { String::new() }, value: by_hour[h], tooltip: format!("{h} h – {} h : {}", h + 1, duration(by_hour[h] * 60.0)), date: None, empty: by_hour[h] <= 0.0 }).collect(),
-        goal: None,
-        line: false,
-    });
+    let mut hours = Chart::series(
+        "Heures d'écoute dans la journée",
+        (0..24).map(|h| Bar { label: if h % 3 == 0 { format!("{h} h") } else { String::new() }, value: by_hour[h], tooltip: format!("{h} h – {} h : {}", h + 1, duration(by_hour[h] * 60.0)), date: None, empty: false }).collect(),
+        ChartKind::Area,
+        color::VIOLET,
+        "min",
+        0,
+    );
+    hours.average = None;
+    r.charts.push(hours);
 
     // Sections
     let amax = artists_sorted.first().map(|a| a.1 .1).unwrap_or(1.0).max(1.0);
-    r.sections.push(Section {
-        title: "Artistes les plus écoutés".into(),
-        subtitle: None,
-        rows: artists_sorted.iter().take(10).map(|(a, (n, s))| Row { label: (*a).into(), value: duration(*s), share: Some((*s / amax) as f32), note: Some(format!("{n} écoute{}", if *n > 1 { "s" } else { "" })) }).collect(),
-    });
+    let top: f64 = artists_sorted.iter().take(10).map(|a| a.1 .1).sum();
+    r.sections.push(
+        Section::new(
+            "Artistes les plus écoutés",
+            None,
+            color::MAGENTA,
+            artists_sorted.iter().take(10).map(|(a, (n, s))| Row::new(*a, duration(*s)).share((*s / amax) as f32).note(format!("{n} écoute{}", if *n > 1 { "s" } else { "" })).amount(*s)).collect(),
+        )
+        .pie(secs - top),
+    );
     let tmax = titles_sorted.first().map(|t| t.1).unwrap_or(1) as f32;
-    r.sections.push(Section {
-        title: "Titres les plus écoutés".into(),
-        subtitle: None,
-        rows: titles_sorted.iter().take(10).map(|((t, a), n)| Row { label: format!("{t} · {a}"), value: format!("{n} fois"), share: Some(*n as f32 / tmax), note: None }).collect(),
-    });
+    r.sections.push(Section::new(
+        "Titres les plus écoutés",
+        None,
+        color::BLUE,
+        titles_sorted.iter().take(10).map(|((t, a), n)| Row::new(format!("{t} · {a}"), format!("{n} fois")).share(*n as f32 / tmax)).collect(),
+    ));
     if !new_artists.is_empty() {
-        r.sections.push(Section {
-            title: "Découvertes".into(),
-            subtitle: Some("artistes écoutés pour la première fois".into()),
-            rows: new_artists.iter().take(12).map(|a| Row { label: (*a).into(), value: String::new(), share: None, note: None }).collect(),
-        });
+        r.sections.push(Section::new(
+            "Découvertes",
+            Some("artistes écoutés pour la première fois".into()),
+            color::GREEN,
+            new_artists.iter().take(12).map(|a| Row::new(*a, "")).collect(),
+        ));
     }
     if !d.playlists.is_empty() {
         r.sections.push(playlists(d));
@@ -173,11 +186,12 @@ pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate) -> 
 }
 
 fn playlists(d: &Data) -> Section {
-    Section {
-        title: "Playlists".into(),
-        subtitle: Some(format!("{} au total", d.playlists.len())),
-        rows: d.playlists.iter().map(|p| Row { label: p.name.clone(), value: format!("{} titre{}", p.tracks, if p.tracks > 1 { "s" } else { "" }), share: None, note: None }).collect(),
-    }
+    Section::new(
+        "Playlists",
+        Some(format!("{} au total", d.playlists.len())),
+        color::AQUA,
+        d.playlists.iter().map(|p| Row::new(p.name.clone(), format!("{} titre{}", p.tracks, if p.tracks > 1 { "s" } else { "" }))).collect(),
+    )
 }
 
 #[cfg(test)]

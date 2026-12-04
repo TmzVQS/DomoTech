@@ -12,7 +12,7 @@ anyhow = "1.0.105"
 axum = "0.8.9"
 axum-server = { version = "0.9.2", features = ["tls-rustls-ring"] }
 base64 = "0.23.1"
-chrono = "0.4.45"
+chrono = { version = "0.4.45", features = ["serde"] }
 directories = "6.0.0"
 eframe = { version = "0.38.0", default-features = false, features = ["default_fonts", "glow", "persistence", "wayland", "x11"] }
 fs4 = "1.1.1"

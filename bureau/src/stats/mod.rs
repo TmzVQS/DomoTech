@@ -6,9 +6,11 @@ pub mod monivie;
 pub mod nutrifood;
 
 use chrono::{Datelike, Days, Months, NaiveDate};
+use serde::Serialize;
 
 /// Période affichée.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Period {
     Day,
     Week,
@@ -18,6 +20,19 @@ pub enum Period {
 
 impl Period {
     pub const ALL: [Period; 4] = [Period::Day, Period::Week, Period::Month, Period::Year];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Period::Day => "day",
+            Period::Week => "week",
+            Period::Month => "month",
+            Period::Year => "year",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Period> {
+        Period::ALL.into_iter().find(|p| p.id() == id)
+    }
 
     pub fn label(self) -> &'static str {
         match self {
@@ -134,7 +149,7 @@ pub fn change(now: Option<f64>, before: Option<f64>) -> Option<f64> {
 }
 
 /// Un chiffre clé.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Kpi {
     pub label: String,
     pub value: String,
@@ -145,8 +160,8 @@ pub struct Kpi {
     pub better: i8,
 }
 
-/// Une barre d'un graphique.
-#[derive(Clone, Debug)]
+/// Une barre d'un graphique (ou une part d'un camembert).
+#[derive(Clone, Debug, Serialize)]
 pub struct Bar {
     pub label: String,
     pub value: f64,
@@ -157,34 +172,147 @@ pub struct Bar {
     pub empty: bool,
 }
 
-#[derive(Clone, Debug)]
+/// Façon de dessiner un graphique ; l'utilisateur peut en changer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChartKind {
+    Bars,
+    Line,
+    Curve,
+    Area,
+    Pie,
+}
+
+impl ChartKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            ChartKind::Bars => "Barres",
+            ChartKind::Line => "Ligne",
+            ChartKind::Curve => "Courbe",
+            ChartKind::Area => "Aire",
+            ChartKind::Pie => "Camembert",
+        }
+    }
+}
+
+/// Couleurs des séries (ordre fixe de la palette, voir look.rs et Theme.kt).
+pub mod color {
+    pub const BLUE: u8 = 0;
+    pub const ORANGE: u8 = 1;
+    pub const AQUA: u8 = 2;
+    pub const YELLOW: u8 = 3;
+    pub const MAGENTA: u8 = 4;
+    pub const GREEN: u8 = 5;
+    pub const VIOLET: u8 = 6;
+    pub const RED: u8 = 7;
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct Chart {
     pub title: String,
     pub bars: Vec<Bar>,
     /// Trait de l'objectif (pointillés).
     pub goal: Option<f64>,
-    /// Courbe (poids…) plutôt que barres.
-    pub line: bool,
+    /// Dessin proposé d'abord.
+    pub kind: ChartKind,
+    /// Dessins possibles (le premier est celui par défaut).
+    pub kinds: Vec<ChartKind>,
+    /// Couleur de la série (0..7) ; un camembert prend les couleurs dans l'ordre.
+    pub color: u8,
+    pub unit: String,
+    pub decimals: usize,
+    /// Moyenne des barres non vides (trait discret), absente pour une répartition.
+    pub average: Option<f64>,
 }
 
-#[derive(Clone, Debug)]
+impl Chart {
+    /// Évolution dans le temps (jours, mois) : barres, ligne, courbe ou aire.
+    pub fn series(title: impl Into<String>, bars: Vec<Bar>, kind: ChartKind, color: u8, unit: &str, decimals: usize) -> Chart {
+        let present: Vec<f64> = bars.iter().filter(|b| !b.empty).map(|b| b.value).collect();
+        let average = if present.len() >= 2 { Some(present.iter().sum::<f64>() / present.len() as f64) } else { None };
+        let mut kinds = vec![ChartKind::Bars, ChartKind::Line, ChartKind::Curve, ChartKind::Area];
+        kinds.retain(|k| *k != kind);
+        kinds.insert(0, kind);
+        Chart { title: title.into(), bars, goal: None, kind, kinds, color, unit: unit.into(), decimals, average }
+    }
+
+    /// Parts d'un tout (repas, phases de sommeil…) : camembert ou barres.
+    pub fn parts(title: impl Into<String>, bars: Vec<Bar>, kind: ChartKind, unit: &str, decimals: usize) -> Chart {
+        let kinds = if kind == ChartKind::Pie { vec![ChartKind::Pie, ChartKind::Bars] } else { vec![ChartKind::Bars, ChartKind::Pie] };
+        Chart { title: title.into(), bars, goal: None, kind, kinds, color: 0, unit: unit.into(), decimals, average: None }
+    }
+
+    pub fn with_goal(mut self, goal: f64) -> Chart {
+        self.goal = Some(goal);
+        self
+    }
+
+    /// Une évolution (poids…) se lit mieux sans partir de zéro.
+    pub fn is_trend(&self) -> bool {
+        matches!(self.kind, ChartKind::Line | ChartKind::Curve) && self.goal.is_none()
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct Row {
     pub label: String,
     pub value: String,
     /// Part (0..1) dessinée en barre fine sous la ligne.
     pub share: Option<f32>,
     pub note: Option<String>,
+    /// Quantité de la ligne, pour le camembert de la section.
+    pub amount: Option<f64>,
 }
 
-#[derive(Clone, Debug)]
+impl Row {
+    pub fn new(label: impl Into<String>, value: impl Into<String>) -> Row {
+        Row { label: label.into(), value: value.into(), share: None, note: None, amount: None }
+    }
+    pub fn share(mut self, s: f32) -> Row {
+        self.share = Some(s);
+        self
+    }
+    pub fn note(mut self, n: impl Into<String>) -> Row {
+        self.note = Some(n.into());
+        self
+    }
+    pub fn note_opt(mut self, n: Option<String>) -> Row {
+        self.note = n;
+        self
+    }
+    pub fn amount(mut self, a: f64) -> Row {
+        self.amount = Some(a);
+        self
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct Section {
     pub title: String,
     pub subtitle: Option<String>,
     pub rows: Vec<Row>,
+    /// Couleur des barres fines (0..7).
+    pub color: u8,
+    /// Les lignes sont les parts d'un tout : un camembert est dessiné à côté, chaque ligne a sa couleur.
+    pub pie: bool,
+    /// Ce qui ne tient pas dans les lignes affichées (part « Autres » du camembert).
+    pub other: Option<f64>,
+}
+
+impl Section {
+    pub fn new(title: impl Into<String>, subtitle: Option<String>, color: u8, rows: Vec<Row>) -> Section {
+        Section { title: title.into(), subtitle, rows, color, pie: false, other: None }
+    }
+    /// Section en camembert : `other` = total de ce qui n'est pas affiché.
+    pub fn pie(mut self, other: f64) -> Section {
+        self.pie = true;
+        self.other = Some(other).filter(|o| *o > 0.0);
+        self
+    }
 }
 
 /// Ce qu'affiche une page de statistiques.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct Report {
     pub recap: Vec<String>,
     pub kpis: Vec<Kpi>,

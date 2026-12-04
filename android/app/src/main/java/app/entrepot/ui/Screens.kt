@@ -8,6 +8,7 @@ import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -110,7 +112,7 @@ private fun good() = if (MaterialTheme.colorScheme.background.lum() < 0.5f) Pale
 @Composable
 private fun warn() = if (MaterialTheme.colorScheme.background.lum() < 0.5f) Palette.warnDark else Palette.warn
 
-private fun Source.icon(): ImageVector = when (this) {
+internal fun Source.icon(): ImageVector = when (this) {
     Source.MONIVIE -> Icons.Rounded.MonitorHeart
     Source.MELODYX -> Icons.Rounded.MusicNote
     Source.NUTRIFOOD -> Icons.Rounded.Restaurant
@@ -143,7 +145,7 @@ private fun scanOptions() = ScanOptions().setDesiredBarcodeFormats(ScanOptions.Q
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Bar(title: String, onBack: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
+internal fun Bar(title: String, onBack: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
     TopAppBar(
         title = { Text(title, fontWeight = FontWeight.SemiBold) },
         navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour") } },
@@ -155,7 +157,7 @@ private fun Bar(title: String, onBack: (() -> Unit)? = null, actions: @Composabl
 // ---------------------------------------------------------------------- Accueil
 
 @Composable
-fun HomeScreen(app: EntrepotApp, onSettings: () -> Unit, onJournal: () -> Unit) {
+fun HomeScreen(app: EntrepotApp, onSettings: () -> Unit, onJournal: () -> Unit, onStats: () -> Unit) {
     val store = app.store
     val computer by store.computer.collectAsStateWithLifecycle()
     val state by app.sync.state.collectAsStateWithLifecycle()
@@ -231,6 +233,19 @@ fun HomeScreen(app: EntrepotApp, onSettings: () -> Unit, onJournal: () -> Unit) 
                 else Text("Envoyer maintenant", fontSize = 16.sp, fontWeight = FontWeight.Medium)
             }
             result?.let { Text(it, fontSize = 13.5.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, start = 4.dp)) }
+
+            SectionTitle("Statistiques")
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surfaceContainer)
+                .border(1.dp, c.outlineVariant, RoundedCornerShape(18.dp)).clickable(onClick = onStats).padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(Icons.Rounded.Insights, c.primary, 44)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Voir les statistiques", fontWeight = FontWeight.Medium, fontSize = 16.sp)
+                    Text("NutriFood, MeloDyx et Moni-vie en graphiques", fontSize = 13.5.sp, color = c.onSurfaceVariant)
+                }
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.onSurfaceVariant)
+            }
 
             SectionTitle("Sauvegardes")
             val sent = remember(revision) { store.sent() }

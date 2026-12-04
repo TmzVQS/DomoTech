@@ -1,0 +1,104 @@
+//! Lecture des sauvegardes reçues et calcul des statistiques, partagés entre la fenêtre
+//! de l'ordinateur et le téléphone (qui les demande par `GET /v1/stats/...`).
+
+use crate::stats::{melodyx, monivie, nutrifood, Period, Report};
+use crate::store::{Source, Store};
+use chrono::NaiveDate;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::SystemTime;
+
+const KEYRING: (&str, &str) = ("Entrepot MacDroid", "monivie");
+
+/// Mot de passe Moni-vie retenu dans le trousseau de l'ordinateur.
+pub fn keyring_entry() -> Option<keyring::Entry> {
+    keyring::Entry::new(KEYRING.0, KEYRING.1).ok()
+}
+
+/// Mot de passe Moni-vie connu (trousseau, ou variable d'essai en développement).
+pub fn monivie_password() -> Option<String> {
+    let dev = if cfg!(debug_assertions) { std::env::var("ENTREPOT_MDP_TEST").ok() } else { None };
+    dev.or_else(|| keyring_entry().and_then(|e| e.get_password().ok()))
+}
+
+/// Données lues dans la dernière sauvegarde d'une appli.
+#[derive(Clone)]
+pub enum Loaded {
+    NutriFood(Arc<nutrifood::Data>),
+    MeloDyx(Arc<melodyx::Data>),
+    MoniVie(Arc<monivie::Data>),
+}
+
+pub enum ReadError {
+    WrongPassword(String),
+    Failed(String),
+}
+
+/// Lit une sauvegarde (déchiffre celles de Moni-vie avec `password`).
+pub fn read(src: Source, bytes: &[u8], password: Option<&str>) -> Result<Loaded, ReadError> {
+    let failed = |e: String| ReadError::Failed(e);
+    Ok(match src {
+        Source::NutriFood => Loaded::NutriFood(Arc::new(nutrifood::parse(&String::from_utf8_lossy(bytes)).map_err(|e| failed(e.to_string()))?)),
+        Source::MeloDyx => Loaded::MeloDyx(Arc::new(melodyx::parse(&String::from_utf8_lossy(bytes)).map_err(|e| failed(e.to_string()))?)),
+        Source::MoniVie => {
+            let zip = monivie::decrypt(bytes, password.unwrap_or_default()).map_err(|e| match e {
+                monivie::Error::WrongPassword => ReadError::WrongPassword(e.to_string()),
+                other => failed(other.to_string()),
+            })?;
+            Loaded::MoniVie(Arc::new(monivie::read(&zip).map_err(|e| failed(e.to_string()))?))
+        }
+    })
+}
+
+pub fn report(data: &Loaded, period: Period, anchor: NaiveDate, today: NaiveDate) -> Report {
+    match data {
+        Loaded::NutriFood(d) => nutrifood::report(d, period, anchor, today),
+        Loaded::MeloDyx(d) => melodyx::report(d, period, anchor, today),
+        Loaded::MoniVie(d) => monivie::report(d, period, anchor, today),
+    }
+}
+
+type Entry = (String, Option<SystemTime>, Loaded);
+
+fn cache() -> &'static Mutex<HashMap<Source, Entry>> {
+    static C: OnceLock<Mutex<HashMap<Source, Entry>>> = OnceLock::new();
+    C.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Pourquoi les statistiques ne peuvent pas être données.
+pub enum Unavailable {
+    NoBackup,
+    NeedPassword,
+    Failed(String),
+}
+
+impl Unavailable {
+    pub fn message(&self, src: Source) -> String {
+        match self {
+            Unavailable::NoBackup => format!("Aucune sauvegarde {} n'est encore arrivée sur l'ordinateur.", src.label()),
+            Unavailable::NeedPassword => "Les sauvegardes Moni-vie sont chiffrées : sur l'ordinateur, ouvre Moni-vie dans l'Entrepôt, entre le mot de passe de sauvegarde et coche « Le retenir ».".into(),
+            Unavailable::Failed(e) => format!("La dernière sauvegarde n'a pas pu être lue : {e}"),
+        }
+    }
+}
+
+/// Dernière sauvegarde de l'appli, lue (une seule fois tant qu'elle ne change pas).
+pub fn latest(store: &Store, src: Source) -> Result<(Loaded, String), Unavailable> {
+    let path = store.latest(src).ok_or(Unavailable::NoBackup)?;
+    let stamp = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+    let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    if let Some((f, st, data)) = cache().lock().unwrap().get(&src)
+        && *f == file
+        && *st == stamp
+    {
+        return Ok((data.clone(), file));
+    }
+    let password = if src == Source::MoniVie { Some(monivie_password().ok_or(Unavailable::NeedPassword)?) } else { None };
+    let bytes = std::fs::read(&path).map_err(|e| Unavailable::Failed(e.to_string()))?;
+    let data = read(src, &bytes, password.as_deref()).map_err(|e| match e {
+        ReadError::WrongPassword(_) => Unavailable::NeedPassword,
+        ReadError::Failed(e) => Unavailable::Failed(e),
+    })?;
+    cache().lock().unwrap().insert(src, (file.clone(), stamp, data.clone()));
+    Ok((data, file))
+}

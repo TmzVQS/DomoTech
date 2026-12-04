@@ -164,6 +164,18 @@ fn with_unit(m: &Metric, v: f64) -> String {
     if m.unit.is_empty() { n } else if m.unit.starts_with('/') { format!("{n}{}", m.unit) } else { format!("{n} {}", m.unit) }
 }
 
+/// Couleur d'une famille de mesures (la même partout).
+fn category_color(cat: &str) -> u8 {
+    match cat {
+        "Sommeil" => color::VIOLET,
+        "Cœur et circulation" => color::RED,
+        "Composition corporelle" => color::AQUA,
+        "Respiration et température" => color::YELLOW,
+        "Activité" => color::GREEN,
+        _ => color::ORANGE,
+    }
+}
+
 /// Mesures mises en avant (dans cet ordre) quand elles existent.
 const HIGHLIGHTS: [&str; 6] = ["steps", "sleep_total", "weight", "hr_resting", "active_kcal", "hrv"];
 
@@ -225,13 +237,37 @@ pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate) -> 
     if period != Period::Day {
         for m in &ordered {
             let s = &d.daily[m.key];
-            r.charts.push(Chart {
-                title: format!("{}{}", m.label, if m.unit.is_empty() { String::new() } else { format!(" ({})", m.unit) }),
-                bars: day_bars(period, from, chart_to, today, |day| s.get(&day).map(|v| m.display(*v)), m.unit, m.decimals),
-                goal: None,
-                line: m.category == "Composition corporelle" || m.key == "weight",
-            });
+            let trend = m.kind == Kind::Average && m.category != "Sommeil";
+            r.charts.push(Chart::series(
+                format!("{}{}", m.label, if m.unit.is_empty() { String::new() } else { format!(" ({})", m.unit) }),
+                day_bars(period, from, chart_to, today, |day| s.get(&day).map(|v| m.display(*v)), m.unit, m.decimals),
+                if trend { ChartKind::Curve } else { ChartKind::Bars },
+                category_color(m.category),
+                m.unit,
+                m.decimals,
+            ));
         }
+    }
+    // Phases de sommeil (moyenne par nuit) : en parts de la nuit
+    let phases: Vec<(&str, f64)> = [("Profond", "sleep_deep"), ("Paradoxal", "sleep_rem"), ("Léger", "sleep_light"), ("Éveillé", "sleep_awake")]
+        .iter()
+        .filter_map(|(label, key)| {
+            let m = metrics::by_key(key)?;
+            let v = avg(d.daily.get(*key)?, m, from, to)?;
+            Some((*label, if m.unit == "min" { v / 60.0 } else { v }))
+        })
+        .collect();
+    if phases.len() >= 2 {
+        let total: f64 = phases.iter().map(|p| p.1).sum::<f64>().max(1e-9);
+        let mut c = Chart::parts(
+            "Phases de sommeil (moyenne par nuit)",
+            phases.iter().map(|(l, h)| Bar { label: (*l).into(), value: *h, tooltip: format!("{l} : {} ({} %)", hours(*h), (h / total * 100.0).round()), date: None, empty: *h <= 0.0 }).collect(),
+            ChartKind::Pie,
+            "h",
+            1,
+        );
+        c.color = color::VIOLET;
+        r.charts.insert(r.charts.len().min(2), c);
     }
 
     // Sections : chaque famille, avec l'évolution
@@ -247,11 +283,11 @@ pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate) -> 
                     let good = match m.better { 1 => c > 0.0, -1 => c < 0.0, _ => true };
                     format!("{:+.0} % vs {}{}", c * 100.0, period.previous_label(), if m.better != 0 { if good { " · mieux" } else { " · moins bien" } } else { "" })
                 });
-                Some(Row { label: m.label.to_string(), value: format!("{}{}", with_unit(m, v), per_day(m)), share: None, note })
+                Some(Row::new(m.label, format!("{}{}", with_unit(m, v), per_day(m))).note_opt(note))
             })
             .collect();
         if !rows.is_empty() {
-            r.sections.push(Section { title: cat.to_string(), subtitle: if period == Period::Day { None } else { Some("moyenne sur la période".into()) }, rows });
+            r.sections.push(Section::new(cat, if period == Period::Day { None } else { Some("moyenne sur la période".into()) }, category_color(cat), rows));
         }
     }
     if !workouts.is_empty() {
@@ -263,20 +299,27 @@ pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate) -> 
             e.2 += w.distance_km.unwrap_or(0.0);
             e.3 += w.kcal.unwrap_or(0.0);
         }
-        r.sections.push(Section {
-            title: "Sport".into(),
-            subtitle: Some(format!("{} séance{}", workouts.len(), if workouts.len() > 1 { "s" } else { "" })),
-            rows: by_sport
+        let mut sports: Vec<(String, (usize, f64, f64, f64))> = by_sport.into_iter().collect();
+        sports.sort_by(|a, b| b.1 .1.total_cmp(&a.1 .1));
+        let max = sports.first().map(|s| s.1 .1).unwrap_or(1.0).max(1.0);
+        let section = Section::new(
+            "Sport",
+            Some(format!("{} séance{}", workouts.len(), if workouts.len() > 1 { "s" } else { "" })),
+            color::GREEN,
+            sports
                 .into_iter()
-                .map(|(s, (n, min, km, kcal))| Row {
-                    label: s,
-                    value: hours(min / 60.0),
-                    share: None,
-                    note: Some([format!("{n} séance{}", if n > 1 { "s" } else { "" }), if km > 0.0 { format!("{} km", num(km, 1)) } else { String::new() }, if kcal > 0.0 { format!("{} kcal", num(kcal, 0)) } else { String::new() }]
-                        .into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ")),
+                .map(|(s, (n, min, km, kcal))| {
+                    Row::new(s, hours(min / 60.0)).share((min / max) as f32).amount(min).note(
+                        [format!("{n} séance{}", if n > 1 { "s" } else { "" }), if km > 0.0 { format!("{} km", num(km, 1)) } else { String::new() }, if kcal > 0.0 { format!("{} kcal", num(kcal, 0)) } else { String::new() }]
+                            .into_iter()
+                            .filter(|x| !x.is_empty())
+                            .collect::<Vec<_>>()
+                            .join(" · "),
+                    )
                 })
                 .collect(),
-        });
+        );
+        r.sections.push(if section.rows.len() >= 2 { section.pie(0.0) } else { section });
     }
     r
 }
@@ -309,7 +352,7 @@ mod tests {
         assert_eq!(r.kpis[0].label, "Pas");
         assert!(r.recap.iter().any(|l| l.starts_with("9\u{202f}000 pas")), "{:?}", r.recap);
         assert!(r.recap.iter().any(|l| l.starts_with("Poids : de 80,0 à")), "{:?}", r.recap);
-        assert!(r.charts.iter().any(|c| c.title.starts_with("Poids") && c.line));
+        assert!(r.charts.iter().any(|c| c.title.starts_with("Poids") && c.is_trend()));
         // La séance de test date du 24 novembre 2025
         let w = report(&d, Period::Month, NaiveDate::from_ymd_opt(2025, 11, 24).unwrap(), today);
         assert!(w.sections.iter().any(|s| s.title == "Sport"), "{:?}", w.sections);

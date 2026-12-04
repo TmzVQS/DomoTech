@@ -219,47 +219,59 @@ pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate) -> 
         }
 
     // Graphique des calories
-    if period == Period::Day {
-        r.charts.push(Chart {
-            title: "Calories par repas".into(),
-            bars: MEALS.iter().enumerate().map(|(i, m)| Bar { label: (*m).into(), value: cur.kcal_by_meal[i], tooltip: format!("{m} : {} kcal", num(cur.kcal_by_meal[i], 0)), date: None, empty: cur.kcal_by_meal[i] <= 0.0 }).collect(),
-            goal: None,
-            line: false,
-        });
-    } else {
+    if period != Period::Day {
         let all = numbers(d, from, to, today);
-        r.charts.push(Chart {
-            title: if period == Period::Year { "Calories : moyenne par jour, mois par mois".into() } else { "Calories jour par jour".into() },
-            bars: day_bars(period, from, to, today, |day| all.by_day.get(&day).and_then(|n| n.kcal), "kcal", 0),
-            goal: Some(g.kcal),
-            line: false,
-        });
-        if w_in.len() >= 2 {
-            r.charts.push(Chart {
-                title: "Poids".into(),
-                bars: w_in.iter().map(|(day, kg)| Bar { label: format!("{}/{}", day.day(), day.month()), value: *kg, tooltip: format!("{} {} : {} kg", day.day(), month(day.month()), num(*kg, 1)), date: Some(*day), empty: false }).collect(),
-                goal: None,
-                line: true,
-            });
-        }
+        r.charts.push(
+            Chart::series(
+                if period == Period::Year { "Calories : moyenne par jour, mois par mois" } else { "Calories jour par jour" },
+                day_bars(period, from, to, today, |day| all.by_day.get(&day).and_then(|n| n.kcal), "kcal", 0),
+                ChartKind::Bars,
+                color::ORANGE,
+                "kcal",
+                0,
+            )
+            .with_goal(g.kcal),
+        );
+    }
+    // D'où viennent les calories (protéines et glucides : 4 kcal/g, lipides : 9 kcal/g)
+    let energy = [("Protéines", cur.avg.proteins.unwrap_or(0.0) * 4.0), ("Glucides", cur.avg.carbs.unwrap_or(0.0) * 4.0), ("Lipides", cur.avg.fat.unwrap_or(0.0) * 9.0)];
+    let energy_total: f64 = energy.iter().map(|e| e.1).sum();
+    if energy_total > 0.0 {
+        r.charts.push(Chart::parts(
+            format!("D'où viennent les calories{}", if period == Period::Day { "" } else { " (moyenne par jour)" }),
+            energy.iter().map(|(l, k)| Bar { label: (*l).into(), value: *k, tooltip: format!("{l} : {} kcal, soit {} %", num(*k, 0), (k / energy_total * 100.0).round()), date: None, empty: *k <= 0.0 }).collect(),
+            ChartKind::Pie,
+            "kcal",
+            0,
+        ));
+    }
+    if period != Period::Day && w_in.len() >= 2 {
+        r.charts.push(Chart::series(
+            "Poids",
+            w_in.iter().map(|(day, kg)| Bar { label: format!("{}/{}", day.day(), day.month()), value: *kg, tooltip: format!("{} {} : {} kg", day.day(), month(day.month()), num(*kg, 1)), date: Some(*day), empty: false }).collect(),
+            ChartKind::Curve,
+            color::VIOLET,
+            "kg",
+            1,
+        ));
     }
 
     // Sections
-    let macro_row = |label: &str, v: Option<f64>, goal: f64, prev: Option<f64>| Row {
-        label: label.into(),
-        value: format!("{} / {} g", num(v.unwrap_or(0.0), 0), num(goal, 0)),
-        share: Some((v.unwrap_or(0.0) / goal).clamp(0.0, 1.0) as f32),
-        note: change(v, prev).map(|c| format!("{:+.0} % vs {}", c * 100.0, period.previous_label())),
+    let macro_row = |label: &str, v: Option<f64>, goal: f64, prev: Option<f64>| {
+        Row::new(label, format!("{} / {} g", num(v.unwrap_or(0.0), 0), num(goal, 0)))
+            .share((v.unwrap_or(0.0) / goal).clamp(0.0, 1.0) as f32)
+            .note_opt(change(v, prev).map(|c| if (c * 100.0).round() == 0.0 { format!("stable vs {}", period.previous_label()) } else { format!("{}{} % vs {}", if c > 0.0 { "+" } else { "−" }, (c.abs() * 100.0).round(), period.previous_label()) }))
     };
-    r.sections.push(Section {
-        title: "Protéines, glucides, lipides".into(),
-        subtitle: if period == Period::Day { None } else { Some("moyenne par jour noté".into()) },
-        rows: vec![
+    r.sections.push(Section::new(
+        "Protéines, glucides, lipides",
+        if period == Period::Day { None } else { Some("moyenne par jour noté, par rapport à l'objectif".into()) },
+        color::BLUE,
+        vec![
             macro_row("Protéines", cur.avg.proteins, g.proteins, prev.avg.proteins),
             macro_row("Glucides", cur.avg.carbs, g.carbs, prev.avg.carbs),
             macro_row("Lipides", cur.avg.fat, g.fat, prev.avg.fat),
         ],
-    });
+    ));
     let reference = |label: &str, v: Option<f64>, limit: f64, at_least: bool, dec: usize| {
         let status = match v {
             None => "pas de données",
@@ -267,33 +279,39 @@ pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate) -> 
             Some(x) if (at_least && x >= limit * 0.7) || (!at_least && x <= limit * 1.2) => "presque",
             _ => if at_least { "trop peu" } else { "trop" },
         };
-        Row { label: label.into(), value: format!("{} g", v.map(|x| num(x, dec)).unwrap_or("–".into())), share: None, note: Some(format!("{} {} g · {status}", if at_least { "au moins" } else { "au plus" }, num(limit, dec))) }
+        Row::new(label, format!("{} g", v.map(|x| num(x, dec)).unwrap_or("–".into()))).note(format!("{} {} g · {status}", if at_least { "au moins" } else { "au plus" }, num(limit, dec)))
     };
-    r.sections.push(Section {
-        title: "Repères".into(),
-        subtitle: Some("ANSES, OMS".into()),
-        rows: vec![
+    r.sections.push(Section::new(
+        "Repères",
+        Some("ANSES, OMS".into()),
+        color::AQUA,
+        vec![
             reference("Fibres", cur.avg.fiber, 30.0, true, 0),
             reference("Sucres", cur.avg.sugars, 50.0, false, 0),
             reference("Graisses saturées", cur.avg.saturated, 20.0, false, 0),
             reference("Sel", cur.avg.salt, 5.0, false, 1),
         ],
-    });
+    ));
     let total_meal: f64 = cur.kcal_by_meal.iter().sum();
-    r.sections.push(Section {
-        title: "Répartition par repas".into(),
-        subtitle: None,
-        rows: MEALS
-            .iter()
-            .enumerate()
-            .map(|(i, m)| Row {
-                label: (*m).into(),
-                value: format!("{} kcal{per_day}", num(cur.kcal_by_meal[i] / cur.logged.max(1) as f64, 0)),
-                share: Some(if total_meal > 0.0 { (cur.kcal_by_meal[i] / total_meal) as f32 } else { 0.0 }),
-                note: None,
-            })
-            .collect(),
-    });
+    r.sections.push(
+        Section::new(
+            "Répartition par repas",
+            None,
+            color::BLUE,
+            MEALS
+                .iter()
+                .enumerate()
+                .map(|(i, m)| {
+                    let k = cur.kcal_by_meal[i] / cur.logged.max(1) as f64;
+                    Row::new(*m, format!("{} kcal{per_day}", num(k, 0)))
+                        .share(if total_meal > 0.0 { (cur.kcal_by_meal[i] / total_meal) as f32 } else { 0.0 })
+                        .note(format!("{} % des calories", if total_meal > 0.0 { (cur.kcal_by_meal[i] / total_meal * 100.0).round() } else { 0.0 }))
+                        .amount(k)
+                })
+                .collect(),
+        )
+        .pie(0.0),
+    );
     let mut counts: HashMap<String, (usize, f64)> = HashMap::new();
     for e in d.entries.iter().filter(|e| e.day >= from && e.day <= to) {
         let c = counts.entry(food_name(&e.name)).or_default();
@@ -303,24 +321,27 @@ pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate) -> 
     let mut by_count: Vec<(String, (usize, f64))> = counts.into_iter().collect();
     by_count.sort_by(|a, b| b.1 .0.cmp(&a.1 .0).then(a.0.cmp(&b.0)));
     let max = by_count.first().map(|x| x.1 .0).unwrap_or(1) as f32;
-    r.sections.push(Section {
-        title: "Ce que tu manges le plus".into(),
-        subtitle: None,
-        rows: by_count.iter().take(8).map(|(n, (c, _))| Row { label: n.clone(), value: format!("{c} fois"), share: Some(*c as f32 / max), note: None }).collect(),
-    });
+    r.sections.push(Section::new("Ce que tu manges le plus", None, color::GREEN, by_count.iter().take(8).map(|(n, (c, _))| Row::new(n.clone(), format!("{c} fois")).share(*c as f32 / max)).collect()));
     by_count.sort_by(|a, b| b.1 .1.total_cmp(&a.1 .1));
     let kmax = by_count.first().map(|x| x.1 .1).unwrap_or(1.0).max(1.0);
-    r.sections.push(Section {
-        title: "Ce qui apporte le plus de calories".into(),
-        subtitle: None,
-        rows: by_count.iter().take(8).map(|(n, (_, k))| Row { label: n.clone(), value: format!("{} kcal", num(*k, 0)), share: Some((*k / kmax) as f32), note: None }).collect(),
-    });
+    let ktotal: f64 = by_count.iter().map(|x| x.1 .1).sum();
+    let kshown: f64 = by_count.iter().take(6).map(|x| x.1 .1).sum();
+    r.sections.push(
+        Section::new(
+            "Ce qui apporte le plus de calories",
+            None,
+            color::ORANGE,
+            by_count.iter().take(6).map(|(n, (_, k))| Row::new(n.clone(), format!("{} kcal", num(*k, 0))).share((*k / kmax) as f32).amount(*k)).collect(),
+        )
+        .pie(ktotal - kshown),
+    );
     if !new_foods.is_empty() && period != Period::Day {
-        r.sections.push(Section {
-            title: "Nouveaux aliments".into(),
-            subtitle: Some(format!("{} jamais noté{} avant", new_foods.len(), if new_foods.len() > 1 { "s" } else { "" })),
-            rows: new_foods.iter().take(15).map(|n| Row { label: n.clone(), value: String::new(), share: None, note: None }).collect(),
-        });
+        r.sections.push(Section::new(
+            "Nouveaux aliments",
+            Some(format!("{} jamais noté{} avant", new_foods.len(), if new_foods.len() > 1 { "s" } else { "" })),
+            color::MAGENTA,
+            new_foods.iter().take(15).map(|n| Row::new(n.clone(), "")).collect(),
+        ));
     }
     r
 }

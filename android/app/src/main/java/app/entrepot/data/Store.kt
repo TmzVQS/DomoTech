@@ -49,6 +49,11 @@ class Store(private val context: Context) {
         get() = sp.getBoolean("accueil", false)
         set(v) { sp.edit().putBoolean("accueil", v).apply(); changed() }
 
+    /** Dessin choisi pour un graphique des statistiques (par titre), ou null. */
+    fun chartKind(title: String): String? = sp.getString("graphe_$title", null)
+
+    fun setChartKind(title: String, kind: String) = sp.edit().putString("graphe_$title", kind).apply()
+
     // ------------------------------------------------------------ dossiers
 
     fun folder(s: Source): Uri? = sp.getString("dossier_${s.id}", null)?.let(Uri::parse)

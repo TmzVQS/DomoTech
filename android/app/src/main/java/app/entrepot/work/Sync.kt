@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import app.entrepot.EntrepotApp
 import app.entrepot.data.ComputerState
+import app.entrepot.data.Errors
 import app.entrepot.data.Plan
 import app.entrepot.data.Source
 import app.entrepot.net.Api
@@ -77,6 +78,39 @@ class Sync(private val context: Context) {
         }
         _state.value = s
         return s
+    }
+
+    /**
+     * Demande des statistiques à l'ordinateur (JSON brut). Retrouve son adresse par Bonjour si elle a changé.
+     * Les erreurs ont un message en français clair.
+     */
+    suspend fun stats(source: String, period: String, date: String): String {
+        val computer = store.computer.value ?: throw IOException("Aucun ordinateur jumelé.")
+        if (!Network.onWifi(context)) throw IOException("Le téléphone n'est pas sur le Wi-Fi de la maison.")
+        val unreachable = "L'ordinateur ne répond pas : il est peut-être éteint ou en veille."
+        try {
+            val api = Api(context, computer, store.lastIp)
+            return api.stats(source, period, date).also {
+                api.workingIp?.let { ip -> if (ip != computer.host) store.lastIp = ip }
+                store.lastContact = System.currentTimeMillis()
+            }
+        } catch (e: ServerError) {
+            // Ancienne version de l'Entrepôt sur l'ordinateur : pas encore de statistiques à donner
+            if (e.code == 404 && e.message == Errors.forCode(404, null))
+                throw IOException("Mets à jour l'Entrepôt sur l'ordinateur pour voir les statistiques ici.")
+            throw e
+        } catch (e: IOException) {
+            if (e.cause is java.security.cert.CertificateException || e is javax.net.ssl.SSLException)
+                throw IOException("Un autre appareil répond à la place de l'ordinateur jumelé. Rejumelle dans Réglages.")
+            if (!discover()) throw IOException(unreachable)
+            try {
+                return Api(context, computer, store.lastIp).stats(source, period, date).also { store.lastContact = System.currentTimeMillis() }
+            } catch (e2: ServerError) {
+                throw e2
+            } catch (e2: IOException) {
+                throw IOException(unreachable)
+            }
+        }
     }
 
     /** Envoie tout ce qui est nouveau. Ne fait aucune connexion s'il n'y a rien à envoyer, sauf si [force]. */

@@ -5,7 +5,7 @@ use crate::look::{self, card, card_title, pal};
 use crate::pairing::{pairing_uri, Identity};
 use crate::services::{host_name, local_ip, mac_addr};
 use crate::state::Shared;
-use crate::stats::{melodyx, monivie, nutrifood, Period, Report};
+use crate::stats::{self, ChartKind, Period, Report};
 use crate::store::{Source, Store};
 use crate::system;
 use chrono::{Local, NaiveDate};
@@ -34,7 +34,6 @@ const REQ_QUIT: u8 = 3;
 /// Résultat d'un déplacement du dossier, rempli par le fil qui le fait.
 type MoveSlot = Arc<Mutex<Option<Result<PathBuf, String>>>>;
 
-const KEYRING: (&str, &str) = ("Entrepot MacDroid", "monivie");
 
 /// Tout ce qui doit rester vivant tant que l'appli tourne.
 pub struct Keep {
@@ -43,13 +42,6 @@ pub struct Keep {
     pub watcher: Option<notify::RecommendedWatcher>,
 }
 
-/// Données lues dans la dernière sauvegarde d'une appli.
-#[derive(Clone)]
-enum Loaded {
-    NutriFood(Arc<nutrifood::Data>),
-    MeloDyx(Arc<melodyx::Data>),
-    MoniVie(Arc<monivie::Data>),
-}
 
 #[derive(Clone)]
 enum Load {
@@ -62,7 +54,10 @@ enum Load {
 struct StatsView {
     period: Period,
     anchor: NaiveDate,
-    chart: usize,
+    /// Dessin choisi pour chaque graphique (par titre).
+    kinds: HashMap<String, ChartKind>,
+    /// Tous les graphiques, ou seulement les premiers.
+    all_charts: bool,
     /// Rapport calculé et ce qui l'a produit (période, jour, fichier).
     cached: Option<((Period, NaiveDate, String), Report)>,
 }
@@ -117,9 +112,7 @@ impl Tray {
     fn set_status(&mut self, _s: String) {}
 }
 
-fn keyring_entry() -> Option<keyring::Entry> {
-    keyring::Entry::new(KEYRING.0, KEYRING.1).ok()
-}
+use crate::datasets::{keyring_entry, Loaded};
 
 impl EntrepotApp {
     #[allow(clippy::too_many_arguments)]
@@ -172,7 +165,7 @@ impl EntrepotApp {
         } else {
             None
         };
-        let mut views: HashMap<Source, StatsView> = Source::ALL.iter().map(|s| (*s, StatsView { period: Period::Week, anchor: today, chart: 0, cached: None })).collect();
+        let mut views: HashMap<Source, StatsView> = Source::ALL.iter().map(|s| (*s, StatsView { period: Period::Week, anchor: today, kinds: HashMap::new(), all_charts: false, cached: None })).collect();
         if cfg!(debug_assertions)
             && let Ok(p) = std::env::var("ENTREPOT_PERIODE") {
                 let period = match p.as_str() { "jour" => Period::Day, "mois" => Period::Month, "annee" => Period::Year, _ => Period::Week };
@@ -281,8 +274,7 @@ impl EntrepotApp {
             }
         }
         let password = if src == Source::MoniVie {
-            let dev = if cfg!(debug_assertions) { std::env::var("ENTREPOT_MDP_TEST").ok() } else { None };
-            match dev.or_else(|| keyring_entry().and_then(|e| e.get_password().ok())) {
+            match crate::datasets::monivie_password() {
                 Some(p) => Some(p),
                 None => {
                     self.loads.lock().unwrap().insert(src, Load::NeedPassword { error: None });
@@ -303,23 +295,17 @@ impl EntrepotApp {
             let failed = |e: String| Load::Failed { error: e, file: file.clone() };
             let result = (|| -> Result<Loaded, Load> {
                 let bytes = std::fs::read(&path).map_err(|e| failed(format!("Lecture impossible : {e}")))?;
-                Ok(match src {
-                    Source::NutriFood => Loaded::NutriFood(Arc::new(nutrifood::parse(&String::from_utf8_lossy(&bytes)).map_err(|e| failed(e.to_string()))?)),
-                    Source::MeloDyx => Loaded::MeloDyx(Arc::new(melodyx::parse(&String::from_utf8_lossy(&bytes)).map_err(|e| failed(e.to_string()))?)),
-                    Source::MoniVie => {
-                        let pw = password.clone().unwrap_or_default();
-                        let zip = monivie::decrypt(&bytes, &pw).map_err(|e| match e {
-                            monivie::Error::WrongPassword => Load::NeedPassword { error: Some(e.to_string()) },
-                            other => failed(other.to_string()),
-                        })?;
-                        let data = monivie::read(&zip).map_err(|e| failed(e.to_string()))?;
-                        if remember
-                            && let Some(e) = keyring_entry() {
-                                let _ = e.set_password(&pw);
-                            }
-                        Loaded::MoniVie(Arc::new(data))
-                    }
-                })
+                let data = crate::datasets::read(src, &bytes, password.as_deref()).map_err(|e| match e {
+                    crate::datasets::ReadError::WrongPassword(e) => Load::NeedPassword { error: Some(e) },
+                    crate::datasets::ReadError::Failed(e) => failed(e),
+                })?;
+                if src == Source::MoniVie
+                    && remember
+                    && let (Some(e), Some(pw)) = (keyring_entry(), password.as_deref())
+                {
+                    let _ = e.set_password(pw);
+                }
+                Ok(data)
             })();
             let state = match result {
                 Ok(data) => Load::Ready { data, file: file.clone(), stamp },
@@ -515,12 +501,7 @@ impl EntrepotApp {
                 let view = self.views.get_mut(&src).unwrap();
                 let key = (view.period, view.anchor, file.clone());
                 if view.cached.as_ref().map(|c| &c.0) != Some(&key) {
-                    let report = match &data {
-                        Loaded::NutriFood(d) => nutrifood::report(d, view.period, view.anchor, today),
-                        Loaded::MeloDyx(d) => melodyx::report(d, view.period, view.anchor, today),
-                        Loaded::MoniVie(d) => monivie::report(d, view.period, view.anchor, today),
-                    };
-                    view.chart = view.chart.min(report.charts.len().saturating_sub(1));
+                    let report = crate::datasets::report(&data, view.period, view.anchor, today);
                     view.cached = Some((key, report));
                 }
                 let report = view.cached.as_ref().unwrap().1.clone();
@@ -563,7 +544,6 @@ impl EntrepotApp {
             look::segmented(ui, &mut period, &Period::ALL.map(|x| (x, x.label())));
             if period != view.period {
                 view.period = period;
-                view.chart = 0;
             }
             ui.add_space(12.0);
             let (from, to) = view.period.range(view.anchor);
@@ -597,30 +577,52 @@ impl EntrepotApp {
         }
         look::kpis(ui, &r.kpis, period.previous_label());
         if !r.charts.is_empty() {
+            const FIRST: usize = 4;
             let view = self.views.get_mut(&src).unwrap();
-            let idx = view.chart.min(r.charts.len() - 1);
-            let c = &r.charts[idx];
-            let mut clicked = None;
-            card(ui, |ui| {
-                if r.charts.len() > 1 {
-                    egui::ComboBox::from_id_salt(("graph", src.id())).selected_text(RichText::new(&c.title).strong()).width(340.0).show_ui(ui, |ui| {
-                        for (i, ch) in r.charts.iter().enumerate() {
-                            ui.selectable_value(&mut view.chart, i, &ch.title);
-                        }
-                    });
-                } else {
-                    card_title(ui, &c.title, None);
+            let shown = if view.all_charts { r.charts.len() } else { r.charts.len().min(FIRST) };
+            let mut clicked: Option<chrono::NaiveDate> = None;
+            let gap = 12.0;
+            let cols = if ui.available_width() >= 760.0 { 2 } else { 1 };
+            let w = (ui.available_width() - gap * (cols as f32 - 1.0)) / cols as f32;
+            let list: Vec<&stats::Chart> = r.charts.iter().take(shown).collect();
+            for line in list.chunks(cols) {
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    for c in line {
+                        ui.allocate_ui_with_layout(Vec2::new(w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                            ui.set_width(w);
+                            card(ui, |ui| {
+                                ui.label(RichText::new(&c.title).size(15.0).strong());
+                                let mut kind = view.kinds.get(&c.title).copied().filter(|k| c.kinds.contains(k)).unwrap_or(c.kind);
+                                if c.kinds.len() > 1 {
+                                    ui.add_space(4.0);
+                                    look::kind_picker(ui, &mut kind, &c.kinds);
+                                    if kind != c.kind || view.kinds.contains_key(&c.title) {
+                                        view.kinds.insert(c.title.clone(), kind);
+                                    }
+                                }
+                                ui.add_space(10.0);
+                                if let Some(i) = look::chart(ui, c, kind, if cols == 2 { 200.0 } else { 220.0 }) {
+                                    clicked = c.bars[i].date;
+                                }
+                            });
+                        });
+                    }
+                });
+                ui.add_space(gap);
+            }
+            if r.charts.len() > FIRST {
+                let more = r.charts.len() - FIRST;
+                let text = if view.all_charts { "Afficher moins de graphiques".to_string() } else { format!("Afficher les {more} autres graphiques") };
+                if ui.add(egui::Button::new(RichText::new(text).color(p.accent)).frame(false)).clicked() {
+                    view.all_charts = !view.all_charts;
                 }
-                ui.add_space(10.0);
-                clicked = look::chart(ui, c, 220.0);
-            });
-            if let Some(i) = clicked
-                && let (Some(d), false) = (c.bars[i].date, c.line) {
-                    view.period = if view.period == Period::Year { Period::Month } else { Period::Day };
-                    view.anchor = d;
-                    view.chart = 0;
-                }
-            ui.add_space(12.0);
+                ui.add_space(gap);
+            }
+            if let Some(d) = clicked {
+                view.period = if view.period == Period::Year { Period::Month } else { Period::Day };
+                view.anchor = d;
+            }
         }
         look::two_columns(ui, &r.sections);
     }

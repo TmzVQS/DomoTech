@@ -1,7 +1,7 @@
 //! Apparence : thème sobre (clair ou sombre selon le système) et éléments réutilisables
 //! (cartes, chiffres clés, graphiques, lignes avec part).
 
-use crate::stats::{Chart, Kpi, Row, Section};
+use crate::stats::{Chart, ChartKind, Kpi, Row, Section};
 use eframe::egui::{self, Color32, CornerRadius, FontId, Margin, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 
 #[derive(Clone, Copy)]
@@ -128,7 +128,7 @@ pub fn subtitle(ui: &mut egui::Ui, text: &str) {
 }
 
 pub fn card_title(ui: &mut egui::Ui, text: &str, sub: Option<&str>) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(text).size(16.0).strong());
         if let Some(s) = sub {
             ui.label(RichText::new(s).size(12.5).color(pal(ui).weak));
@@ -162,6 +162,27 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, options:
                     .corner_radius(7);
                 if ui.add(b).clicked() {
                     *value = *v;
+                }
+            }
+        });
+    });
+}
+
+/// Choix du dessin d'un graphique (petites pastilles).
+pub fn kind_picker(ui: &mut egui::Ui, value: &mut ChartKind, options: &[ChartKind]) {
+    let p = pal(ui);
+    egui::Frame::new().fill(p.track).corner_radius(7).inner_margin(Margin::same(2)).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.x = 1.0;
+        ui.spacing_mut().button_padding = Vec2::new(7.0, 2.0);
+        ui.horizontal(|ui| {
+            for k in options {
+                let selected = *value == *k;
+                let b = egui::Button::new(RichText::new(k.label()).size(12.0).color(if selected { p.text } else { p.weak }))
+                    .fill(if selected { p.card } else { Color32::TRANSPARENT })
+                    .stroke(if selected { Stroke::new(1.0, p.border) } else { Stroke::NONE })
+                    .corner_radius(6);
+                if ui.add(b).on_hover_text(format!("Afficher en {}", k.label().to_lowercase())).clicked() {
+                    *value = *k;
                 }
             }
         });
@@ -211,113 +232,367 @@ pub fn kpis(ui: &mut egui::Ui, list: &[Kpi], previous: &str) {
     }
 }
 
-/// Graphique en barres (ou en courbe), avec survol et clic sur une barre.
-/// Renvoie l'indice de la barre cliquée.
-pub fn chart(ui: &mut egui::Ui, c: &Chart, height: f32) -> Option<usize> {
+/// Couleurs des séries : palette validée pour les daltonismes (ordre fixe, jamais recyclé).
+/// Les mêmes valeurs sont dans l'appli Android (Charts.kt).
+const SERIES_LIGHT: [u32; 8] = [0x257de0, 0xf47230, 0x00b894, 0xf2a600, 0xee7fac, 0x008a17, 0x6a4ce2, 0xec4647];
+const SERIES_DARK: [u32; 8] = [0x338ced, 0xe76624, 0x00a888, 0xd28e05, 0xe24d8b, 0x0aac23, 0x9887ef, 0xeb6263];
+
+fn hex(c: u32) -> Color32 {
+    Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
+}
+
+/// Couleur de la série `i` (0..7) dans le thème courant.
+pub fn series(ui: &egui::Ui, i: u8) -> Color32 {
+    let t = if ui.visuals().dark_mode { &SERIES_DARK } else { &SERIES_LIGHT };
+    hex(t[i as usize % 8])
+}
+
+/// Gris de la part « Autres ».
+fn other_color(ui: &egui::Ui) -> Color32 {
+    if ui.visuals().dark_mode { Color32::from_rgb(0x5b, 0x61, 0x6b) } else { Color32::from_rgb(0xb4, 0xba, 0xc3) }
+}
+
+/// Pas de graduation « rond » proche de `raw`.
+pub fn nice_step(raw: f64) -> f64 {
+    if raw <= 0.0 || !raw.is_finite() {
+        return 1.0;
+    }
+    let mag = 10f64.powf(raw.log10().floor());
+    let f = raw / mag;
+    let nice = if f <= 1.0 { 1.0 } else if f <= 2.0 { 2.0 } else if f <= 2.5 { 2.5 } else if f <= 5.0 { 5.0 } else { 10.0 };
+    nice * mag
+}
+
+/// Une part de camembert.
+pub struct Slice {
+    pub label: String,
+    pub value: f64,
+    pub tooltip: String,
+    pub color: Color32,
+}
+
+/// Au plus 7 parts en couleur ; le reste est regroupé dans « Autres » (gris).
+pub fn slices(ui: &egui::Ui, items: Vec<(String, f64, String)>, other: f64, unit_fmt: impl Fn(f64) -> String) -> Vec<Slice> {
+    let total: f64 = items.iter().map(|x| x.1).sum::<f64>() + other.max(0.0);
+    let mut out = Vec::new();
+    let mut rest = other.max(0.0);
+    let mut k = 0u8;
+    for (label, value, tooltip) in items {
+        if value <= 0.0 {
+            continue;
+        }
+        if label == "Autres" || k >= 7 {
+            rest += value;
+            continue;
+        }
+        out.push(Slice { label, value, tooltip, color: series(ui, k) });
+        k += 1;
+    }
+    if rest > 0.0 && total > 0.0 {
+        out.push(Slice { label: "Autres".into(), value: rest, tooltip: format!("Autres : {} ({} %)", unit_fmt(rest), (rest / total * 100.0).round()), color: other_color(ui) });
+    }
+    out
+}
+
+/// Anneau (camembert évidé) ; renvoie la part survolée.
+pub fn donut(ui: &mut egui::Ui, parts: &[Slice], diameter: f32, center_text: Option<(&str, &str)>) -> Option<usize> {
     let p = pal(ui);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(diameter), Sense::hover());
+    let painter = ui.painter_at(rect.expand(4.0));
+    let c = rect.center();
+    let r_out = diameter / 2.0 - 3.0;
+    let r_in = r_out * 0.62;
+    let total: f64 = parts.iter().map(|s| s.value).sum();
+    if total <= 0.0 {
+        painter.circle_stroke(c, (r_out + r_in) / 2.0, Stroke::new(r_out - r_in, p.track));
+        return None;
+    }
+    // Part survolée : angle du pointeur (0 = en haut, sens des aiguilles d'une montre)
+    let hover = resp.hover_pos().and_then(|h| {
+        let v = h - c;
+        let d = v.length();
+        if d < r_in - 2.0 || d > r_out + 4.0 {
+            return None;
+        }
+        let mut a = v.x.atan2(-v.y);
+        if a < 0.0 {
+            a += std::f32::consts::TAU;
+        }
+        let mut acc = 0.0f32;
+        parts.iter().position(|s| {
+            acc += (s.value / total) as f32 * std::f32::consts::TAU;
+            a <= acc
+        })
+    });
+    let gap = if parts.len() > 1 { 2.0 / r_out } else { 0.0 };
+    let mut start = 0.0f32;
+    for (i, s) in parts.iter().enumerate() {
+        let sweep = (s.value / total) as f32 * std::f32::consts::TAU;
+        let (a0, a1) = (start + gap / 2.0, start + sweep - gap / 2.0);
+        start += sweep;
+        if a1 <= a0 {
+            continue;
+        }
+        let grow = if hover == Some(i) { 3.0 } else { 0.0 };
+        let color = if hover.is_none() || hover == Some(i) { s.color } else { s.color.gamma_multiply(0.55) };
+        // Un arc épais d'un seul tenant (pas de coutures entre morceaux)
+        let steps = ((a1 - a0) / 0.03).ceil().max(2.0) as usize;
+        let mid = (r_in + r_out + grow) / 2.0;
+        let pts: Vec<Pos2> = (0..=steps).map(|k| { let a = a0 + (a1 - a0) * k as f32 / steps as f32; Pos2::new(c.x + mid * a.sin(), c.y - mid * a.cos()) }).collect();
+        painter.add(egui::Shape::line(pts, Stroke::new(r_out + grow - r_in, color)));
+    }
+    if let Some((big, small)) = center_text {
+        painter.text(c - Vec2::new(0.0, 7.0), egui::Align2::CENTER_CENTER, big, FontId::proportional((diameter / 9.0).clamp(13.0, 20.0)), p.text);
+        painter.text(c + Vec2::new(0.0, 11.0), egui::Align2::CENTER_CENTER, small, FontId::proportional(11.0), p.weak);
+    }
+    if let Some(i) = hover {
+        resp.on_hover_ui_at_pointer(|ui| {
+            ui.label(&parts[i].tooltip);
+        });
+    }
+    hover
+}
+
+/// Petit carré de couleur (légende).
+fn swatch(ui: &mut egui::Ui, color: Color32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(10.0, 10.0), Sense::hover());
+    ui.painter().rect_filled(rect, 3.0, color);
+}
+
+/// Graphique dessiné selon `kind` (barres, ligne, courbe, aire ou camembert), avec survol.
+/// Renvoie l'indice de la barre cliquée.
+pub fn chart(ui: &mut egui::Ui, c: &Chart, kind: ChartKind, height: f32) -> Option<usize> {
+    let p = pal(ui);
+    let fmt = |v: f64| {
+        let n = crate::stats::num(v, c.decimals);
+        match c.unit.as_str() {
+            "" => n,
+            "s" => crate::stats::num(v / 60.0, 0) + " min",
+            u => format!("{n} {u}"),
+        }
+    };
+    if kind == ChartKind::Pie {
+        let parts = slices(ui, c.bars.iter().map(|b| (b.label.clone(), b.value, b.tooltip.clone())).collect(), 0.0, fmt);
+        let total: f64 = parts.iter().map(|s| s.value).sum();
+        ui.horizontal(|ui| {
+            let d = height.min(ui.available_width() * 0.45);
+            let center = fmt(total);
+            donut(ui, &parts, d, Some((&center, "au total")));
+            ui.add_space(16.0);
+            ui.vertical(|ui| {
+                ui.add_space(((height - parts.len() as f32 * 24.0) / 2.0).max(0.0));
+                for s in &parts {
+                    ui.horizontal(|ui| {
+                        swatch(ui, s.color);
+                        ui.label(&s.label);
+                        ui.label(RichText::new(format!("{} %", (s.value / total.max(1e-9) * 100.0).round())).color(p.weak));
+                    })
+                    .response
+                    .on_hover_text(&s.tooltip);
+                }
+            });
+        });
+        return None;
+    }
+
+    let color = series(ui, c.color);
     let width = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
     let painter = ui.painter_at(rect.expand(2.0));
     let n = c.bars.len().max(1);
-    let plot = Rect::from_min_max(rect.min + Vec2::new(0.0, 6.0), rect.max - Vec2::new(0.0, 22.0));
+    let gutter = 44.0;
+    let plot = Rect::from_min_max(rect.min + Vec2::new(gutter, 8.0), rect.max - Vec2::new(0.0, 22.0));
     let present: Vec<f64> = c.bars.iter().filter(|b| !b.empty).map(|b| b.value).collect();
-    let (lo, hi) = if c.line && !present.is_empty() {
+    let trend = matches!(kind, ChartKind::Line | ChartKind::Curve) && c.goal.is_none();
+    let (lo, hi) = if trend && !present.is_empty() {
         let mn = present.iter().cloned().fold(f64::MAX, f64::min);
         let mx = present.iter().cloned().fold(f64::MIN, f64::max);
-        let pad = ((mx - mn) * 0.15).max(0.5);
-        (mn - pad, mx + pad)
+        let pad = ((mx - mn) * 0.15).max(if c.decimals == 0 { 1.0 } else { 0.5 });
+        ((mn - pad).max(if mn >= 0.0 { 0.0 } else { f64::MIN }), mx + pad)
     } else {
-        (0.0, present.iter().cloned().fold(c.goal.unwrap_or(0.0) * 1.1, f64::max).max(1e-9))
+        (0.0, present.iter().cloned().fold(c.goal.unwrap_or(0.0) * 1.1, f64::max).max(1e-9) * 1.05)
     };
+    // Graduations rondes (1, 2, 2,5, 5 × 10ⁿ)
+    let step = nice_step((hi - lo) / 3.0);
+    let (lo, hi) = ((lo / step).floor() * step, (hi / step).ceil() * step);
+    let ticks = ((hi - lo) / step).round() as usize;
     let y = |v: f64| plot.bottom() - ((v - lo) / (hi - lo)) as f32 * plot.height();
     let slot = plot.width() / n as f32;
-    let hover = resp.hover_pos().filter(|h| plot.expand2(Vec2::new(0.0, 20.0)).contains(*h)).map(|h| (((h.x - plot.left()) / slot) as usize).min(n - 1));
+    let x_of = |i: usize| plot.left() + slot * (i as f32 + 0.5);
+    let hover = resp.hover_pos().filter(|h| plot.expand2(Vec2::new(0.0, 20.0)).contains(*h)).map(|h| (((h.x - plot.left()) / slot).max(0.0) as usize).min(n - 1));
 
-    // Lignes de repère discrètes
-    for k in 1..=3 {
-        let yy = plot.bottom() - plot.height() * k as f32 / 4.0;
-        painter.line_segment([Pos2::new(plot.left(), yy), Pos2::new(plot.right(), yy)], Stroke::new(1.0, p.track));
+    // Repères discrets et leurs valeurs à gauche
+    for k in 0..=ticks {
+        let v = lo + step * k as f64;
+        let yy = y(v);
+        if k > 0 {
+            painter.line_segment([Pos2::new(plot.left(), yy), Pos2::new(plot.right(), yy)], Stroke::new(1.0, p.track));
+        }
+        painter.text(Pos2::new(plot.left() - 8.0, yy), egui::Align2::RIGHT_CENTER, crate::stats::num(v, if step < 1.0 { 1 } else { 0 }), FontId::proportional(10.5), p.weak);
     }
-    if c.line {
-        let pts: Vec<(usize, Pos2)> = c.bars.iter().enumerate().filter(|(_, b)| !b.empty).map(|(i, b)| (i, Pos2::new(plot.left() + slot * (i as f32 + 0.5), y(b.value)))).collect();
-        for w in pts.windows(2) {
-            painter.line_segment([w[0].1, w[1].1], Stroke::new(2.0, p.accent));
+    painter.line_segment([Pos2::new(plot.left(), plot.bottom()), Pos2::new(plot.right(), plot.bottom())], Stroke::new(1.0, p.border));
+
+    let dashed = |painter: &egui::Painter, yy: f32, label: String| {
+        let mut x = plot.left();
+        while x < plot.right() {
+            painter.line_segment([Pos2::new(x, yy), Pos2::new((x + 6.0).min(plot.right()), yy)], Stroke::new(1.2, p.weak));
+            x += 11.0;
         }
-        for (i, pt) in &pts {
-            painter.circle_filled(*pt, if Some(*i) == hover { 5.0 } else { 3.5 }, p.accent);
-            painter.circle_stroke(*pt, if Some(*i) == hover { 5.0 } else { 3.5 }, Stroke::new(1.5, p.card));
-        }
-        painter.text(Pos2::new(plot.left(), plot.top()), egui::Align2::LEFT_TOP, crate::stats::num(hi, 1), FontId::proportional(11.0), p.weak);
-        painter.text(Pos2::new(plot.left(), plot.bottom()), egui::Align2::LEFT_BOTTOM, crate::stats::num(lo, 1), FontId::proportional(11.0), p.weak);
-    } else {
-        let bw = (slot * 0.62).min(34.0);
-        for (i, b) in c.bars.iter().enumerate() {
-            let x = plot.left() + slot * i as f32 + (slot - bw) / 2.0;
-            if b.empty {
-                painter.line_segment([Pos2::new(x, plot.bottom() - 1.0), Pos2::new(x + bw, plot.bottom() - 1.0)], Stroke::new(2.0, p.track));
-                continue;
+        painter.text(Pos2::new(plot.right(), yy - 3.0), egui::Align2::RIGHT_BOTTOM, label, FontId::proportional(11.0), p.weak);
+    };
+
+    match kind {
+        ChartKind::Bars => {
+            let bw = (slot * 0.66).clamp(2.0, 34.0);
+            for (i, b) in c.bars.iter().enumerate() {
+                let x = x_of(i) - bw / 2.0;
+                if b.empty {
+                    painter.line_segment([Pos2::new(x, plot.bottom() - 1.0), Pos2::new(x + bw, plot.bottom() - 1.0)], Stroke::new(2.0, p.track));
+                    continue;
+                }
+                let top = y(b.value).min(plot.bottom() - 2.0);
+                let col = if hover.is_none() || hover == Some(i) { color } else { color.gamma_multiply(0.45) };
+                let r = (bw / 2.0).min(4.0) as u8;
+                painter.rect_filled(Rect::from_min_max(Pos2::new(x, top), Pos2::new(x + bw, plot.bottom())), CornerRadius { nw: r, ne: r, sw: 0, se: 0 }, col);
             }
-            let top = y(b.value).min(plot.bottom() - 2.0);
-            let color = if hover.is_none() || hover == Some(i) { p.accent } else { p.accent.gamma_multiply(0.45) };
-            let r = (bw / 2.0).min(5.0) as u8;
-            painter.rect_filled(Rect::from_min_max(Pos2::new(x, top), Pos2::new(x + bw, plot.bottom())), CornerRadius { nw: r, ne: r, sw: 0, se: 0 }, color);
         }
-        if let Some(g) = c.goal {
-            let gy = y(g);
-            let mut x = plot.left();
-            while x < plot.right() {
-                painter.line_segment([Pos2::new(x, gy), Pos2::new((x + 6.0).min(plot.right()), gy)], Stroke::new(1.2, p.weak));
-                x += 11.0;
+        _ => {
+            let pts: Vec<(usize, Pos2)> = c.bars.iter().enumerate().filter(|(_, b)| !b.empty).map(|(i, b)| (i, Pos2::new(x_of(i), y(b.value)))).collect();
+            // Courbe lissée (Catmull-Rom), sans dépasser le cadre
+            let path: Vec<Pos2> = if kind == ChartKind::Curve && pts.len() > 2 {
+                let mut out = Vec::new();
+                for k in 0..pts.len() - 1 {
+                    let p0 = pts[k.saturating_sub(1)].1;
+                    let (p1, p2) = (pts[k].1, pts[k + 1].1);
+                    let p3 = pts[(k + 2).min(pts.len() - 1)].1;
+                    for s in 0..12 {
+                        let t = s as f32 / 12.0;
+                        let (t2, t3) = (t * t, t * t * t);
+                        let f = |a: f32, b: f32, c: f32, d: f32| 0.5 * ((2.0 * b) + (-a + c) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2 + (-a + 3.0 * b - 3.0 * c + d) * t3);
+                        let yy = f(p0.y, p1.y, p2.y, p3.y).clamp(plot.top(), plot.bottom());
+                        out.push(Pos2::new(f(p0.x, p1.x, p2.x, p3.x), yy));
+                    }
+                }
+                out.push(pts.last().unwrap().1);
+                out
+            } else {
+                pts.iter().map(|x| x.1).collect()
+            };
+            if kind == ChartKind::Area {
+                let fill = color.gamma_multiply(0.22);
+                for w in path.windows(2) {
+                    painter.add(egui::Shape::convex_polygon(vec![w[0], w[1], Pos2::new(w[1].x, plot.bottom()), Pos2::new(w[0].x, plot.bottom())], fill, Stroke::NONE));
+                }
             }
-            painter.text(Pos2::new(plot.right(), gy - 3.0), egui::Align2::RIGHT_BOTTOM, format!("objectif {}", crate::stats::num(g, 0)), FontId::proportional(11.0), p.weak);
+            painter.add(egui::Shape::line(path, Stroke::new(2.0, color)));
+            if let Some(i) = hover {
+                painter.line_segment([Pos2::new(x_of(i), plot.top()), Pos2::new(x_of(i), plot.bottom())], Stroke::new(1.0, p.border));
+            }
+            let few = pts.len() <= 40;
+            for (i, pt) in &pts {
+                if Some(*i) == hover {
+                    painter.circle_filled(*pt, 5.5, color);
+                    painter.circle_stroke(*pt, 5.5, Stroke::new(2.0, p.card));
+                } else if few && kind != ChartKind::Area {
+                    painter.circle_filled(*pt, 3.0, color);
+                }
+            }
         }
     }
-    // Étiquettes (toutes si peu nombreuses, sinon une sur cinq)
+    if let Some(g) = c.goal {
+        dashed(&painter, y(g), format!("objectif {}", crate::stats::num(g, 0)));
+    }
+    if let Some(a) = c.average.filter(|a| *a >= lo && *a <= hi)
+        && c.goal.is_none_or(|g| (y(g) - y(a)).abs() > 14.0) {
+            dashed(&painter, y(a), format!("moyenne {}", fmt(a)));
+        }
+    // Étiquettes : toutes si elles tiennent, sinon le 1er puis une sur cinq
+    let dense = c.bars.iter().filter(|b| !b.label.is_empty()).count() > 14;
+    let mut last_right = f32::MIN;
     for (i, b) in c.bars.iter().enumerate() {
-        if b.label.is_empty() || !(n <= 14 || i == 0 || (i + 1) % 5 == 0) {
+        if b.label.is_empty() || (dense && !(i == 0 || (i + 1) % 5 == 0)) {
             continue;
         }
-        painter.text(Pos2::new(plot.left() + slot * (i as f32 + 0.5), rect.bottom() - 2.0), egui::Align2::CENTER_BOTTOM, &b.label, FontId::proportional(11.0), p.weak);
+        let galley = painter.layout_no_wrap(b.label.clone(), FontId::proportional(11.0), p.weak);
+        let left = x_of(i) - galley.size().x / 2.0;
+        if left < last_right + 6.0 {
+            continue;
+        }
+        last_right = left + galley.size().x;
+        painter.galley(Pos2::new(left, rect.bottom() - 2.0 - galley.size().y), galley, p.weak);
     }
     if let Some(i) = hover {
         let b = &c.bars[i];
         resp.clone().on_hover_ui_at_pointer(|ui| {
             ui.label(&b.tooltip);
-            if b.date.is_some() && !c.line {
+            if b.date.is_some() && !b.empty {
                 ui.label(RichText::new("Clic pour voir le détail").size(11.5).color(p.weak));
             }
         });
-        if resp.clicked() {
+        if resp.clicked() && !b.empty {
             return Some(i);
         }
     }
     None
 }
 
-/// Une section (titre + lignes avec valeur, note et part).
+/// Une section (titre + lignes avec valeur, note et part). En camembert si c'est une répartition.
 pub fn section(ui: &mut egui::Ui, s: &Section) {
     let p = pal(ui);
     card(ui, |ui| {
         card_title(ui, &s.title, s.subtitle.as_deref());
         if s.rows.is_empty() {
             ui.label(RichText::new("Rien à afficher").color(p.weak));
+            return;
         }
+        if s.pie {
+            let parts = slices(ui, s.rows.iter().map(|r| (r.label.clone(), r.amount.unwrap_or(0.0), format!("{} : {}", r.label, r.value))).collect(), s.other.unwrap_or(0.0), |_| String::new());
+            let colors: Vec<Color32> = s.rows.iter().map(|r| parts.iter().find(|x| x.label == r.label).map(|x| x.color).unwrap_or(other_color(ui))).collect();
+            let total: f64 = parts.iter().map(|x| x.value).sum();
+            // « Autres » : son infobulle donne la part
+            let parts: Vec<Slice> = parts.into_iter().map(|mut x| { if x.label == "Autres" { x.tooltip = format!("Autres : {} %", (x.value / total.max(1e-9) * 100.0).round()); } x }).collect();
+            let narrow = ui.available_width() < 380.0;
+            let draw_rows = |ui: &mut egui::Ui| {
+                for (i, r) in s.rows.iter().enumerate() {
+                    if i > 0 {
+                        ui.add_space(4.0);
+                    }
+                    row(ui, r, colors[i], true);
+                }
+            };
+            if narrow {
+                ui.vertical_centered(|ui| { donut(ui, &parts, 150.0, None); });
+                ui.add_space(8.0);
+                draw_rows(ui);
+            } else {
+                ui.horizontal_top(|ui| {
+                    donut(ui, &parts, 150.0, None);
+                    ui.add_space(14.0);
+                    ui.vertical(|ui| draw_rows(ui));
+                });
+            }
+            return;
+        }
+        let color = series(ui, s.color);
         for (i, r) in s.rows.iter().enumerate() {
             if i > 0 {
                 ui.add_space(4.0);
             }
-            row(ui, r);
+            row(ui, r, color, false);
         }
     });
 }
 
-fn row(ui: &mut egui::Ui, r: &Row) {
+fn row(ui: &mut egui::Ui, r: &Row, color: Color32, dot: bool) {
     let p = pal(ui);
     // Valeur à droite ; le libellé prend la place qui reste (coupé avec « … » si trop long)
     let font = egui::TextStyle::Body.resolve(ui.style());
     let value_w = ui.painter().layout_no_wrap(r.value.clone(), font.clone(), p.text).size().x;
-    let label_w = (ui.available_width() - value_w - 16.0).max(40.0);
+    let label_w = (ui.available_width() - value_w - 16.0 - if dot { 16.0 } else { 0.0 }).max(40.0);
     ui.horizontal(|ui| {
+        if dot {
+            swatch(ui, color);
+        }
         ui.allocate_ui_with_layout(Vec2::new(label_w, font.size + 6.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.set_max_width(label_w);
             ui.add(egui::Label::new(&r.label).truncate()).on_hover_text(&r.label);
@@ -335,7 +610,7 @@ fn row(ui: &mut egui::Ui, r: &Row) {
         let mut filled = rect;
         filled.set_width(rect.width() * share.clamp(0.0, 1.0));
         if filled.width() > 0.5 {
-            ui.painter().rect_filled(filled, 3.0, p.accent);
+            ui.painter().rect_filled(filled, 3.0, color);
         }
     }
 }

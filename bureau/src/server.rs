@@ -4,7 +4,7 @@ use crate::pairing::same_token;
 use crate::state::Shared;
 use crate::store::{safe_name, sha256_hex, Outcome, Source, Store};
 use axum::body::Body;
-use axum::extract::{Path, Request, State};
+use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -31,6 +31,7 @@ pub fn router(ctx: Ctx) -> Router {
     Router::new()
         .route("/v1/etat", get(etat))
         .route("/v1/inventaire/{source}", get(inventaire))
+        .route("/v1/stats/{source}", get(stats))
         .route("/v1/depot/{source}/{nom}", put(depot))
         .route_layer(middleware::from_fn_with_state(ctx.clone(), auth))
         .with_state(ctx)
@@ -75,6 +76,52 @@ async fn inventaire(State(ctx): State<Ctx>, Path(source): Path<String>) -> Respo
     let store = ctx.store.clone();
     let inv = tokio::task::spawn_blocking(move || store.inventory(s)).await.unwrap_or_default();
     Json(inv).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct StatsQuery {
+    /// day, week, month, year
+    periode: Option<String>,
+    /// AAAA-MM-JJ : un jour de la période voulue (aujourd'hui par défaut)
+    date: Option<String>,
+}
+
+/// Statistiques d'une appli pour une période, calculées comme dans la fenêtre de l'ordinateur.
+async fn stats(State(ctx): State<Ctx>, Path(source): Path<String>, Query(q): Query<StatsQuery>) -> Response {
+    use crate::stats::Period;
+    let Some(src) = Source::from_id(&source) else { return err(StatusCode::NOT_FOUND, "Appli inconnue") };
+    let today = chrono::Local::now().date_naive();
+    let period = q.periode.as_deref().and_then(Period::from_id).unwrap_or(Period::Week);
+    let anchor = q.date.as_deref().and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()).unwrap_or(today).min(today);
+    let store = ctx.store.clone();
+    let result = tokio::task::spawn_blocking(move || crate::datasets::latest(&store, src).map(|(data, file)| (crate::datasets::report(&data, period, anchor, today), file))).await;
+    match result {
+        Ok(Ok((report, file))) => {
+            let (from, to) = period.range(anchor);
+            Json(json!({
+                "appli": src.id(),
+                "fichier": file,
+                "periode": period,
+                "date": anchor,
+                "du": from,
+                "au": to,
+                "titre": period.title(from, to),
+                "precedent": period.previous_label(),
+                "aujourdhui": today,
+                "rapport": report,
+            }))
+            .into_response()
+        }
+        Ok(Err(why)) => {
+            let code = match why {
+                crate::datasets::Unavailable::NoBackup => StatusCode::NOT_FOUND,
+                crate::datasets::Unavailable::NeedPassword => StatusCode::LOCKED,
+                crate::datasets::Unavailable::Failed(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            };
+            err(code, &why.message(src))
+        }
+        Err(_) => err(StatusCode::INTERNAL_SERVER_ERROR, "Calcul interrompu"),
+    }
 }
 
 fn is_disk_full(e: &std::io::Error) -> bool {
@@ -258,5 +305,37 @@ mod tests {
         assert!(v["derniersDepots"]["nutrifood"]["nom"].is_string());
         assert!(c.shared.state.lock().unwrap().journal.len() >= 3);
         assert!(c.shared.state.lock().unwrap().phone_seen.is_some());
+    }
+
+    #[tokio::test]
+    async fn stats_for_the_phone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let c = ctx(tmp.path());
+        let app = router(c.clone());
+        let get = |path: &str, token: &str| Request::get(path).header("authorization", format!("Bearer {token}")).body(Body::empty()).unwrap();
+        let (code, _) = call(&app, get("/v1/stats/melodyx", "faux")).await;
+        assert_eq!(code, StatusCode::UNAUTHORIZED);
+        let (code, v) = call(&app, get("/v1/stats/melodyx", "secret")).await;
+        assert_eq!(code, StatusCode::NOT_FOUND);
+        assert!(v["erreur"].as_str().unwrap().contains("MeloDyx"));
+        let dir = tmp.path().join("MeloDyx/2026");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testdata/MeloDyx-auto-2026-12-01.json"), dir.join("MeloDyx-auto-2026-12-01.json")).unwrap();
+        let (code, v) = call(&app, get("/v1/stats/melodyx?periode=month&date=2026-11-10", "secret")).await;
+        assert_eq!(code, StatusCode::OK, "{v}");
+        assert_eq!(v["periode"], "month");
+        assert_eq!(v["du"], "2026-11-01");
+        assert_eq!(v["titre"], "Novembre 2026");
+        let r = &v["rapport"];
+        assert_eq!(r["kpis"].as_array().unwrap().len(), 4);
+        let chart = &r["charts"][0];
+        assert_eq!(chart["kind"], "bars");
+        assert_eq!(chart["kinds"][1], "line");
+        assert_eq!(chart["bars"].as_array().unwrap().len(), 30);
+        assert!(chart["bars"][0]["date"].is_string());
+        assert!(r["sections"].as_array().unwrap().iter().any(|s| s["pie"] == true && s["rows"][0]["amount"].is_number()));
+        // Période inconnue : la semaine
+        let (_, v) = call(&app, get("/v1/stats/melodyx?periode=xx", "secret")).await;
+        assert_eq!(v["periode"], "week");
     }
 }

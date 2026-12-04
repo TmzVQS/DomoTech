@@ -27,6 +27,7 @@ import app.entrepot.work.SyncWorker
 import app.entrepot.ui.JournalScreen
 import app.entrepot.ui.Onboarding
 import app.entrepot.ui.SettingsScreen
+import app.entrepot.ui.StatsScreen
 
 class MainActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); (application as EntrepotApp).updater.onAppVisible() }
@@ -71,7 +72,8 @@ class MainActivity : ComponentActivity() {
                             when (screen) {
                                 "reglages" -> SettingsScreen(app, onBack = { screen = "accueil" })
                                 "journal" -> JournalScreen(app, onBack = { screen = "accueil" })
-                                else -> HomeScreen(app, onSettings = { screen = "reglages" }, onJournal = { screen = "journal" })
+                                "stats" -> StatsScreen(app, onBack = { screen = "accueil" })
+                                else -> HomeScreen(app, onSettings = { screen = "reglages" }, onJournal = { screen = "journal" }, onStats = { screen = "stats" })
                             }
                         }
                     }

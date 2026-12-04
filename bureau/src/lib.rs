@@ -8,5 +8,6 @@ pub mod app;
 pub mod services;
 pub mod metrics;
 pub mod stats;
+pub mod datasets;
 pub mod look;
 pub mod system;
