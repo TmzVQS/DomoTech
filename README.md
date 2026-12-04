@@ -33,7 +33,7 @@ l'ordinateur jumelé, chiffrés (HTTPS avec certificat épinglé), et rien ne pa
 Télécharge la [dernière version](https://github.com/TmzVQS/EntrepotMacDroid/releases/latest) :
 
 - **Téléphone** : `Entrepot-x.y.z.apk` (ou avec [Dépôt](https://github.com/TmzVQS/Depot)). Sur GrapheneOS, laisse l'autorisation « Réseau » activée.
-- **Mac** : `Entrepot-MacDroid.dmg`, puis glisse l'appli dans Applications. Elle n'est pas signée par Apple : la première fois, **clic droit sur l'appli → Ouvrir → Ouvrir**.
+- **Mac** (Apple Silicon : M1 et plus récents) : `Entrepot-MacDroid-Mac.zip`. Double-clique dessus : l'appli « Entrepôt MacDroid » apparaît, glisse-la dans Applications. Elle n'est pas signée par Apple : la première fois, **clic droit sur l'appli → Ouvrir → Ouvrir**.
 - **Windows** : `Entrepot-MacDroid.exe`. Windows peut afficher « Windows a protégé votre ordinateur » : **Informations complémentaires → Exécuter quand même**. Autorise-le sur les réseaux privés si le pare-feu le demande.
 - **Linux** : `Entrepot-MacDroid-x86_64.AppImage`, rends-le exécutable (`chmod +x`) et lance-le.
 
@@ -52,7 +52,7 @@ Les mises à jour sont proposées dans chaque appli (téléphone et ordinateur).
 - `android/` : Kotlin + Compose ([détails](android/README.md)).
 - `bureau/` : Rust + egui, un seul code pour macOS, Linux et Windows ([détails](bureau/README.md)).
 - Conception et protocole : [docs/CONCEPTION.md](docs/CONCEPTION.md).
-- Publication : `scripts/release.sh x.y.z "notes"` (APK signé sur le Mac) ; l'action GitHub « Appli bureau » ajoute le `.dmg`, le `.exe` et l'`.AppImage` à la release.
+- Publication : `scripts/release.sh x.y.z "notes"` (APK signé sur le Mac) ; les paquets de l'ordinateur (`.zip` Mac, `.exe`, `.AppImage`) se construisent sur le Mac (voir [bureau/README.md](bureau/README.md)).
 
 ## Licence
 

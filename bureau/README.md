@@ -18,8 +18,13 @@ L'appli de l'ordinateur (macOS, Linux, Windows), en Rust + egui. Voir
 ```sh
 cargo test
 cargo run                        # lance l'Entrepôt
-packaging/macos.sh               # dist/Entrepot-MacDroid.dmg (Apple Silicon + Intel)
+packaging/macos.sh               # dist/Entrepot-MacDroid-Mac.zip (Entrepôt MacDroid.app, Apple Silicon)
 packaging/linux.sh               # dist/Entrepot-MacDroid-x86_64.AppImage (+ .zsync), sur Linux
+
+# Depuis le Mac, sans PC Windows ni Linux :
+brew install mingw-w64 zig && cargo install cargo-zigbuild
+CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc cargo build --release --target x86_64-pc-windows-gnu
+cargo zigbuild --release --target x86_64-unknown-linux-gnu.2.31   # puis l'AppImage dans un conteneur ARM (podman), outil appimagetool-aarch64 + runtime-x86_64
 ```
 
 En développement (`cargo run`) : `ENTREPOT_PAGE=nutrifood|melodyx|monivie|jumeler|journal|reglages`,

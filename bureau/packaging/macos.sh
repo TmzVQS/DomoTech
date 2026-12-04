@@ -1,18 +1,17 @@
 #!/usr/bin/env bash
-# Construit « Entrepôt MacDroid.app » (Apple Silicon + Intel) et le .dmg à distribuer.
-#   packaging/macos.sh            → dist/Entrepot-MacDroid.dmg
+# Construit « Entrepôt MacDroid.app » (Mac Apple Silicon) et le .zip à distribuer
+# (un .app est un dossier : il voyage dans un .zip, qui redonne l'appli d'un double-clic).
+#   packaging/macos.sh            → dist/Entrepot-MacDroid-Mac.zip
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
 APP="dist/Entrepôt MacDroid.app"
 
-rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null
+rustup target add aarch64-apple-darwin >/dev/null
 cargo build --release --target aarch64-apple-darwin
-cargo build --release --target x86_64-apple-darwin
 
 rm -rf dist && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-lipo -create -output "$APP/Contents/MacOS/entrepot" \
-  target/aarch64-apple-darwin/release/entrepot target/x86_64-apple-darwin/release/entrepot
+cp target/aarch64-apple-darwin/release/entrepot "$APP/Contents/MacOS/entrepot"
 cp assets/icon.icns "$APP/Contents/Resources/icon.icns"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -28,6 +27,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
     <key>CFBundleVersion</key><string>${VERSION}</string>
     <key>LSMinimumSystemVersion</key><string>11.0</string>
+    <key>LSArchitecturePriority</key><array><string>arm64</string></array>
     <key>NSHighResolutionCapable</key><true/>
     <!-- Appli de barre de menus : pas d'icône dans le Dock -->
     <key>LSUIElement</key><true/>
@@ -39,9 +39,6 @@ PLIST
 # Signature « ad hoc » (sans compte développeur) : nécessaire sur les Mac Apple Silicon
 codesign --force --deep --sign - "$APP"
 
-STAGE=dist/dmg && mkdir -p "$STAGE"
-cp -R "$APP" "$STAGE/"
-ln -s /Applications "$STAGE/Applications"
-hdiutil create -quiet -volname "Entrepôt MacDroid" -srcfolder "$STAGE" -ov -format UDZO "dist/Entrepot-MacDroid.dmg"
-rm -rf "$STAGE"
-echo "dist/Entrepot-MacDroid.dmg ($(du -h dist/Entrepot-MacDroid.dmg | cut -f1))"
+# .zip qui garde la signature et les attributs (ditto, comme le Finder)
+ditto -c -k --sequesterRsrc --keepParent "$APP" "dist/Entrepot-MacDroid-Mac.zip"
+echo "dist/Entrepot-MacDroid-Mac.zip ($(du -h dist/Entrepot-MacDroid-Mac.zip | cut -f1))"

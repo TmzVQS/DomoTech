@@ -342,8 +342,9 @@ mettre les sauvegardes dans ce dossier pour les consulter.
 ## 12. Ce qui a été fait (v1.0)
 
 - **Version unique** pour le téléphone et l'ordinateur (tag `vX.Y.Z`) ; `scripts/release.sh`
-  signe l'APK sur le Mac, l'action GitHub `bureau.yml` ajoute `.dmg` (universel), `.exe`,
-  `.AppImage` + `.zsync`.
+  signe l'APK sur le Mac ; les paquets de l'ordinateur sont construits sur le Mac : `.app`
+  Apple Silicon dans un `.zip` (pas de `.dmg`, pas d'Intel : choix de l'utilisateur), `.exe`
+  (MinGW), `.AppImage` + `.zsync` (zig + conteneur ARM).
 - **Réveil programmé** (Mac seulement pour l'instant) : `pmset repeat wakeorpoweron` à 3 h ;
   l'Entrepôt empêche la veille pendant 20 min après ; `reveilProgramme` est annoncé dans
   `/v1/etat` et le téléphone programme un envoi à l'heure du réveil + 5 min.
