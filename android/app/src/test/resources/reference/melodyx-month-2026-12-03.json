@@ -1,0 +1,602 @@
+{
+  "recap": [
+    "51 min d'écoute, 11 écoutes, 93 % de moins que le mois d'avant.",
+    "Artiste le plus écouté : Phoenix (4 écoutes, 21 min).",
+    "Titre le plus écouté : Midnight City de M83 (4 fois).",
+    "Tu écoutes surtout vers 6 h."
+  ],
+  "kpis": [
+    {
+      "label": "Temps d'écoute",
+      "value": "51 min",
+      "unit": "",
+      "delta": -0.930028555111365,
+      "better": 0
+    },
+    {
+      "label": "Écoutes",
+      "value": "11",
+      "unit": "",
+      "delta": -0.9371428571428572,
+      "better": 0
+    },
+    {
+      "label": "Artistes",
+      "value": "4",
+      "unit": "",
+      "delta": null,
+      "better": 0
+    },
+    {
+      "label": "Titres",
+      "value": "6",
+      "unit": "",
+      "delta": null,
+      "better": 0
+    }
+  ],
+  "charts": [
+    {
+      "title": "Minutes d'écoute par jour",
+      "bars": [
+        {
+          "label": "1",
+          "value": 13.316666666666666,
+          "tooltip": "Mardi 1 décembre : 13 min",
+          "date": "2026-12-01",
+          "empty": false
+        },
+        {
+          "label": "2",
+          "value": 14.2,
+          "tooltip": "Mercredi 2 décembre : 14 min",
+          "date": "2026-12-02",
+          "empty": false
+        },
+        {
+          "label": "3",
+          "value": 5.233333333333333,
+          "tooltip": "Jeudi 3 décembre : 5 min",
+          "date": "2026-12-03",
+          "empty": false
+        },
+        {
+          "label": "4",
+          "value": 0.0,
+          "tooltip": "Vendredi 4 décembre : rien",
+          "date": "2026-12-04",
+          "empty": true
+        },
+        {
+          "label": "5",
+          "value": 0.0,
+          "tooltip": "Samedi 5 décembre : rien",
+          "date": "2026-12-05",
+          "empty": true
+        },
+        {
+          "label": "6",
+          "value": 0.0,
+          "tooltip": "Dimanche 6 décembre : rien",
+          "date": "2026-12-06",
+          "empty": true
+        },
+        {
+          "label": "7",
+          "value": 0.0,
+          "tooltip": "Lundi 7 décembre : rien",
+          "date": "2026-12-07",
+          "empty": true
+        },
+        {
+          "label": "8",
+          "value": 0.0,
+          "tooltip": "Mardi 8 décembre : rien",
+          "date": "2026-12-08",
+          "empty": true
+        },
+        {
+          "label": "9",
+          "value": 0.0,
+          "tooltip": "Mercredi 9 décembre : rien",
+          "date": "2026-12-09",
+          "empty": true
+        },
+        {
+          "label": "10",
+          "value": 0.0,
+          "tooltip": "Jeudi 10 décembre : rien",
+          "date": "2026-12-10",
+          "empty": true
+        },
+        {
+          "label": "11",
+          "value": 0.0,
+          "tooltip": "Vendredi 11 décembre : rien",
+          "date": "2026-12-11",
+          "empty": true
+        },
+        {
+          "label": "12",
+          "value": 0.0,
+          "tooltip": "Samedi 12 décembre : rien",
+          "date": "2026-12-12",
+          "empty": true
+        },
+        {
+          "label": "13",
+          "value": 0.0,
+          "tooltip": "Dimanche 13 décembre : rien",
+          "date": "2026-12-13",
+          "empty": true
+        },
+        {
+          "label": "14",
+          "value": 0.0,
+          "tooltip": "Lundi 14 décembre : rien",
+          "date": "2026-12-14",
+          "empty": true
+        },
+        {
+          "label": "15",
+          "value": 0.0,
+          "tooltip": "Mardi 15 décembre : rien",
+          "date": "2026-12-15",
+          "empty": true
+        },
+        {
+          "label": "16",
+          "value": 0.0,
+          "tooltip": "Mercredi 16 décembre : rien",
+          "date": "2026-12-16",
+          "empty": true
+        },
+        {
+          "label": "17",
+          "value": 0.0,
+          "tooltip": "Jeudi 17 décembre : rien",
+          "date": "2026-12-17",
+          "empty": true
+        },
+        {
+          "label": "18",
+          "value": 0.0,
+          "tooltip": "Vendredi 18 décembre : rien",
+          "date": "2026-12-18",
+          "empty": true
+        },
+        {
+          "label": "19",
+          "value": 0.0,
+          "tooltip": "Samedi 19 décembre : rien",
+          "date": "2026-12-19",
+          "empty": true
+        },
+        {
+          "label": "20",
+          "value": 0.0,
+          "tooltip": "Dimanche 20 décembre : rien",
+          "date": "2026-12-20",
+          "empty": true
+        },
+        {
+          "label": "21",
+          "value": 0.0,
+          "tooltip": "Lundi 21 décembre : rien",
+          "date": "2026-12-21",
+          "empty": true
+        },
+        {
+          "label": "22",
+          "value": 0.0,
+          "tooltip": "Mardi 22 décembre : rien",
+          "date": "2026-12-22",
+          "empty": true
+        },
+        {
+          "label": "23",
+          "value": 0.0,
+          "tooltip": "Mercredi 23 décembre : rien",
+          "date": "2026-12-23",
+          "empty": true
+        },
+        {
+          "label": "24",
+          "value": 0.0,
+          "tooltip": "Jeudi 24 décembre : rien",
+          "date": "2026-12-24",
+          "empty": true
+        },
+        {
+          "label": "25",
+          "value": 0.0,
+          "tooltip": "Vendredi 25 décembre : rien",
+          "date": "2026-12-25",
+          "empty": true
+        },
+        {
+          "label": "26",
+          "value": 0.0,
+          "tooltip": "Samedi 26 décembre : rien",
+          "date": "2026-12-26",
+          "empty": true
+        },
+        {
+          "label": "27",
+          "value": 0.0,
+          "tooltip": "Dimanche 27 décembre : rien",
+          "date": "2026-12-27",
+          "empty": true
+        },
+        {
+          "label": "28",
+          "value": 0.0,
+          "tooltip": "Lundi 28 décembre : rien",
+          "date": "2026-12-28",
+          "empty": true
+        },
+        {
+          "label": "29",
+          "value": 0.0,
+          "tooltip": "Mardi 29 décembre : rien",
+          "date": "2026-12-29",
+          "empty": true
+        },
+        {
+          "label": "30",
+          "value": 0.0,
+          "tooltip": "Mercredi 30 décembre : rien",
+          "date": "2026-12-30",
+          "empty": true
+        },
+        {
+          "label": "31",
+          "value": 0.0,
+          "tooltip": "Jeudi 31 décembre : rien",
+          "date": "2026-12-31",
+          "empty": true
+        }
+      ],
+      "goal": null,
+      "kind": "bars",
+      "kinds": [
+        "bars",
+        "line",
+        "curve",
+        "area"
+      ],
+      "color": 4,
+      "unit": "min",
+      "decimals": 0,
+      "average": 10.916666666666666
+    },
+    {
+      "title": "Heures d'écoute dans la journée",
+      "bars": [
+        {
+          "label": "0 h",
+          "value": 0.0,
+          "tooltip": "0 h – 1 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "1 h – 2 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 8.433333333333334,
+          "tooltip": "2 h – 3 h : 8 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "3 h",
+          "value": 10.35,
+          "tooltip": "3 h – 4 h : 10 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 8.533333333333333,
+          "tooltip": "4 h – 5 h : 9 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 4.75,
+          "tooltip": "5 h – 6 h : 5 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "6 h",
+          "value": 13.75,
+          "tooltip": "6 h – 7 h : 14 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "7 h – 8 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "8 h – 9 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "9 h",
+          "value": 0.0,
+          "tooltip": "9 h – 10 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "10 h – 11 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "11 h – 12 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "12 h",
+          "value": 0.0,
+          "tooltip": "12 h – 13 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "13 h – 14 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "14 h – 15 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "15 h",
+          "value": 0.0,
+          "tooltip": "15 h – 16 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "16 h – 17 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "17 h – 18 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "18 h",
+          "value": 0.0,
+          "tooltip": "18 h – 19 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "19 h – 20 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 5.233333333333333,
+          "tooltip": "20 h – 21 h : 5 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "21 h",
+          "value": 0.0,
+          "tooltip": "21 h – 22 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "22 h – 23 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "23 h – 24 h : 0 min",
+          "date": null,
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "area",
+      "kinds": [
+        "area",
+        "bars",
+        "line",
+        "curve"
+      ],
+      "color": 6,
+      "unit": "min",
+      "decimals": 0,
+      "average": null
+    }
+  ],
+  "sections": [
+    {
+      "title": "Artistes les plus écoutés",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Phoenix",
+          "value": "21 min",
+          "share": 1.0,
+          "note": "4 écoutes",
+          "amount": 1252.0
+        },
+        {
+          "label": "M83",
+          "value": "18 min",
+          "share": 0.88258785,
+          "note": "4 écoutes",
+          "amount": 1105.0
+        },
+        {
+          "label": "Daft Punk",
+          "value": "8 min",
+          "share": 0.37539935,
+          "note": "2 écoutes",
+          "amount": 470.0
+        },
+        {
+          "label": "Air",
+          "value": "4 min",
+          "share": 0.18849841,
+          "note": "1 écoute",
+          "amount": 236.0
+        }
+      ],
+      "color": 4,
+      "pie": true,
+      "other": null
+    },
+    {
+      "title": "Titres les plus écoutés",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Midnight City · M83",
+          "value": "4 fois",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "1901 · Phoenix",
+          "value": "2 fois",
+          "share": 0.5,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Lisztomania · Phoenix",
+          "value": "2 fois",
+          "share": 0.5,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Aerodynamic · Daft Punk",
+          "value": "1 fois",
+          "share": 0.25,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Digital Love · Daft Punk",
+          "value": "1 fois",
+          "share": 0.25,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "La femme d'argent · Air",
+          "value": "1 fois",
+          "share": 0.25,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 0,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Playlists",
+      "subtitle": "2 playlists, 6 titres au total",
+      "rows": [
+        {
+          "label": "Années 2000",
+          "value": "4 titres · 16 min",
+          "share": 1.0,
+          "note": "Kids, Time to Pretend, Lisztomania, …",
+          "amount": 4.0
+        },
+        {
+          "label": "Électro",
+          "value": "2 titres · 7 min",
+          "share": 0.5,
+          "note": "1901, Genesis",
+          "amount": 2.0
+        }
+      ],
+      "color": 2,
+      "pie": true,
+      "other": null
+    },
+    {
+      "title": "Artistes les plus présents dans tes playlists",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Justice",
+          "value": "2 titres",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "MGMT",
+          "value": "2 titres",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Phoenix",
+          "value": "2 titres",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 3,
+      "pie": false,
+      "other": null
+    }
+  ]
+}

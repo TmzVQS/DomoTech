@@ -1,0 +1,275 @@
+{
+  "recap": [
+    "1 642 kcal (objectif 2 210).",
+    "Protéines : 57 g pour un objectif de 140 g."
+  ],
+  "kpis": [
+    {
+      "label": "Calories",
+      "value": "1 642",
+      "unit": "kcal",
+      "delta": null,
+      "better": 0
+    },
+    {
+      "label": "Protéines",
+      "value": "57",
+      "unit": "g",
+      "delta": null,
+      "better": 1
+    }
+  ],
+  "charts": [
+    {
+      "title": "D'où viennent les calories",
+      "bars": [
+        {
+          "label": "Protéines",
+          "value": 227.79199999999997,
+          "tooltip": "Protéines : 228 kcal, soit 14 %",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "Glucides",
+          "value": 1075.0720000000001,
+          "tooltip": "Glucides : 1 075 kcal, soit 68 %",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "Lipides",
+          "value": 268.785,
+          "tooltip": "Lipides : 269 kcal, soit 17 %",
+          "date": null,
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "pie",
+      "kinds": [
+        "pie",
+        "bars"
+      ],
+      "color": 0,
+      "unit": "kcal",
+      "decimals": 0,
+      "average": null
+    }
+  ],
+  "sections": [
+    {
+      "title": "Protéines, glucides, lipides",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Protéines",
+          "value": "57 / 140 g",
+          "share": 0.40677142,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Glucides",
+          "value": "269 / 230 g",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Lipides",
+          "value": "30 / 74 g",
+          "share": 0.40358108,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 0,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Repères",
+      "subtitle": "ANSES, OMS",
+      "rows": [
+        {
+          "label": "Fibres",
+          "value": "28 g",
+          "share": null,
+          "note": "au moins 30 g · presque",
+          "amount": null
+        },
+        {
+          "label": "Sucres",
+          "value": "132 g",
+          "share": null,
+          "note": "au plus 50 g · trop",
+          "amount": null
+        },
+        {
+          "label": "Graisses saturées",
+          "value": "21 g",
+          "share": null,
+          "note": "au plus 20 g · presque",
+          "amount": null
+        },
+        {
+          "label": "Sel",
+          "value": "2,3 g",
+          "share": null,
+          "note": "au plus 5,0 g · bien",
+          "amount": null
+        }
+      ],
+      "color": 2,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Répartition par repas",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Petit-déjeuner",
+          "value": "892 kcal",
+          "share": 0.5434243,
+          "note": "54 % des calories",
+          "amount": 892.425
+        },
+        {
+          "label": "Déjeuner",
+          "value": "482 kcal",
+          "share": 0.2938087,
+          "note": "29 % des calories",
+          "amount": 482.5
+        },
+        {
+          "label": "Dîner",
+          "value": "112 kcal",
+          "share": 0.06813926,
+          "note": "7 % des calories",
+          "amount": 111.9
+        },
+        {
+          "label": "Collations",
+          "value": "155 kcal",
+          "share": 0.094627716,
+          "note": "9 % des calories",
+          "amount": 155.4
+        }
+      ],
+      "color": 0,
+      "pie": true,
+      "other": null
+    },
+    {
+      "title": "Ce que tu manges le plus",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Pomme Chantecler, pulpe, crue",
+          "value": "2 fois",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Café au lait ou cappuccino au chocolat, poudre soluble",
+          "value": "1 fois",
+          "share": 0.5,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Emmental ou emmenthal",
+          "value": "1 fois",
+          "share": 0.5,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Lait fermenté ou spécialité laitière type yaourt, nature, au bifidus",
+          "value": "1 fois",
+          "share": 0.5,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Lentille verte, bouillie/cuite à l'eau",
+          "value": "1 fois",
+          "share": 0.5,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Pain, baguette ou boule, au levain",
+          "value": "1 fois",
+          "share": 0.5,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Riz blanc étuvé, cuit, non salé",
+          "value": "1 fois",
+          "share": 0.5,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 5,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Ce qui apporte le plus de calories",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Café au lait ou cappuccino au chocolat, poudre soluble",
+          "value": "603 kcal",
+          "share": 1.0,
+          "note": null,
+          "amount": 603.0
+        },
+        {
+          "label": "Riz blanc étuvé, cuit, non salé",
+          "value": "292 kcal",
+          "share": 0.48424545,
+          "note": null,
+          "amount": 292.0
+        },
+        {
+          "label": "Pain, baguette ou boule, au levain",
+          "value": "209 kcal",
+          "share": 0.34626865,
+          "note": null,
+          "amount": 208.8
+        },
+        {
+          "label": "Lentille verte, bouillie/cuite à l'eau",
+          "value": "190 kcal",
+          "share": 0.3159204,
+          "note": null,
+          "amount": 190.5
+        },
+        {
+          "label": "Pomme Chantecler, pulpe, crue",
+          "value": "155 kcal",
+          "share": 0.25771144,
+          "note": null,
+          "amount": 155.4
+        },
+        {
+          "label": "Emmental ou emmenthal",
+          "value": "112 kcal",
+          "share": 0.18557213,
+          "note": null,
+          "amount": 111.9
+        }
+      ],
+      "color": 1,
+      "pie": true,
+      "other": 80.625
+    }
+  ]
+}

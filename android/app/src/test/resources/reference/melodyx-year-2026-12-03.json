@@ -1,0 +1,578 @@
+{
+  "recap": [
+    "39 h 56 d'écoute, 563 écoutes.",
+    "Artiste le plus écouté : Daft Punk (135 écoutes, 9 h 17).",
+    "Titre le plus écouté : La femme d'argent de Air (74 fois).",
+    "Tu écoutes surtout vers 20 h.",
+    "Une partie de ces écoutes date d'avant le journal détaillé de MeloDyx : leurs dates sont estimées.",
+    "7 artistes découverts : Daft Punk, MGMT, The xx, Justice, Air."
+  ],
+  "kpis": [
+    {
+      "label": "Temps d'écoute",
+      "value": "39 h 56",
+      "unit": "",
+      "delta": null,
+      "better": 0
+    },
+    {
+      "label": "Écoutes",
+      "value": "563",
+      "unit": "",
+      "delta": null,
+      "better": 0
+    },
+    {
+      "label": "Artistes",
+      "value": "7",
+      "unit": "",
+      "delta": null,
+      "better": 0
+    },
+    {
+      "label": "Titres",
+      "value": "13",
+      "unit": "",
+      "delta": null,
+      "better": 0
+    }
+  ],
+  "charts": [
+    {
+      "title": "Minutes d'écoute : moyenne par jour, mois par mois",
+      "bars": [
+        {
+          "label": "janv",
+          "value": 0.0,
+          "tooltip": "Janvier : rien",
+          "date": "2026-01-01",
+          "empty": true
+        },
+        {
+          "label": "févr",
+          "value": 0.0,
+          "tooltip": "Février : rien",
+          "date": "2026-02-01",
+          "empty": true
+        },
+        {
+          "label": "mars",
+          "value": 0.0,
+          "tooltip": "Mars : rien",
+          "date": "2026-03-01",
+          "empty": true
+        },
+        {
+          "label": "avr",
+          "value": 0.0,
+          "tooltip": "Avril : rien",
+          "date": "2026-04-01",
+          "empty": true
+        },
+        {
+          "label": "mai",
+          "value": 4.166666666666667,
+          "tooltip": "Mai : 4 min par jour en moyenne (1 jours)",
+          "date": "2026-05-01",
+          "empty": false
+        },
+        {
+          "label": "juin",
+          "value": 4.816666666666666,
+          "tooltip": "Juin : 5 min par jour en moyenne (4 jours)",
+          "date": "2026-06-01",
+          "empty": false
+        },
+        {
+          "label": "juil",
+          "value": 5.566666666666666,
+          "tooltip": "Juillet : 6 min par jour en moyenne (4 jours)",
+          "date": "2026-07-01",
+          "empty": false
+        },
+        {
+          "label": "août",
+          "value": 12.516666666666666,
+          "tooltip": "Août : 13 min par jour en moyenne (6 jours)",
+          "date": "2026-08-01",
+          "empty": false
+        },
+        {
+          "label": "sept",
+          "value": 24.756321839080464,
+          "tooltip": "Septembre : 25 min par jour en moyenne (29 jours)",
+          "date": "2026-09-01",
+          "empty": false
+        },
+        {
+          "label": "oct",
+          "value": 26.786781609195398,
+          "tooltip": "Octobre : 27 min par jour en moyenne (29 jours)",
+          "date": "2026-10-01",
+          "empty": false
+        },
+        {
+          "label": "nov",
+          "value": 24.319444444444446,
+          "tooltip": "Novembre : 24 min par jour en moyenne (30 jours)",
+          "date": "2026-11-01",
+          "empty": false
+        },
+        {
+          "label": "déc",
+          "value": 10.916666666666666,
+          "tooltip": "Décembre : 11 min par jour en moyenne (3 jours)",
+          "date": "2026-12-01",
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "bars",
+      "kinds": [
+        "bars",
+        "line",
+        "curve",
+        "area"
+      ],
+      "color": 4,
+      "unit": "min",
+      "decimals": 0,
+      "average": 14.230735153256706
+    },
+    {
+      "title": "Heures d'écoute dans la journée",
+      "bars": [
+        {
+          "label": "0 h",
+          "value": 0.0,
+          "tooltip": "0 h – 1 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "1 h – 2 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 249.6500000000001,
+          "tooltip": "2 h – 3 h : 4 h 10",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "3 h",
+          "value": 225.04999999999995,
+          "tooltip": "3 h – 4 h : 3 h 45",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 291.06666666666666,
+          "tooltip": "4 h – 5 h : 4 h 51",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 249.93333333333334,
+          "tooltip": "5 h – 6 h : 4 h 10",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "6 h",
+          "value": 263.53333333333336,
+          "tooltip": "6 h – 7 h : 4 h 24",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "7 h – 8 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "8 h – 9 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "9 h",
+          "value": 0.0,
+          "tooltip": "9 h – 10 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "10 h – 11 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "11 h – 12 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "12 h",
+          "value": 0.0,
+          "tooltip": "12 h – 13 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "13 h – 14 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "14 h – 15 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "15 h",
+          "value": 0.0,
+          "tooltip": "15 h – 16 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 235.24999999999997,
+          "tooltip": "16 h – 17 h : 3 h 55",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 197.85000000000005,
+          "tooltip": "17 h – 18 h : 3 h 18",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "18 h",
+          "value": 0.0,
+          "tooltip": "18 h – 19 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "19 h – 20 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 309.28333333333313,
+          "tooltip": "20 h – 21 h : 5 h 09",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "21 h",
+          "value": 291.7333333333334,
+          "tooltip": "21 h – 22 h : 4 h 52",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "22 h – 23 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "23 h – 24 h : 0 min",
+          "date": null,
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "area",
+      "kinds": [
+        "area",
+        "bars",
+        "line",
+        "curve"
+      ],
+      "color": 6,
+      "unit": "min",
+      "decimals": 0,
+      "average": null
+    }
+  ],
+  "sections": [
+    {
+      "title": "Artistes les plus écoutés",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Daft Punk",
+          "value": "9 h 17",
+          "share": 1.0,
+          "note": "135 écoutes",
+          "amount": 33441.0
+        },
+        {
+          "label": "Justice",
+          "value": "9 h 13",
+          "share": 0.99252415,
+          "note": "123 écoutes",
+          "amount": 33191.0
+        },
+        {
+          "label": "Phoenix",
+          "value": "8 h 55",
+          "share": 0.96016866,
+          "note": "126 écoutes",
+          "amount": 32109.0
+        },
+        {
+          "label": "Air",
+          "value": "8 h 32",
+          "share": 0.91875243,
+          "note": "126 écoutes",
+          "amount": 30724.0
+        },
+        {
+          "label": "M83",
+          "value": "2 h 55",
+          "share": 0.31404564,
+          "note": "40 écoutes",
+          "amount": 10502.0
+        },
+        {
+          "label": "MGMT",
+          "value": "1 h 00",
+          "share": 0.10836996,
+          "note": "12 écoutes",
+          "amount": 3624.0
+        },
+        {
+          "label": "The xx",
+          "value": "3 min",
+          "share": 0.005382614,
+          "note": "1 écoute",
+          "amount": 180.0
+        }
+      ],
+      "color": 4,
+      "pie": true,
+      "other": null
+    },
+    {
+      "title": "Titres les plus écoutés",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "La femme d'argent · Air",
+          "value": "74 fois",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "1901 · Phoenix",
+          "value": "67 fois",
+          "share": 0.9054054,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "D.A.N.C.E · Justice",
+          "value": "60 fois",
+          "share": 0.8108108,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Genesis · Justice",
+          "value": "60 fois",
+          "share": 0.8108108,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Lisztomania · Phoenix",
+          "value": "59 fois",
+          "share": 0.7972973,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Aerodynamic · Daft Punk",
+          "value": "54 fois",
+          "share": 0.7297297,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Sexy Boy · Air",
+          "value": "52 fois",
+          "share": 0.7027027,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "One More Time · Daft Punk",
+          "value": "42 fois",
+          "share": 0.5675676,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Midnight City · M83",
+          "value": "40 fois",
+          "share": 0.5405405,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Digital Love · Daft Punk",
+          "value": "39 fois",
+          "share": 0.527027,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 0,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Découvertes",
+      "subtitle": "artistes écoutés pour la première fois",
+      "rows": [
+        {
+          "label": "Daft Punk",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "MGMT",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "The xx",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Justice",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Air",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Phoenix",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "M83",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 5,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Playlists",
+      "subtitle": "2 playlists, 6 titres au total",
+      "rows": [
+        {
+          "label": "Années 2000",
+          "value": "4 titres · 16 min",
+          "share": 1.0,
+          "note": "Kids, Time to Pretend, Lisztomania, …",
+          "amount": 4.0
+        },
+        {
+          "label": "Électro",
+          "value": "2 titres · 7 min",
+          "share": 0.5,
+          "note": "1901, Genesis",
+          "amount": 2.0
+        }
+      ],
+      "color": 2,
+      "pie": true,
+      "other": null
+    },
+    {
+      "title": "Artistes les plus présents dans tes playlists",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Justice",
+          "value": "2 titres",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "MGMT",
+          "value": "2 titres",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Phoenix",
+          "value": "2 titres",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 3,
+      "pie": false,
+      "other": null
+    }
+  ]
+}

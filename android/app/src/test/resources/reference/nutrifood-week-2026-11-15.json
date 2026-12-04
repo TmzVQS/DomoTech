@@ -1,0 +1,389 @@
+{
+  "recap": [
+    "Noté 6 jours sur 7 (85 %).",
+    "2 058 kcal par jour en moyenne, 9 % de plus que la semaine d'avant (objectif 2 210).",
+    "Protéines : 96 g par jour pour un objectif de 140 g.",
+    "16 aliments différents, dont 2 jamais notés avant.",
+    "2 recettes mangées.",
+    "Poids : de 78,1 à 78,0 kg (−0,1 kg)."
+  ],
+  "kpis": [
+    {
+      "label": "Calories",
+      "value": "2 058",
+      "unit": "kcal / jour",
+      "delta": 0.08874716844621267,
+      "better": 0
+    },
+    {
+      "label": "Protéines",
+      "value": "96",
+      "unit": "g / jour",
+      "delta": 0.04338077421107234,
+      "better": 1
+    },
+    {
+      "label": "Jours notés",
+      "value": "6/7",
+      "unit": "",
+      "delta": null,
+      "better": 0
+    },
+    {
+      "label": "Dans l'objectif",
+      "value": "0",
+      "unit": "jour",
+      "delta": null,
+      "better": 0
+    }
+  ],
+  "charts": [
+    {
+      "title": "Calories jour par jour",
+      "bars": [
+        {
+          "label": "lun",
+          "value": 2438.295,
+          "tooltip": "Lundi 9 novembre : 2 438 kcal",
+          "date": "2026-11-09",
+          "empty": false
+        },
+        {
+          "label": "mar",
+          "value": 1854.8249999999998,
+          "tooltip": "Mardi 10 novembre : 1 855 kcal",
+          "date": "2026-11-10",
+          "empty": false
+        },
+        {
+          "label": "mer",
+          "value": 1914.295,
+          "tooltip": "Mercredi 11 novembre : 1 914 kcal",
+          "date": "2026-11-11",
+          "empty": false
+        },
+        {
+          "label": "jeu",
+          "value": 1888.675,
+          "tooltip": "Jeudi 12 novembre : 1 889 kcal",
+          "date": "2026-11-12",
+          "empty": false
+        },
+        {
+          "label": "ven",
+          "value": 2609.795,
+          "tooltip": "Vendredi 13 novembre : 2 610 kcal",
+          "date": "2026-11-13",
+          "empty": false
+        },
+        {
+          "label": "sam",
+          "value": 0.0,
+          "tooltip": "Samedi 14 novembre : rien",
+          "date": "2026-11-14",
+          "empty": true
+        },
+        {
+          "label": "dim",
+          "value": 1642.2250000000001,
+          "tooltip": "Dimanche 15 novembre : 1 642 kcal",
+          "date": "2026-11-15",
+          "empty": false
+        }
+      ],
+      "goal": 2210.0,
+      "kind": "bars",
+      "kinds": [
+        "bars",
+        "line",
+        "curve",
+        "area"
+      ],
+      "color": 1,
+      "unit": "kcal",
+      "decimals": 0,
+      "average": 2058.0183333333334
+    },
+    {
+      "title": "D'où viennent les calories (moyenne par jour)",
+      "bars": [
+        {
+          "label": "Protéines",
+          "value": 383.3953333333333,
+          "tooltip": "Protéines : 383 kcal, soit 19 %",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "Glucides",
+          "value": 1129.8420000000003,
+          "tooltip": "Glucides : 1 130 kcal, soit 57 %",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "Lipides",
+          "value": 457.29,
+          "tooltip": "Lipides : 457 kcal, soit 23 %",
+          "date": null,
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "pie",
+      "kinds": [
+        "pie",
+        "bars"
+      ],
+      "color": 0,
+      "unit": "kcal",
+      "decimals": 0,
+      "average": null
+    }
+  ],
+  "sections": [
+    {
+      "title": "Protéines, glucides, lipides",
+      "subtitle": "moyenne par jour noté, par rapport à l'objectif",
+      "rows": [
+        {
+          "label": "Protéines",
+          "value": "96 / 140 g",
+          "share": 0.6846345,
+          "note": "+4 % vs la semaine d'avant",
+          "amount": null
+        },
+        {
+          "label": "Glucides",
+          "value": "282 / 230 g",
+          "share": 1.0,
+          "note": "+9 % vs la semaine d'avant",
+          "amount": null
+        },
+        {
+          "label": "Lipides",
+          "value": "51 / 74 g",
+          "share": 0.6866216,
+          "note": "+13 % vs la semaine d'avant",
+          "amount": null
+        }
+      ],
+      "color": 0,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Repères",
+      "subtitle": "ANSES, OMS",
+      "rows": [
+        {
+          "label": "Fibres",
+          "value": "29 g",
+          "share": null,
+          "note": "au moins 30 g · presque",
+          "amount": null
+        },
+        {
+          "label": "Sucres",
+          "value": "143 g",
+          "share": null,
+          "note": "au plus 50 g · trop",
+          "amount": null
+        },
+        {
+          "label": "Graisses saturées",
+          "value": "24 g",
+          "share": null,
+          "note": "au plus 20 g · trop",
+          "amount": null
+        },
+        {
+          "label": "Sel",
+          "value": "4,4 g",
+          "share": null,
+          "note": "au plus 5,0 g · bien",
+          "amount": null
+        }
+      ],
+      "color": 2,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Répartition par repas",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Petit-déjeuner",
+          "value": "892 kcal / jour",
+          "share": 0.43363315,
+          "note": "43 % des calories",
+          "amount": 892.4250000000001
+        },
+        {
+          "label": "Déjeuner",
+          "value": "610 kcal / jour",
+          "share": 0.29645103,
+          "note": "30 % des calories",
+          "amount": 610.1016666666666
+        },
+        {
+          "label": "Dîner",
+          "value": "390 kcal / jour",
+          "share": 0.18970515,
+          "note": "19 % des calories",
+          "amount": 390.41666666666674
+        },
+        {
+          "label": "Collations",
+          "value": "165 kcal / jour",
+          "share": 0.080210656,
+          "note": "8 % des calories",
+          "amount": 165.07500000000005
+        }
+      ],
+      "color": 0,
+      "pie": true,
+      "other": null
+    },
+    {
+      "title": "Ce que tu manges le plus",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Pomme Chantecler, pulpe, crue",
+          "value": "11 fois",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Café au lait ou cappuccino au chocolat, poudre soluble",
+          "value": "6 fois",
+          "share": 0.54545456,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Lait fermenté ou spécialité laitière type yaourt, nature, au bifidus",
+          "value": "6 fois",
+          "share": 0.54545456,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Pain, baguette ou boule, au levain",
+          "value": "6 fois",
+          "share": 0.54545456,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Boeuf aux carottes",
+          "value": "5 fois",
+          "share": 0.45454547,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Emmental ou emmenthal",
+          "value": "5 fois",
+          "share": 0.45454547,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Riz blanc étuvé, cuit, non salé",
+          "value": "4 fois",
+          "share": 0.36363637,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Carotte, bouillie/cuite à l'eau, croquante",
+          "value": "3 fois",
+          "share": 0.27272728,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 5,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Ce qui apporte le plus de calories",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Café au lait ou cappuccino au chocolat, poudre soluble",
+          "value": "3 618 kcal",
+          "share": 1.0,
+          "note": null,
+          "amount": 3618.0
+        },
+        {
+          "label": "Pain, baguette ou boule, au levain",
+          "value": "1 253 kcal",
+          "share": 0.34626865,
+          "note": null,
+          "amount": 1252.8
+        },
+        {
+          "label": "Riz blanc étuvé, cuit, non salé",
+          "value": "1 168 kcal",
+          "share": 0.3228303,
+          "note": null,
+          "amount": 1168.0
+        },
+        {
+          "label": "Pâtes fraîches farcies (ex : raviolis, tortellinis), au fromage et aux légumes, préemballées, cuites",
+          "value": "876 kcal",
+          "share": 0.24212272,
+          "note": null,
+          "amount": 876.0
+        },
+        {
+          "label": "Pomme Chantecler, pulpe, crue",
+          "value": "855 kcal",
+          "share": 0.23623548,
+          "note": null,
+          "amount": 854.7000000000002
+        },
+        {
+          "label": "Foufou sauce claire",
+          "value": "650 kcal",
+          "share": 0.17965727,
+          "note": null,
+          "amount": 650.0
+        }
+      ],
+      "color": 1,
+      "pie": true,
+      "other": 3928.6100000000006
+    },
+    {
+      "title": "Nouveaux aliments",
+      "subtitle": "2 jamais notés avant",
+      "rows": [
+        {
+          "label": "Foufou sauce claire",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Poulet au riz",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 4,
+      "pie": false,
+      "other": null
+    }
+  ]
+}

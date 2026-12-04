@@ -1,0 +1,312 @@
+{
+  "recap": [
+    "5 min d'écoute, 63 % de moins que la veille.",
+    "Artiste le plus écouté : Phoenix (1 écoute, 5 min).",
+    "Titre le plus écouté : 1901 de Phoenix (1 fois).",
+    "Tu écoutes surtout vers 20 h."
+  ],
+  "kpis": [
+    {
+      "label": "Temps d'écoute",
+      "value": "5 min",
+      "unit": "",
+      "delta": -0.6314553990610329,
+      "better": 0
+    },
+    {
+      "label": "Écoutes",
+      "value": "1",
+      "unit": "",
+      "delta": -0.6666666666666667,
+      "better": 0
+    },
+    {
+      "label": "Artistes",
+      "value": "1",
+      "unit": "",
+      "delta": null,
+      "better": 0
+    },
+    {
+      "label": "Titres",
+      "value": "1",
+      "unit": "",
+      "delta": null,
+      "better": 0
+    }
+  ],
+  "charts": [
+    {
+      "title": "Heures d'écoute dans la journée",
+      "bars": [
+        {
+          "label": "0 h",
+          "value": 0.0,
+          "tooltip": "0 h – 1 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "1 h – 2 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "2 h – 3 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "3 h",
+          "value": 0.0,
+          "tooltip": "3 h – 4 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "4 h – 5 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "5 h – 6 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "6 h",
+          "value": 0.0,
+          "tooltip": "6 h – 7 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "7 h – 8 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "8 h – 9 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "9 h",
+          "value": 0.0,
+          "tooltip": "9 h – 10 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "10 h – 11 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "11 h – 12 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "12 h",
+          "value": 0.0,
+          "tooltip": "12 h – 13 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "13 h – 14 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "14 h – 15 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "15 h",
+          "value": 0.0,
+          "tooltip": "15 h – 16 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "16 h – 17 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "17 h – 18 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "18 h",
+          "value": 0.0,
+          "tooltip": "18 h – 19 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "19 h – 20 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 5.233333333333333,
+          "tooltip": "20 h – 21 h : 5 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "21 h",
+          "value": 0.0,
+          "tooltip": "21 h – 22 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "22 h – 23 h : 0 min",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "",
+          "value": 0.0,
+          "tooltip": "23 h – 24 h : 0 min",
+          "date": null,
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "area",
+      "kinds": [
+        "area",
+        "bars",
+        "line",
+        "curve"
+      ],
+      "color": 6,
+      "unit": "min",
+      "decimals": 0,
+      "average": null
+    }
+  ],
+  "sections": [
+    {
+      "title": "Artistes les plus écoutés",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Phoenix",
+          "value": "5 min",
+          "share": 1.0,
+          "note": "1 écoute",
+          "amount": 314.0
+        }
+      ],
+      "color": 4,
+      "pie": true,
+      "other": null
+    },
+    {
+      "title": "Titres les plus écoutés",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "1901 · Phoenix",
+          "value": "1 fois",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 0,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Playlists",
+      "subtitle": "2 playlists, 6 titres au total",
+      "rows": [
+        {
+          "label": "Années 2000",
+          "value": "4 titres · 16 min",
+          "share": 1.0,
+          "note": "Kids, Time to Pretend, Lisztomania, …",
+          "amount": 4.0
+        },
+        {
+          "label": "Électro",
+          "value": "2 titres · 7 min",
+          "share": 0.5,
+          "note": "1901, Genesis",
+          "amount": 2.0
+        }
+      ],
+      "color": 2,
+      "pie": true,
+      "other": null
+    },
+    {
+      "title": "Artistes les plus présents dans tes playlists",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Justice",
+          "value": "2 titres",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "MGMT",
+          "value": "2 titres",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Phoenix",
+          "value": "2 titres",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 3,
+      "pie": false,
+      "other": null
+    }
+  ]
+}

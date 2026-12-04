@@ -22,3 +22,6 @@ Nutrifood-*.json
 
 # Construction Linux locale (conteneur)
 bureau/dist-linux/
+
+# Rapports de référence des tests (aucune donnée personnelle, données de test inventées)
+!android/app/src/test/resources/reference/*.json

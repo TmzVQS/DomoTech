@@ -1,0 +1,284 @@
+{
+  "recap": [
+    "1 875 kcal (objectif 2 210).",
+    "Protéines : 119 g pour un objectif de 140 g.",
+    "Sel : 5,2 g, au-dessus des 5 g conseillés.",
+    "1 recette mangée."
+  ],
+  "kpis": [
+    {
+      "label": "Calories",
+      "value": "1 875",
+      "unit": "kcal",
+      "delta": null,
+      "better": 0
+    },
+    {
+      "label": "Protéines",
+      "value": "119",
+      "unit": "g",
+      "delta": null,
+      "better": 1
+    }
+  ],
+  "charts": [
+    {
+      "title": "D'où viennent les calories",
+      "bars": [
+        {
+          "label": "Protéines",
+          "value": 474.91200000000003,
+          "tooltip": "Protéines : 475 kcal, soit 27 %",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "Glucides",
+          "value": 790.252,
+          "tooltip": "Glucides : 790 kcal, soit 45 %",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "Lipides",
+          "value": 503.28000000000003,
+          "tooltip": "Lipides : 503 kcal, soit 28 %",
+          "date": null,
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "pie",
+      "kinds": [
+        "pie",
+        "bars"
+      ],
+      "color": 0,
+      "unit": "kcal",
+      "decimals": 0,
+      "average": null
+    }
+  ],
+  "sections": [
+    {
+      "title": "Protéines, glucides, lipides",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Protéines",
+          "value": "119 / 140 g",
+          "share": 0.84805715,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Glucides",
+          "value": "198 / 230 g",
+          "share": 0.85896957,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Lipides",
+          "value": "56 / 74 g",
+          "share": 0.7556757,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 0,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Repères",
+      "subtitle": "ANSES, OMS",
+      "rows": [
+        {
+          "label": "Fibres",
+          "value": "27 g",
+          "share": null,
+          "note": "au moins 30 g · presque",
+          "amount": null
+        },
+        {
+          "label": "Sucres",
+          "value": "44 g",
+          "share": null,
+          "note": "au plus 50 g · bien",
+          "amount": null
+        },
+        {
+          "label": "Graisses saturées",
+          "value": "13 g",
+          "share": null,
+          "note": "au plus 20 g · bien",
+          "amount": null
+        },
+        {
+          "label": "Sel",
+          "value": "5,2 g",
+          "share": null,
+          "note": "au plus 5,0 g · presque",
+          "amount": null
+        }
+      ],
+      "color": 2,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Répartition par repas",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Petit-déjeuner",
+          "value": "209 kcal",
+          "share": 0.11135703,
+          "note": "11 % des calories",
+          "amount": 208.8
+        },
+        {
+          "label": "Déjeuner",
+          "value": "652 kcal",
+          "share": 0.34791073,
+          "note": "35 % des calories",
+          "amount": 652.35
+        },
+        {
+          "label": "Dîner",
+          "value": "858 kcal",
+          "share": 0.45785445,
+          "note": "46 % des calories",
+          "amount": 858.5
+        },
+        {
+          "label": "Collations",
+          "value": "155 kcal",
+          "share": 0.08287779,
+          "note": "8 % des calories",
+          "amount": 155.4
+        }
+      ],
+      "color": 0,
+      "pie": true,
+      "other": null
+    },
+    {
+      "title": "Ce que tu manges le plus",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Pomme Chantecler, pulpe, crue",
+          "value": "2 fois",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Boeuf aux carottes",
+          "value": "1 fois",
+          "share": 0.5,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Brocoli, bouilli/cuit à l'eau, croquant",
+          "value": "1 fois",
+          "share": 0.5,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Emmental ou emmenthal",
+          "value": "1 fois",
+          "share": 0.5,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Pain, baguette ou boule, au levain",
+          "value": "1 fois",
+          "share": 0.5,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Poulet, filet, sans peau, cru",
+          "value": "1 fois",
+          "share": 0.5,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Pâtes fraîches farcies (ex : raviolis, tortellinis), au fromage et aux légumes, préemballées, cuites",
+          "value": "1 fois",
+          "share": 0.5,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Pörkölt",
+          "value": "1 fois",
+          "share": 0.5,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 5,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Ce qui apporte le plus de calories",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Pörkölt",
+          "value": "650 kcal",
+          "share": 1.0,
+          "note": null,
+          "amount": 650.0
+        },
+        {
+          "label": "Pâtes fraîches farcies (ex : raviolis, tortellinis), au fromage et aux légumes, préemballées, cuites",
+          "value": "438 kcal",
+          "share": 0.6738461,
+          "note": null,
+          "amount": 438.0
+        },
+        {
+          "label": "Pain, baguette ou boule, au levain",
+          "value": "209 kcal",
+          "share": 0.32123077,
+          "note": null,
+          "amount": 208.8
+        },
+        {
+          "label": "Poulet, filet, sans peau, cru",
+          "value": "165 kcal",
+          "share": 0.25384617,
+          "note": null,
+          "amount": 165.0
+        },
+        {
+          "label": "Pomme Chantecler, pulpe, crue",
+          "value": "155 kcal",
+          "share": 0.23907693,
+          "note": null,
+          "amount": 155.4
+        },
+        {
+          "label": "Emmental ou emmenthal",
+          "value": "112 kcal",
+          "share": 0.17215385,
+          "note": null,
+          "amount": 111.9
+        }
+      ],
+      "color": 1,
+      "pie": true,
+      "other": 145.94999999999982
+    }
+  ]
+}

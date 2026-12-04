@@ -1,0 +1,693 @@
+{
+  "recap": [
+    "Noté 54 jours sur 337 (16 %).",
+    "1 952 kcal par jour en moyenne (objectif 2 210).",
+    "Protéines : 93 g par jour pour un objectif de 140 g.",
+    "30 aliments différents, dont 30 jamais notés avant.",
+    "16 recettes mangées.",
+    "Poids : de 82,0 à 77,6 kg (−4,4 kg)."
+  ],
+  "kpis": [
+    {
+      "label": "Calories",
+      "value": "1 952",
+      "unit": "kcal / jour",
+      "delta": null,
+      "better": 0
+    },
+    {
+      "label": "Protéines",
+      "value": "93",
+      "unit": "g / jour",
+      "delta": null,
+      "better": 1
+    },
+    {
+      "label": "Jours notés",
+      "value": "54/337",
+      "unit": "",
+      "delta": null,
+      "better": 0
+    },
+    {
+      "label": "Dans l'objectif",
+      "value": "11",
+      "unit": "jours",
+      "delta": null,
+      "better": 0
+    }
+  ],
+  "charts": [
+    {
+      "title": "Calories : moyenne par jour, mois par mois",
+      "bars": [
+        {
+          "label": "janv",
+          "value": 0.0,
+          "tooltip": "Janvier : rien",
+          "date": "2026-01-01",
+          "empty": true
+        },
+        {
+          "label": "févr",
+          "value": 0.0,
+          "tooltip": "Février : rien",
+          "date": "2026-02-01",
+          "empty": true
+        },
+        {
+          "label": "mars",
+          "value": 0.0,
+          "tooltip": "Mars : rien",
+          "date": "2026-03-01",
+          "empty": true
+        },
+        {
+          "label": "avr",
+          "value": 0.0,
+          "tooltip": "Avril : rien",
+          "date": "2026-04-01",
+          "empty": true
+        },
+        {
+          "label": "mai",
+          "value": 0.0,
+          "tooltip": "Mai : rien",
+          "date": "2026-05-01",
+          "empty": true
+        },
+        {
+          "label": "juin",
+          "value": 0.0,
+          "tooltip": "Juin : rien",
+          "date": "2026-06-01",
+          "empty": true
+        },
+        {
+          "label": "juil",
+          "value": 0.0,
+          "tooltip": "Juillet : rien",
+          "date": "2026-07-01",
+          "empty": true
+        },
+        {
+          "label": "août",
+          "value": 0.0,
+          "tooltip": "Août : rien",
+          "date": "2026-08-01",
+          "empty": true
+        },
+        {
+          "label": "sept",
+          "value": 0.0,
+          "tooltip": "Septembre : rien",
+          "date": "2026-09-01",
+          "empty": true
+        },
+        {
+          "label": "oct",
+          "value": 2000.2606,
+          "tooltip": "Octobre : 2 000 kcal par jour en moyenne (25 jours)",
+          "date": "2026-10-01",
+          "empty": false
+        },
+        {
+          "label": "nov",
+          "value": 1931.6303846153846,
+          "tooltip": "Novembre : 1 932 kcal par jour en moyenne (26 jours)",
+          "date": "2026-11-01",
+          "empty": false
+        },
+        {
+          "label": "déc",
+          "value": 1720.2233333333334,
+          "tooltip": "Décembre : 1 720 kcal par jour en moyenne (3 jours)",
+          "date": "2026-12-01",
+          "empty": false
+        }
+      ],
+      "goal": 2210.0,
+      "kind": "bars",
+      "kinds": [
+        "bars",
+        "line",
+        "curve",
+        "area"
+      ],
+      "color": 1,
+      "unit": "kcal",
+      "decimals": 0,
+      "average": 1884.038105982906
+    },
+    {
+      "title": "D'où viennent les calories (moyenne par jour)",
+      "bars": [
+        {
+          "label": "Protéines",
+          "value": 370.5981481481482,
+          "tooltip": "Protéines : 371 kcal, soit 20 %",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "Glucides",
+          "value": 1033.0921481481485,
+          "tooltip": "Glucides : 1 033 kcal, soit 55 %",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "Lipides",
+          "value": 469.4016666666666,
+          "tooltip": "Lipides : 469 kcal, soit 25 %",
+          "date": null,
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "pie",
+      "kinds": [
+        "pie",
+        "bars"
+      ],
+      "color": 0,
+      "unit": "kcal",
+      "decimals": 0,
+      "average": null
+    },
+    {
+      "title": "Poids",
+      "bars": [
+        {
+          "label": "1/7",
+          "value": 82.0,
+          "tooltip": "1 juillet : 82,0 kg",
+          "date": "2026-07-01",
+          "empty": false
+        },
+        {
+          "label": "8/7",
+          "value": 81.7,
+          "tooltip": "8 juillet : 81,7 kg",
+          "date": "2026-07-08",
+          "empty": false
+        },
+        {
+          "label": "15/7",
+          "value": 81.6,
+          "tooltip": "15 juillet : 81,6 kg",
+          "date": "2026-07-15",
+          "empty": false
+        },
+        {
+          "label": "22/7",
+          "value": 81.3,
+          "tooltip": "22 juillet : 81,3 kg",
+          "date": "2026-07-22",
+          "empty": false
+        },
+        {
+          "label": "29/7",
+          "value": 81.0,
+          "tooltip": "29 juillet : 81,0 kg",
+          "date": "2026-07-29",
+          "empty": false
+        },
+        {
+          "label": "5/8",
+          "value": 80.7,
+          "tooltip": "5 août : 80,7 kg",
+          "date": "2026-08-05",
+          "empty": false
+        },
+        {
+          "label": "12/8",
+          "value": 80.5,
+          "tooltip": "12 août : 80,5 kg",
+          "date": "2026-08-12",
+          "empty": false
+        },
+        {
+          "label": "19/8",
+          "value": 80.3,
+          "tooltip": "19 août : 80,3 kg",
+          "date": "2026-08-19",
+          "empty": false
+        },
+        {
+          "label": "26/8",
+          "value": 80.0,
+          "tooltip": "26 août : 80,0 kg",
+          "date": "2026-08-26",
+          "empty": false
+        },
+        {
+          "label": "2/9",
+          "value": 79.8,
+          "tooltip": "2 septembre : 79,8 kg",
+          "date": "2026-09-02",
+          "empty": false
+        },
+        {
+          "label": "9/9",
+          "value": 79.7,
+          "tooltip": "9 septembre : 79,7 kg",
+          "date": "2026-09-09",
+          "empty": false
+        },
+        {
+          "label": "16/9",
+          "value": 79.4,
+          "tooltip": "16 septembre : 79,4 kg",
+          "date": "2026-09-16",
+          "empty": false
+        },
+        {
+          "label": "23/9",
+          "value": 79.2,
+          "tooltip": "23 septembre : 79,2 kg",
+          "date": "2026-09-23",
+          "empty": false
+        },
+        {
+          "label": "30/9",
+          "value": 79.0,
+          "tooltip": "30 septembre : 79,0 kg",
+          "date": "2026-09-30",
+          "empty": false
+        },
+        {
+          "label": "7/10",
+          "value": 78.9,
+          "tooltip": "7 octobre : 78,9 kg",
+          "date": "2026-10-07",
+          "empty": false
+        },
+        {
+          "label": "14/10",
+          "value": 78.5,
+          "tooltip": "14 octobre : 78,5 kg",
+          "date": "2026-10-14",
+          "empty": false
+        },
+        {
+          "label": "21/10",
+          "value": 78.4,
+          "tooltip": "21 octobre : 78,4 kg",
+          "date": "2026-10-21",
+          "empty": false
+        },
+        {
+          "label": "28/10",
+          "value": 78.2,
+          "tooltip": "28 octobre : 78,2 kg",
+          "date": "2026-10-28",
+          "empty": false
+        },
+        {
+          "label": "4/11",
+          "value": 78.1,
+          "tooltip": "4 novembre : 78,1 kg",
+          "date": "2026-11-04",
+          "empty": false
+        },
+        {
+          "label": "11/11",
+          "value": 78.0,
+          "tooltip": "11 novembre : 78,0 kg",
+          "date": "2026-11-11",
+          "empty": false
+        },
+        {
+          "label": "18/11",
+          "value": 77.9,
+          "tooltip": "18 novembre : 77,9 kg",
+          "date": "2026-11-18",
+          "empty": false
+        },
+        {
+          "label": "25/11",
+          "value": 77.7,
+          "tooltip": "25 novembre : 77,7 kg",
+          "date": "2026-11-25",
+          "empty": false
+        },
+        {
+          "label": "2/12",
+          "value": 77.6,
+          "tooltip": "2 décembre : 77,6 kg",
+          "date": "2026-12-02",
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "curve",
+      "kinds": [
+        "curve",
+        "bars",
+        "line",
+        "area"
+      ],
+      "color": 6,
+      "unit": "kg",
+      "decimals": 1,
+      "average": 79.54347826086956
+    }
+  ],
+  "sections": [
+    {
+      "title": "Protéines, glucides, lipides",
+      "subtitle": "moyenne par jour noté, par rapport à l'objectif",
+      "rows": [
+        {
+          "label": "Protéines",
+          "value": "93 / 140 g",
+          "share": 0.6617824,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Glucides",
+          "value": "258 / 230 g",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Lipides",
+          "value": "52 / 74 g",
+          "share": 0.7048073,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 0,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Repères",
+      "subtitle": "ANSES, OMS",
+      "rows": [
+        {
+          "label": "Fibres",
+          "value": "26 g",
+          "share": null,
+          "note": "au moins 30 g · presque",
+          "amount": null
+        },
+        {
+          "label": "Sucres",
+          "value": "131 g",
+          "share": null,
+          "note": "au plus 50 g · trop",
+          "amount": null
+        },
+        {
+          "label": "Graisses saturées",
+          "value": "24 g",
+          "share": null,
+          "note": "au plus 20 g · trop",
+          "amount": null
+        },
+        {
+          "label": "Sel",
+          "value": "4,5 g",
+          "share": null,
+          "note": "au plus 5,0 g · bien",
+          "amount": null
+        }
+      ],
+      "color": 2,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Répartition par repas",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Petit-déjeuner",
+          "value": "828 kcal / jour",
+          "share": 0.42415842,
+          "note": "42 % des calories",
+          "amount": 827.8125000000005
+        },
+        {
+          "label": "Déjeuner",
+          "value": "596 kcal / jour",
+          "share": 0.30515543,
+          "note": "31 % des calories",
+          "amount": 595.5592592592592
+        },
+        {
+          "label": "Dîner",
+          "value": "372 kcal / jour",
+          "share": 0.19060329,
+          "note": "19 % des calories",
+          "amount": 371.9925925925926
+        },
+        {
+          "label": "Collations",
+          "value": "156 kcal / jour",
+          "share": 0.08008287,
+          "note": "8 % des calories",
+          "amount": 156.29444444444428
+        }
+      ],
+      "color": 0,
+      "pie": true,
+      "other": null
+    },
+    {
+      "title": "Ce que tu manges le plus",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Pomme Chantecler, pulpe, crue",
+          "value": "57 fois",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Lait fermenté ou spécialité laitière type yaourt, nature, au bifidus",
+          "value": "51 fois",
+          "share": 0.8947368,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Café au lait ou cappuccino au chocolat, poudre soluble",
+          "value": "50 fois",
+          "share": 0.877193,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Pain, baguette ou boule, au levain",
+          "value": "50 fois",
+          "share": 0.877193,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Boeuf aux carottes",
+          "value": "47 fois",
+          "share": 0.8245614,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Emmental ou emmenthal",
+          "value": "46 fois",
+          "share": 0.80701756,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Brocoli, bouilli/cuit à l'eau, croquant",
+          "value": "27 fois",
+          "share": 0.47368422,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Pâtes fraîches farcies (ex : raviolis, tortellinis), au fromage et aux légumes, préemballées, cuites",
+          "value": "26 fois",
+          "share": 0.45614034,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 5,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Ce qui apporte le plus de calories",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Café au lait ou cappuccino au chocolat, poudre soluble",
+          "value": "30 150 kcal",
+          "share": 1.0,
+          "note": null,
+          "amount": 30150.0
+        },
+        {
+          "label": "Pâtes fraîches farcies (ex : raviolis, tortellinis), au fromage et aux légumes, préemballées, cuites",
+          "value": "11 388 kcal",
+          "share": 0.37771145,
+          "note": null,
+          "amount": 11388.0
+        },
+        {
+          "label": "Pain, baguette ou boule, au levain",
+          "value": "10 440 kcal",
+          "share": 0.34626865,
+          "note": null,
+          "amount": 10439.999999999998
+        },
+        {
+          "label": "Riz blanc étuvé, cuit, non salé",
+          "value": "7 592 kcal",
+          "share": 0.25180763,
+          "note": null,
+          "amount": 7592.0
+        },
+        {
+          "label": "Carpaccio de saumon avec marinade",
+          "value": "5 238 kcal",
+          "share": 0.17373134,
+          "note": null,
+          "amount": 5238.0
+        },
+        {
+          "label": "Emmental ou emmenthal",
+          "value": "5 147 kcal",
+          "share": 0.17072637,
+          "note": null,
+          "amount": 5147.399999999999
+        }
+      ],
+      "color": 1,
+      "pie": true,
+      "other": 35434.17499999999
+    },
+    {
+      "title": "Nouveaux aliments",
+      "subtitle": "30 jamais notés avant",
+      "rows": [
+        {
+          "label": "Pain, baguette ou boule, au levain",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Lait fermenté ou spécialité laitière type yaourt, nature, au bifidus",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Café au lait ou cappuccino au chocolat, poudre soluble",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Carpaccio de saumon avec marinade",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Pâtes fraîches farcies (ex : raviolis, tortellinis), au fromage et aux légumes, préemballées, cuites",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Carotte, bouillie/cuite à l'eau, croquante",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Banane, pulpe, crue",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Boeuf aux carottes",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Emmental ou emmenthal",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Riz blanc étuvé, cuit, non salé",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Brocoli, bouilli/cuit à l'eau, croquant",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Pomme Chantecler, pulpe, crue",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Cuajada",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Poulet, filet, sans peau, cru",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Beerawecka",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 4,
+      "pie": false,
+      "other": null
+    }
+  ]
+}

@@ -1,0 +1,282 @@
+{
+  "recap": [
+    "1 520 kcal, 14 % de moins que la veille (objectif 2 210).",
+    "Protéines : 60 g pour un objectif de 140 g."
+  ],
+  "kpis": [
+    {
+      "label": "Calories",
+      "value": "1 520",
+      "unit": "kcal",
+      "delta": -0.13913895488617478,
+      "better": 0
+    },
+    {
+      "label": "Protéines",
+      "value": "60",
+      "unit": "g",
+      "delta": 0.0047529309741005665,
+      "better": 1
+    }
+  ],
+  "charts": [
+    {
+      "title": "D'où viennent les calories",
+      "bars": [
+        {
+          "label": "Protéines",
+          "value": 240.992,
+          "tooltip": "Protéines : 241 kcal, soit 16 %",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "Glucides",
+          "value": 934.2040000000002,
+          "tooltip": "Glucides : 934 kcal, soit 63 %",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "Lipides",
+          "value": 296.865,
+          "tooltip": "Lipides : 297 kcal, soit 20 %",
+          "date": null,
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "pie",
+      "kinds": [
+        "pie",
+        "bars"
+      ],
+      "color": 0,
+      "unit": "kcal",
+      "decimals": 0,
+      "average": null
+    }
+  ],
+  "sections": [
+    {
+      "title": "Protéines, glucides, lipides",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Protéines",
+          "value": "60 / 140 g",
+          "share": 0.43034285,
+          "note": "stable vs la veille",
+          "amount": null
+        },
+        {
+          "label": "Glucides",
+          "value": "234 / 230 g",
+          "share": 1.0,
+          "note": "−15 % vs la veille",
+          "amount": null
+        },
+        {
+          "label": "Lipides",
+          "value": "33 / 74 g",
+          "share": 0.44574323,
+          "note": "−20 % vs la veille",
+          "amount": null
+        }
+      ],
+      "color": 0,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Repères",
+      "subtitle": "ANSES, OMS",
+      "rows": [
+        {
+          "label": "Fibres",
+          "value": "19 g",
+          "share": null,
+          "note": "au moins 30 g · trop peu",
+          "amount": null
+        },
+        {
+          "label": "Sucres",
+          "value": "118 g",
+          "share": null,
+          "note": "au plus 50 g · trop",
+          "amount": null
+        },
+        {
+          "label": "Graisses saturées",
+          "value": "23 g",
+          "share": null,
+          "note": "au plus 20 g · presque",
+          "amount": null
+        },
+        {
+          "label": "Sel",
+          "value": "3,0 g",
+          "share": null,
+          "note": "au plus 5,0 g · bien",
+          "amount": null
+        }
+      ],
+      "color": 2,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Répartition par repas",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Petit-déjeuner",
+          "value": "892 kcal",
+          "share": 0.5871314,
+          "note": "59 % des calories",
+          "amount": 892.425
+        },
+        {
+          "label": "Déjeuner",
+          "value": "341 kcal",
+          "share": 0.22457606,
+          "note": "22 % des calories",
+          "amount": 341.35
+        },
+        {
+          "label": "Dîner",
+          "value": "208 kcal",
+          "share": 0.13717331,
+          "note": "14 % des calories",
+          "amount": 208.5
+        },
+        {
+          "label": "Collations",
+          "value": "78 kcal",
+          "share": 0.05111926,
+          "note": "5 % des calories",
+          "amount": 77.7
+        }
+      ],
+      "color": 0,
+      "pie": true,
+      "other": null
+    },
+    {
+      "title": "Ce que tu manges le plus",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Boeuf aux carottes",
+          "value": "1 fois",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Brocoli, bouilli/cuit à l'eau, croquant",
+          "value": "1 fois",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Café au lait ou cappuccino au chocolat, poudre soluble",
+          "value": "1 fois",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Emmental ou emmenthal",
+          "value": "1 fois",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Lait fermenté ou spécialité laitière type yaourt, nature, au bifidus",
+          "value": "1 fois",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Pain, baguette ou boule, au levain",
+          "value": "1 fois",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Pomme Chantecler, pulpe, crue",
+          "value": "1 fois",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Riz blanc étuvé, cuit, non salé",
+          "value": "1 fois",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 5,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Ce qui apporte le plus de calories",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Café au lait ou cappuccino au chocolat, poudre soluble",
+          "value": "603 kcal",
+          "share": 1.0,
+          "note": null,
+          "amount": 603.0
+        },
+        {
+          "label": "Riz blanc étuvé, cuit, non salé",
+          "value": "292 kcal",
+          "share": 0.48424545,
+          "note": null,
+          "amount": 292.0
+        },
+        {
+          "label": "Pain, baguette ou boule, au levain",
+          "value": "209 kcal",
+          "share": 0.34626865,
+          "note": null,
+          "amount": 208.8
+        },
+        {
+          "label": "Emmental ou emmenthal",
+          "value": "112 kcal",
+          "share": 0.18557213,
+          "note": null,
+          "amount": 111.9
+        },
+        {
+          "label": "Boeuf aux carottes",
+          "value": "97 kcal",
+          "share": 0.160199,
+          "note": null,
+          "amount": 96.6
+        },
+        {
+          "label": "Lait fermenté ou spécialité laitière type yaourt, nature, au bifidus",
+          "value": "81 kcal",
+          "share": 0.13370647,
+          "note": null,
+          "amount": 80.625
+        }
+      ],
+      "color": 1,
+      "pie": true,
+      "other": 127.04999999999995
+    }
+  ]
+}
