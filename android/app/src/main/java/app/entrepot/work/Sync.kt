@@ -9,6 +9,7 @@ import app.entrepot.data.Errors
 import app.entrepot.data.LocalFile
 import app.entrepot.data.Plan
 import app.entrepot.data.Source
+import app.entrepot.data.Tidy
 import app.entrepot.net.Api
 import app.entrepot.net.Discovery
 import app.entrepot.net.Network
@@ -117,6 +118,11 @@ class Sync(private val context: Context) {
      * à [only] (empreinte). Sans [force], aucune connexion s'il n'y a rien à envoyer.
      */
     suspend fun run(force: Boolean = false, only: String? = null): SyncResult = lock.withLock {
+        // D'abord, les sauvegardes égarées sont remises dans le dossier de leur appli et de leur semaine
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val moved = runCatching { Tidy.run(context, store) }.getOrDefault(0)
+            if (moved > 0) store.log(if (moved > 1) "$moved sauvegardes remises à leur place (appli / année / mois / semaine)" else "1 sauvegarde remise à sa place (appli / année / mois / semaine)")
+        }
         val targets = only?.let { listOfNotNull(store.byFingerprint(it)) } ?: store.autoComputers()
         if (targets.isEmpty()) {
             return SyncResult(0, 0, false, if (store.computers.value.isEmpty()) "Pas d'ordinateur jumelé" else "Aucun ordinateur ne reçoit les envois automatiques")

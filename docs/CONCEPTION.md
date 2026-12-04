@@ -394,3 +394,19 @@ mettre les sauvegardes dans ce dossier pour les consulter.
   dossier (`CalendarFolder.kt`, identique dans les trois). Entrepôt lit les dossiers et leurs
   sous-dossiers (4 niveaux).
 
+## 15. Version 1.0.6 (2026-12-04)
+
+- **Rangement des fichiers égarés** : sur l'ordinateur (`Store::reorganize`, au démarrage puis toutes les
+  10 min), toute sauvegarde reconnue (nom ou contenu) qui n'est pas dans `appli / année / mois / semaine`
+  y est déplacée, y compris une sauvegarde d'une autre appli ou posée à la racine ; doublon identique
+  effacé, fichiers inconnus jamais touchés. Sur le téléphone (`data/Tidy.kt`, avant chaque envoi), même
+  rangement dans les dossiers choisis, s'ils ont été choisis avec le droit d'écriture (depuis la 1.0.6 ;
+  les anciens sont signalés dans Réglages, à choisir de nouveau). Entre deux dossiers d'applis : copie,
+  vérification de la taille, puis effacement.
+- **Fenêtre de l'ordinateur** : contenu centré (1 240 px au plus ; les marges d'egui étant limitées à
+  127 px, on centre par un espace), menu plus étroit sous 900 px, navigation de période sous les boutons
+  sous 620 px, graphiques sur 1 à 3 colonnes de même hauteur, sections réparties en colonnes (chaque
+  section sous la plus courte).
+- Les 3 applis : une sauvegarde **par jour** (vérifiée toutes les 6 h, faite si celle du jour manque),
+  rangée dans sa semaine ; MeloDyx ≥ 1.4.5, NutriFood ≥ 1.1.7, Moni-vie ≥ 1.3.3.
+

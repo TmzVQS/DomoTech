@@ -120,12 +120,23 @@ class Store(private val context: Context) {
 
     fun setFolder(s: Source, uri: Uri?) {
         val old = folder(s)
-        if (old != null && old != uri) runCatching {
+        val rw = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        // L'ancien dossier est rendu, sauf si une autre appli l'utilise encore
+        if (old != null && old != uri && Source.entries.none { it != s && folder(it) == old }) runCatching {
             context.contentResolver.releasePersistableUriPermission(old, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.contentResolver.releasePersistableUriPermission(old, android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         }
-        if (uri != null) context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // Lecture et écriture : l'écriture sert seulement à ranger les sauvegardes égarées (jamais à les modifier)
+        if (uri != null) runCatching { context.contentResolver.takePersistableUriPermission(uri, rw) }
+            .onFailure { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         sp.edit().putString("dossier_${s.id}", uri?.toString()).apply()
         changed()
+    }
+
+    /** Entrepôt peut-il ranger les fichiers de ce dossier ? (dossiers choisis avant la 1.0.6 : lecture seule) */
+    fun canTidy(s: Source): Boolean {
+        val f = folder(s) ?: return false
+        return context.contentResolver.persistedUriPermissions.any { it.uri == f && it.isWritePermission }
     }
 
     /** Nom lisible d'un dossier choisi (« Documents/Sauvegardes »). */

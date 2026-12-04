@@ -214,38 +214,50 @@ impl Store {
         self.source_dir(s).join(y).join(m).join(w)
     }
 
-    /// Range dans les dossiers année / mois / semaine les fichiers laissés à l'ancienne place
-    /// (versions 1.0.0 à 1.0.2 : `2026/` ou `2026/12/`). Ce que l'utilisateur a rangé ailleurs n'est pas touché.
-    /// Renvoie le nombre de fichiers déplacés.
+    /// Remet à sa place toute sauvegarde mal rangée : laissée à l'ancienne place (versions 1.0.0 à 1.0.2),
+    /// posée à la racine de l'Entrepôt, dans le dossier d'une autre appli (Moni-vie dans MeloDyx…) ou
+    /// dans un sous-dossier quelconque. Chaque fichier est reconnu par son nom ou son contenu, puis rangé
+    /// dans `appli / année / mois / semaine`. Un doublon identique est simplement effacé ; les fichiers
+    /// qui ne sont pas des sauvegardes ne sont jamais touchés. Renvoie le nombre de fichiers rangés.
     pub fn reorganize(&self) -> usize {
+        let root = self.root();
+        let mut files: Vec<PathBuf> = Source::ALL.iter().flat_map(|s| self.files(*s)).collect();
+        if let Ok(rd) = fs::read_dir(&root) {
+            files.extend(rd.flatten().map(|e| e.path()).filter(|p| p.is_file()));
+        }
+        let stops: Vec<PathBuf> = Source::ALL.iter().map(|s| self.source_dir(*s)).chain([root.clone(), self.inbox()]).collect();
         let mut moved = 0;
-        for s in Source::ALL {
-            let base = self.source_dir(s);
-            for p in self.files(s) {
-                let Ok(rel) = p.parent().unwrap_or(&base).strip_prefix(&base) else { continue };
-                let parts: Vec<String> = rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
-                let old_layout = match parts.as_slice() {
-                    [y] => y.len() == 4 && y.chars().all(|c| c.is_ascii_digit()),
-                    [y, m] => y.len() == 4 && y.chars().all(|c| c.is_ascii_digit()) && m.len() == 2 && m.chars().all(|c| c.is_ascii_digit()),
-                    [] => true,
-                    _ => false,
-                };
-                let Some(name) = p.file_name().map(|n| n.to_string_lossy().into_owned()) else { continue };
-                let dir = self.dir_for(s, &name);
-                if !old_layout || p.parent() == Some(dir.as_path()) || fs::create_dir_all(&dir).is_err() {
-                    continue;
-                }
-                let target = dir.join(&name);
-                if !target.exists() && move_file(&p, &target).is_ok() {
-                    moved += 1;
-                    // Ancien dossier vide : supprimé (remove_dir échoue s'il reste quelque chose)
-                    let mut d = p.parent().map(Path::to_path_buf);
-                    while let Some(x) = d {
-                        if x == base || fs::remove_dir(&x).is_err() {
-                            break;
-                        }
-                        d = x.parent().map(Path::to_path_buf);
+        for p in files {
+            let Some(name) = p.file_name().map(|n| n.to_string_lossy().into_owned()) else { continue };
+            if name.starts_with('.') || name.ends_with(".part") || name == "journal.log" {
+                continue;
+            }
+            let mut head = [0u8; 64];
+            let n = fs::File::open(&p).and_then(|mut f| f.read(&mut head)).unwrap_or(0);
+            let Some(src) = Source::detect(&name, &head[..n]) else { continue };
+            let dir = self.dir_for(src, &name);
+            if p.parent() == Some(dir.as_path()) || fs::create_dir_all(&dir).is_err() {
+                continue;
+            }
+            let target = dir.join(&name);
+            let same = |q: &Path| sha256_file(q).ok().is_some_and(|h| sha256_file(&p).ok() == Some(h));
+            let done = if !target.exists() {
+                move_file(&p, &target).is_ok()
+            } else if same(&target) {
+                fs::remove_file(&p).is_ok()
+            } else {
+                let other = free_name(&dir, &name, |q| same(q));
+                if other.exists() { fs::remove_file(&p).is_ok() } else { move_file(&p, &other).is_ok() }
+            };
+            if done {
+                moved += 1;
+                // Dossiers devenus vides : effacés (remove_dir échoue s'il reste quelque chose)
+                let mut d = p.parent().map(Path::to_path_buf);
+                while let Some(x) = d {
+                    if stops.contains(&x) || fs::remove_dir(&x).is_err() {
+                        break;
                     }
+                    d = x.parent().map(Path::to_path_buf);
                 }
             }
         }
@@ -515,25 +527,39 @@ mod tests {
     }
 
     #[test]
-    fn reorganizes_old_layout() {
+    fn reorganizes_misplaced_files() {
         let tmp = tempfile::tempdir().unwrap();
         let store = Store::new(tmp.path());
         store.ensure().unwrap();
+        let week = "2026/11 - Novembre/Semaine 45 (2 nov. - 8 nov.)";
+        // Ancienne organisation
         let old = tmp.path().join("NutriFood/2026");
         fs::create_dir_all(&old).unwrap();
         fs::write(old.join("Nutrifood-2026-11-04.json"), "{}").unwrap();
+        // Rangée à la main dans un sous-dossier quelconque
         let mine = tmp.path().join("NutriFood/Mes favoris");
         fs::create_dir_all(&mine).unwrap();
         fs::write(mine.join("Nutrifood-2026-10-01.json"), "{}").unwrap();
-        let mv = tmp.path().join("Moni-vie/2026/12");
-        fs::create_dir_all(&mv).unwrap();
-        fs::write(mv.join("Moni-vie-2026-12-03_08h30.monivie"), "x").unwrap();
-        assert_eq!(store.reorganize(), 2);
-        assert!(tmp.path().join("NutriFood/2026/11 - Novembre/Semaine 45 (2 nov. - 8 nov.)/Nutrifood-2026-11-04.json").exists());
-        assert!(mine.join("Nutrifood-2026-10-01.json").exists(), "rangé à la main : pas touché");
-        assert!(!tmp.path().join("Moni-vie/2026/12").exists(), "ancien dossier vide supprimé");
+        // Moni-vie posée dans le dossier MeloDyx, et à la racine de l'Entrepôt
+        fs::write(tmp.path().join("MeloDyx/Moni-vie-2026-12-03_08h30.monivie"), "MONIVIE1x").unwrap();
+        fs::write(tmp.path().join("MeloDyx-auto-2026-12-01.json"), r#"{"format":"melodyx-backup"}"#).unwrap();
+        // Doublon identique d'un fichier déjà bien rangé : effacé
+        let good = tmp.path().join("NutriFood").join(week);
+        fs::create_dir_all(&good).unwrap();
+        fs::write(good.join("Nutrifood-2026-11-05.json"), "{}").unwrap();
+        fs::write(tmp.path().join("NutriFood/Nutrifood-2026-11-05.json"), "{}").unwrap();
+        // Un fichier qui n'est pas une sauvegarde : jamais touché
+        fs::write(tmp.path().join("NutriFood/notes.txt"), "à garder").unwrap();
+        assert_eq!(store.reorganize(), 5);
+        assert!(tmp.path().join("NutriFood").join(week).join("Nutrifood-2026-11-04.json").exists());
+        assert!(tmp.path().join("NutriFood/2026/10 - Octobre/Semaine 40 (28 sept. - 4 oct.)/Nutrifood-2026-10-01.json").exists());
+        assert!(!mine.exists(), "dossier vidé : effacé");
+        assert!(!old.join("Nutrifood-2026-11-04.json").exists());
+        assert!(tmp.path().join("Moni-vie/2026/12 - Décembre/Semaine 49 (30 nov. - 6 déc.)/Moni-vie-2026-12-03_08h30.monivie").exists());
+        assert!(tmp.path().join("MeloDyx/2026/12 - Décembre/Semaine 49 (30 nov. - 6 déc.)/MeloDyx-auto-2026-12-01.json").exists());
+        assert!(!tmp.path().join("NutriFood/Nutrifood-2026-11-05.json").exists());
+        assert!(tmp.path().join("NutriFood/notes.txt").exists());
         assert_eq!(store.reorganize(), 0);
-        assert_eq!(store.files(Source::NutriFood).len(), 2);
     }
 
     #[test]

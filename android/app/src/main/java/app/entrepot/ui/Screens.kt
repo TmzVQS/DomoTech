@@ -477,6 +477,9 @@ internal fun FolderRow(app: EntrepotApp, s: Source) {
             else -> "${files.size} sauvegarde${if (files.size > 1) "s" else ""} trouvée${if (files.size > 1) "s" else ""}" to good()
         }
         Text(text, fontSize = 13.5.sp, color = color, modifier = Modifier.padding(start = 50.dp, top = 6.dp))
+        if (folder != null && files != null && !remember(revision, folder) { store.canTidy(s) })
+            Text("Touche « Changer » et choisis à nouveau ce dossier : Entrepôt pourra alors ranger les sauvegardes égarées (par année, mois et semaine).",
+                fontSize = 12.5.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 50.dp, top = 4.dp))
     }
 }
 
@@ -591,7 +594,7 @@ fun SettingsScreen(app: EntrepotApp, onBack: () -> Unit) {
             SectionTitle("À propos")
             Card {
                 Text("Rien ne sort de la maison : les fichiers vont directement du téléphone à l'ordinateur jumelé, chiffrés, sans compte ni cloud. " +
-                    "Entrepôt lit les sauvegardes, il ne les modifie jamais.", fontSize = 14.sp)
+                    "Entrepôt lit les sauvegardes, il ne les modifie jamais ; il range seulement celles qui sont égarées (par appli, année, mois et semaine).", fontSize = 14.sp)
             }
             Spacer(Modifier.height(28.dp))
         }

@@ -381,8 +381,11 @@ pub fn chart(ui: &mut egui::Ui, c: &Chart, kind: ChartKind, height: f32) -> Opti
     if kind == ChartKind::Pie {
         let parts = slices(ui, c.bars.iter().map(|b| (b.label.clone(), b.value, b.tooltip.clone())).collect(), 0.0, fmt);
         let total: f64 = parts.iter().map(|s| s.value).sum();
-        ui.horizontal(|ui| {
-            let d = height.min(ui.available_width() * 0.45);
+        // Même hauteur qu'un graphique en barres (rangées de cartes égales)
+        let full = Vec2::new(ui.available_width(), height);
+        ui.allocate_ui_with_layout(full, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.set_min_size(full);
+            let d = (height - 10.0).min(ui.available_width() * 0.45);
             let center = fmt(total);
             donut(ui, &parts, d, Some((&center, "au total")));
             ui.add_space(16.0);
@@ -622,9 +625,19 @@ fn row(ui: &mut egui::Ui, r: &Row, color: Color32, dot: bool) {
     }
 }
 
-/// Deux colonnes de cartes si la fenêtre est assez large.
+/// Hauteur approximative d'une section (pour répartir les colonnes sans trous).
+fn estimated_height(s: &Section, width: f32) -> f32 {
+    let rows: f32 = s.rows.iter().map(|r| 30.0 + if r.note.is_some() { 20.0 } else { 0.0 } + if r.share.is_some() { 12.0 } else { 0.0 }).sum();
+    let body = if s.pie { if width >= 380.0 { rows.max(150.0) } else { rows + 160.0 } } else { rows };
+    70.0 + body
+}
+
+/// Sections en colonnes (2 ou 3 selon la largeur), chacune ajoutée sous la colonne la plus courte :
+/// pas de grand trou sous une carte courte à côté d'une longue.
 pub fn two_columns(ui: &mut egui::Ui, sections: &[Section]) {
-    if ui.available_width() < 760.0 {
+    let width = ui.available_width();
+    let n = if width >= 1150.0 { 3 } else if width >= 700.0 { 2 } else { 1 };
+    if n == 1 {
         for s in sections {
             section(ui, s);
             ui.add_space(12.0);
@@ -632,17 +645,24 @@ pub fn two_columns(ui: &mut egui::Ui, sections: &[Section]) {
         return;
     }
     let gap = 12.0;
-    let w = (ui.available_width() - gap) / 2.0;
-    for pair in sections.chunks(2) {
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = gap;
-            for s in pair {
-                ui.allocate_ui_with_layout(Vec2::new(w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
-                    ui.set_width(w);
-                    section(ui, s);
-                });
-            }
-        });
-        ui.add_space(gap);
+    let col_w = (width - gap * (n as f32 - 1.0)) / n as f32;
+    let mut heights = vec![0.0f32; n];
+    let mut columns: Vec<Vec<&Section>> = vec![Vec::new(); n];
+    for s in sections {
+        let i = (0..n).min_by(|a, b| heights[*a].total_cmp(&heights[*b])).unwrap_or(0);
+        heights[i] += estimated_height(s, col_w) + gap;
+        columns[i].push(s);
     }
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = gap;
+        for col in &columns {
+            ui.allocate_ui_with_layout(Vec2::new(col_w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.set_width(col_w);
+                for s in col {
+                    section(ui, s);
+                    ui.add_space(gap);
+                }
+            });
+        }
+    });
 }

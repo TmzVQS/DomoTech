@@ -547,24 +547,29 @@ impl EntrepotApp {
         let p = pal(ui);
         let today = Local::now().date_naive();
         let view = self.views.get_mut(&src).unwrap();
-        ui.horizontal(|ui| {
+        // Fenêtre étroite : la navigation va sous les périodes (au lieu d'élargir tout le contenu)
+        let layout = if ui.available_width() < 620.0 { egui::Layout::top_down(egui::Align::Min) } else { egui::Layout::left_to_right(egui::Align::Center) };
+        ui.with_layout(layout, |ui| {
             let mut period = view.period;
             look::segmented(ui, &mut period, &Period::ALL.map(|x| (x, x.label())));
             if period != view.period {
                 view.period = period;
             }
             ui.add_space(12.0);
-            let (from, to) = view.period.range(view.anchor);
-            if ui.add(egui::Button::new("‹").min_size(Vec2::new(32.0, 30.0))).on_hover_text("Période précédente").clicked() {
-                view.anchor = view.period.shift(view.anchor, -1);
-            }
-            ui.label(RichText::new(view.period.title(from, to)).size(15.5).strong());
-            if ui.add_enabled(to < today, egui::Button::new("›").min_size(Vec2::new(32.0, 30.0))).on_hover_text("Période suivante").clicked() {
-                view.anchor = view.period.shift(view.anchor, 1).min(today);
-            }
-            if to < today && ui.add(egui::Button::new(RichText::new("Aujourd'hui").color(p.accent)).frame(false)).clicked() {
-                view.anchor = today;
-            }
+            // « ‹ Décembre 2026 › Aujourd'hui » : un seul bloc, qui passe à la ligne d'un seul tenant
+            ui.horizontal(|ui| {
+                let (from, to) = view.period.range(view.anchor);
+                if ui.add(egui::Button::new("‹").min_size(Vec2::new(32.0, 30.0))).on_hover_text("Période précédente").clicked() {
+                    view.anchor = view.period.shift(view.anchor, -1);
+                }
+                ui.label(RichText::new(view.period.title(from, to)).size(15.5).strong());
+                if ui.add_enabled(to < today, egui::Button::new("›").min_size(Vec2::new(32.0, 30.0))).on_hover_text("Période suivante").clicked() {
+                    view.anchor = view.period.shift(view.anchor, 1).min(today);
+                }
+                if to < today && ui.add(egui::Button::new(RichText::new("Aujourd'hui").color(p.accent)).frame(false)).clicked() {
+                    view.anchor = today;
+                }
+            });
         });
     }
 
@@ -585,12 +590,13 @@ impl EntrepotApp {
         }
         look::kpis(ui, &r.kpis, period.previous_label());
         if !r.charts.is_empty() {
-            const FIRST: usize = 4;
+            let cols = if ui.available_width() >= 1150.0 { 3 } else if ui.available_width() >= 700.0 { 2 } else { 1 };
+            // Deux rangées de graphiques d'abord (les autres sur demande)
+            let first = (cols * 2).max(4);
             let view = self.views.get_mut(&src).unwrap();
-            let shown = if view.all_charts { r.charts.len() } else { r.charts.len().min(FIRST) };
+            let shown = if view.all_charts { r.charts.len() } else { r.charts.len().min(first) };
             let mut clicked: Option<chrono::NaiveDate> = None;
             let gap = 12.0;
-            let cols = if ui.available_width() >= 760.0 { 2 } else { 1 };
             let w = (ui.available_width() - gap * (cols as f32 - 1.0)) / cols as f32;
             let list: Vec<&stats::Chart> = r.charts.iter().take(shown).collect();
             for line in list.chunks(cols) {
@@ -600,7 +606,8 @@ impl EntrepotApp {
                         ui.allocate_ui_with_layout(Vec2::new(w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                             ui.set_width(w);
                             card(ui, |ui| {
-                                ui.label(RichText::new(&c.title).size(15.0).strong());
+                                // Titre sur une ligne : toutes les cartes d'une rangée ont la même hauteur
+                                ui.add(egui::Label::new(RichText::new(&c.title).size(15.0).strong()).truncate()).on_hover_text(&c.title);
                                 let mut kind = view.kinds.get(&c.title).copied().filter(|k| c.kinds.contains(k)).unwrap_or(c.kind);
                                 if c.kinds.len() > 1 {
                                     ui.add_space(4.0);
@@ -610,7 +617,7 @@ impl EntrepotApp {
                                     }
                                 }
                                 ui.add_space(10.0);
-                                if let Some(i) = look::chart(ui, c, kind, if cols == 2 { 200.0 } else { 220.0 }) {
+                                if let Some(i) = look::chart(ui, c, kind, if cols >= 2 { 200.0 } else { 220.0 }) {
                                     clicked = c.bars[i].date;
                                 }
                             });
@@ -619,8 +626,8 @@ impl EntrepotApp {
                 });
                 ui.add_space(gap);
             }
-            if r.charts.len() > FIRST {
-                let more = r.charts.len() - FIRST;
+            if r.charts.len() > first {
+                let more = r.charts.len() - first;
                 let text = if view.all_charts { "Afficher moins de graphiques".to_string() } else { format!("Afficher les {more} autres graphiques") };
                 if ui.add(egui::Button::new(RichText::new(text).color(p.accent)).frame(false)).clicked() {
                     view.all_charts = !view.all_charts;
@@ -921,8 +928,10 @@ impl eframe::App for EntrepotApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let p = pal(ui);
+        // Fenêtre étroite : menu plus étroit, pour laisser la place au contenu
+        let menu = if ui.available_width() < 900.0 { 170.0 } else { 220.0 };
         egui::Panel::left("menu")
-            .exact_size(220.0)
+            .exact_size(menu)
             .resizable(false)
             .frame(egui::Frame::new().fill(p.sidebar).inner_margin(egui::Margin { left: 12, right: 12, top: 0, bottom: 12 }))
             .show(ui, |ui| self.sidebar(ui));
@@ -934,19 +943,26 @@ impl eframe::App for EntrepotApp {
                     area = area.vertical_scroll_offset(y);
                 }
             area.show(ui, |ui| {
-                // Contenu centré, largeur limitée pour rester lisible
-                let max = 960.0;
-                let side = ((ui.available_width() - max) / 2.0).clamp(28.0, 120.0);
-                egui::Frame::new().inner_margin(egui::Margin { left: side as i8, right: side as i8, top: 28, bottom: 32 }).show(ui, |ui| {
-                    ui.set_max_width(max.min(ui.available_width()));
-                    match self.page {
-                        Page::Home => self.home(ui),
-                        Page::Stats(s) => self.stats_page(ui, s),
-                        Page::Pair => self.pair(ui),
-                        Page::Journal => self.journal(ui),
-                        Page::Settings => self.settings(ui),
-                    }
+                // Contenu centré, au plus 1 240 px de large (marges d'au moins 28 px de chaque côté).
+                // Les marges d'egui sont limitées à 127 px : on centre avec un espace plutôt qu'une marge.
+                let avail = ui.available_width();
+                let width = (avail - 56.0).clamp(200.0, 1240.0);
+                let left = ((avail - width) / 2.0).max(0.0);
+                ui.add_space(28.0);
+                ui.horizontal_top(|ui| {
+                    ui.add_space(left);
+                    ui.allocate_ui_with_layout(Vec2::new(width, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.set_width(width);
+                        match self.page {
+                            Page::Home => self.home(ui),
+                            Page::Stats(s) => self.stats_page(ui, s),
+                            Page::Pair => self.pair(ui),
+                            Page::Journal => self.journal(ui),
+                            Page::Settings => self.settings(ui),
+                        }
+                    });
                 });
+                ui.add_space(32.0);
             });
         });
     }

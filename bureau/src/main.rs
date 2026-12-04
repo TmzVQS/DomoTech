@@ -22,10 +22,17 @@ fn main() -> eframe::Result {
     let store = Store::new(&root);
     let _ = store.ensure();
     let shared = Arc::new(Shared::new(Some(root.join("journal.log"))));
-    // Rangement par année / mois / semaine (les fichiers des versions précédentes y sont déplacés)
-    let moved = store.reorganize();
-    if moved > 0 {
-        shared.log(format!("{moved} sauvegarde{} rangée{} par année, mois et semaine", if moved > 1 { "s" } else { "" }, if moved > 1 { "s" } else { "" }));
+    // Rangement par appli / année / mois / semaine, dès le démarrage
+    // Puis toutes les 10 minutes : un fichier déposé au mauvais endroit est remis à sa place
+    {
+        let (store, shared) = (store.clone(), shared.clone());
+        std::thread::spawn(move || loop {
+            let moved = store.reorganize();
+            if moved > 0 {
+                shared.log(if moved > 1 { format!("{moved} sauvegardes remises à leur place (appli / année / mois / semaine)") } else { "1 sauvegarde remise à sa place (appli / année / mois / semaine)".to_string() });
+            }
+            std::thread::sleep(std::time::Duration::from_secs(600));
+        });
     }
 
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().worker_threads(2).build().expect("tokio");
@@ -45,7 +52,7 @@ fn main() -> eframe::Result {
     shared.log("Entrepôt démarré, prêt à recevoir");
 
     let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default().with_title("Entrepôt MacDroid").with_inner_size([1080.0, 760.0]).with_min_inner_size([760.0, 520.0])
+        viewport: eframe::egui::ViewportBuilder::default().with_title("Entrepôt MacDroid").with_inner_size([1080.0, 760.0]).with_min_inner_size([640.0, 480.0])
             .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon-256.png")).unwrap_or_default()),
         ..Default::default()
     };
