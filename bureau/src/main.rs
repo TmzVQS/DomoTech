@@ -22,6 +22,11 @@ fn main() -> eframe::Result {
     let store = Store::new(&root);
     let _ = store.ensure();
     let shared = Arc::new(Shared::new(Some(root.join("journal.log"))));
+    // Rangement par année / mois / semaine (les fichiers des versions précédentes y sont déplacés)
+    let moved = store.reorganize();
+    if moved > 0 {
+        shared.log(format!("{moved} sauvegarde{} rangée{} par année, mois et semaine", if moved > 1 { "s" } else { "" }, if moved > 1 { "s" } else { "" }));
+    }
 
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().worker_threads(2).build().expect("tokio");
     let ctx = services::context(&identity, store.clone(), shared.clone());

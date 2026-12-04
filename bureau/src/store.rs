@@ -77,6 +77,40 @@ pub fn safe_name(name: &str) -> Option<String> {
     Some(n.to_string())
 }
 
+/// Date tirée du nom (`…2026-12-03…`), sinon aujourd'hui.
+pub fn day_of(name: &str) -> chrono::NaiveDate {
+    let b = name.as_bytes();
+    for i in 0..b.len().saturating_sub(9) {
+        let Some(s) = name.get(i..i + 10) else { continue };
+        if let Ok(d) = chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d")
+            && (2000..=2200).contains(&chrono::Datelike::year(&d))
+        {
+            return d;
+        }
+    }
+    chrono::Local::now().date_naive()
+}
+
+const MONTHS: [&str; 12] = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+const MONTHS_SHORT: [&str; 12] = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+
+/// Dossiers année / mois / semaine d'un jour : « 2026 », « 12 - Décembre », « Semaine 49 (30 nov. - 6 déc.) ».
+/// Le numéro devant le mois et la semaine garde les dossiers dans l'ordre.
+pub fn calendar_dirs(d: chrono::NaiveDate) -> (String, String, String) {
+    use chrono::Datelike;
+    let monday = d - chrono::Days::new(d.weekday().num_days_from_monday() as u64);
+    let sunday = monday + chrono::Days::new(6);
+    let week = format!(
+        "Semaine {:02} ({} {} - {} {})",
+        d.iso_week().week(),
+        monday.day(),
+        MONTHS_SHORT[monday.month0() as usize],
+        sunday.day(),
+        MONTHS_SHORT[sunday.month0() as usize]
+    );
+    (format!("{:04}", d.year()), format!("{:02} - {}", d.month(), MONTHS[d.month0() as usize]), week)
+}
+
 /// Date (année, mois) tirée du nom (`…2026-12-03…`), sinon aujourd'hui.
 pub fn date_of(name: &str) -> (i32, u32) {
     let b = name.as_bytes();
@@ -174,14 +208,48 @@ impl Store {
         self.root().join(s.label())
     }
 
-    /// Dossier de rangement : Moni-vie/2026/12/, MeloDyx/2026/, NutriFood/2026/.
+    /// Dossier de rangement : NutriFood/2026/12 - Décembre/Semaine 49 (30 nov. - 6 déc.)/
     pub fn dir_for(&self, s: Source, name: &str) -> PathBuf {
-        let (y, m) = date_of(name);
-        let base = self.source_dir(s).join(format!("{y:04}"));
-        match s {
-            Source::MoniVie => base.join(format!("{m:02}")),
-            _ => base,
+        let (y, m, w) = calendar_dirs(day_of(name));
+        self.source_dir(s).join(y).join(m).join(w)
+    }
+
+    /// Range dans les dossiers année / mois / semaine les fichiers laissés à l'ancienne place
+    /// (versions 1.0.0 à 1.0.2 : `2026/` ou `2026/12/`). Ce que l'utilisateur a rangé ailleurs n'est pas touché.
+    /// Renvoie le nombre de fichiers déplacés.
+    pub fn reorganize(&self) -> usize {
+        let mut moved = 0;
+        for s in Source::ALL {
+            let base = self.source_dir(s);
+            for p in self.files(s) {
+                let Ok(rel) = p.parent().unwrap_or(&base).strip_prefix(&base) else { continue };
+                let parts: Vec<String> = rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+                let old_layout = match parts.as_slice() {
+                    [y] => y.len() == 4 && y.chars().all(|c| c.is_ascii_digit()),
+                    [y, m] => y.len() == 4 && y.chars().all(|c| c.is_ascii_digit()) && m.len() == 2 && m.chars().all(|c| c.is_ascii_digit()),
+                    [] => true,
+                    _ => false,
+                };
+                let Some(name) = p.file_name().map(|n| n.to_string_lossy().into_owned()) else { continue };
+                let dir = self.dir_for(s, &name);
+                if !old_layout || p.parent() == Some(dir.as_path()) || fs::create_dir_all(&dir).is_err() {
+                    continue;
+                }
+                let target = dir.join(&name);
+                if !target.exists() && move_file(&p, &target).is_ok() {
+                    moved += 1;
+                    // Ancien dossier vide : supprimé (remove_dir échoue s'il reste quelque chose)
+                    let mut d = p.parent().map(Path::to_path_buf);
+                    while let Some(x) = d {
+                        if x == base || fs::remove_dir(&x).is_err() {
+                            break;
+                        }
+                        d = x.parent().map(Path::to_path_buf);
+                    }
+                }
+            }
         }
+        moved
     }
 
     pub fn ensure(&self) -> io::Result<()> {
@@ -416,8 +484,9 @@ mod tests {
         assert_eq!(date_of("Moni-vie-2026-12-03_08h30.monivie"), (2026, 12));
         assert_eq!(date_of("MeloDyx-auto-2025-01-31.json"), (2025, 1));
         let store = Store::new("/x");
-        assert_eq!(store.dir_for(Source::MoniVie, "Moni-vie-2026-12-03_08h30.monivie"), PathBuf::from("/x/Moni-vie/2026/12"));
-        assert_eq!(store.dir_for(Source::MeloDyx, "MeloDyx-auto-2026-12-01.json"), PathBuf::from("/x/MeloDyx/2026"));
+        assert_eq!(store.dir_for(Source::MoniVie, "Moni-vie-2026-12-03_08h30.monivie"), PathBuf::from("/x/Moni-vie/2026/12 - Décembre/Semaine 49 (30 nov. - 6 déc.)"));
+        assert_eq!(store.dir_for(Source::MeloDyx, "MeloDyx-auto-2026-01-01.json"), PathBuf::from("/x/MeloDyx/2026/01 - Janvier/Semaine 01 (29 déc. - 4 janv.)"));
+        assert_eq!(day_of("Nutrifood-2026-02-28 (2).json"), chrono::NaiveDate::from_ymd_opt(2026, 2, 28).unwrap());
     }
 
     #[test]
@@ -434,7 +503,7 @@ mod tests {
         assert!(matches!(store.put_bytes(Source::NutriFood, name, a, None).unwrap(), Outcome::AlreadyThere(_)));
         // Même nom, contenu différent : gardé à côté
         let r = store.put_bytes(Source::NutriFood, name, b, None).unwrap();
-        assert_eq!(r, Outcome::Renamed(tmp.path().join("NutriFood/2026/Nutrifood-2026-12-03 (2).json")));
+        assert_eq!(r, Outcome::Renamed(tmp.path().join("NutriFood/2026/12 - Décembre/Semaine 49 (30 nov. - 6 déc.)/Nutrifood-2026-12-03 (2).json")));
         assert!(matches!(store.put_bytes(Source::NutriFood, name, b, None).unwrap(), Outcome::AlreadyThere(_)));
         // Empreinte fausse : refusé, rien d'écrit
         assert!(store.put_bytes(Source::NutriFood, "Nutrifood-2026-12-04.json", a, Some("00")).is_err());
@@ -443,6 +512,28 @@ mod tests {
         assert!(inv.iter().any(|f| f.name == name && f.sha256 == sha256_hex(a)));
         assert!(store.files(Source::NutriFood).iter().all(|p| !p.to_string_lossy().ends_with(".part")));
         assert_eq!(store.latest(Source::NutriFood).unwrap().file_name().unwrap(), "Nutrifood-2026-12-03 (2).json");
+    }
+
+    #[test]
+    fn reorganizes_old_layout() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::new(tmp.path());
+        store.ensure().unwrap();
+        let old = tmp.path().join("NutriFood/2026");
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("Nutrifood-2026-11-04.json"), "{}").unwrap();
+        let mine = tmp.path().join("NutriFood/Mes favoris");
+        fs::create_dir_all(&mine).unwrap();
+        fs::write(mine.join("Nutrifood-2026-10-01.json"), "{}").unwrap();
+        let mv = tmp.path().join("Moni-vie/2026/12");
+        fs::create_dir_all(&mv).unwrap();
+        fs::write(mv.join("Moni-vie-2026-12-03_08h30.monivie"), "x").unwrap();
+        assert_eq!(store.reorganize(), 2);
+        assert!(tmp.path().join("NutriFood/2026/11 - Novembre/Semaine 45 (2 nov. - 8 nov.)/Nutrifood-2026-11-04.json").exists());
+        assert!(mine.join("Nutrifood-2026-10-01.json").exists(), "rangé à la main : pas touché");
+        assert!(!tmp.path().join("Moni-vie/2026/12").exists(), "ancien dossier vide supprimé");
+        assert_eq!(store.reorganize(), 0);
+        assert_eq!(store.files(Source::NutriFood).len(), 2);
     }
 
     #[test]

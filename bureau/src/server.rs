@@ -250,6 +250,14 @@ mod tests {
         (code, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
     }
 
+    /// Aucun fichier `.part` (réception interrompue) ne traîne dans l'Entrepôt.
+    fn store_has_no_part(root: &std::path::Path) -> bool {
+        fn walk(d: &std::path::Path) -> bool {
+            std::fs::read_dir(d).map(|rd| rd.flatten().all(|e| { let p = e.path(); if p.is_dir() { walk(&p) } else { !p.to_string_lossy().ends_with(".part") } })).unwrap_or(true)
+        }
+        walk(root)
+    }
+
     fn put(path: &str, data: &'static [u8], sha: &str, token: &str) -> Request<Body> {
         Request::put(path).header("authorization", format!("Bearer {token}")).header("x-sha256", sha).header("content-length", data.len()).body(Body::from(data)).unwrap()
     }
@@ -274,7 +282,7 @@ mod tests {
         let sha = sha_of(data);
         let (code, v) = call(&app, put("/v1/depot/nutrifood/Nutrifood-2026-12-03.json", data, &sha, "secret")).await;
         assert_eq!(code, StatusCode::CREATED, "{v}");
-        assert!(tmp.path().join("NutriFood/2026/Nutrifood-2026-12-03.json").exists());
+        assert!(tmp.path().join("NutriFood/2026/12 - Décembre/Semaine 49 (30 nov. - 6 déc.)/Nutrifood-2026-12-03.json").exists());
         let (code, _) = call(&app, put("/v1/depot/nutrifood/Nutrifood-2026-12-03.json", data, &sha, "secret")).await;
         assert_eq!(code, StatusCode::OK);
         // Contenu différent sous le même nom
@@ -285,7 +293,7 @@ mod tests {
         // Empreinte fausse : refusé, rien ne reste
         let (code, _) = call(&app, put("/v1/depot/nutrifood/Nutrifood-2026-12-05.json", data, &"0".repeat(64), "secret")).await;
         assert_eq!(code, StatusCode::BAD_REQUEST);
-        assert!(!tmp.path().join("NutriFood/2026/Nutrifood-2026-12-05.json.part").exists());
+        assert!(store_has_no_part(tmp.path()));
         // Mauvaise appli
         let melo: &'static [u8] = br#"{"format":"melodyx-backup"}"#;
         let (code, _) = call(&app, put("/v1/depot/monivie/a.monivie", melo, &sha_of(melo), "secret")).await;
