@@ -148,6 +148,21 @@ pub fn change(now: Option<f64>, before: Option<f64>) -> Option<f64> {
     }
 }
 
+/// Un multiple lisible : « 3,5 », « 4 » (pas « 4,0 »), « 29 ».
+pub fn times(x: f64) -> String {
+    let one = (x * 10.0).round();
+    if x < 10.0 && one % 10.0 != 0.0 { num(one / 10.0, 1) } else { num(x, 0) }
+}
+
+/// « , 12 % de moins que la semaine d'avant » ; au-delà du double : « , 3,5 fois plus que… ».
+pub fn compared(c: f64, period: Period) -> String {
+    if c >= 1.0 {
+        format!(", {} fois plus que {}", times(1.0 + c), period.previous_label())
+    } else {
+        format!(", {} % de {} que {}", (c.abs() * 100.0).round(), if c > 0.0 { "plus" } else { "moins" }, period.previous_label())
+    }
+}
+
 /// Un chiffre clé.
 #[derive(Clone, Debug, Serialize)]
 pub struct Kpi {
@@ -385,6 +400,11 @@ mod tests {
         assert_eq!(num(4.44, 1), "4,4");
         assert_eq!(num(-1234567.0, 0), "-1\u{202f}234\u{202f}567");
         assert_eq!(change(Some(50.0), Some(100.0)), Some(-0.5));
+        assert_eq!(compared(-0.12, Period::Week), ", 12 % de moins que la semaine d'avant");
+        assert_eq!(compared(0.4, Period::Month), ", 40 % de plus que le mois d'avant");
+        assert_eq!(compared(1.5, Period::Month), ", 2,5 fois plus que le mois d'avant");
+        assert_eq!(compared(27.83, Period::Month), ", 29 fois plus que le mois d'avant");
+        assert_eq!(compared(3.0, Period::Day), ", 4 fois plus que la veille");
         let bars = day_bars(Period::Week, Period::Week.range(d).0, Period::Week.range(d).1, d, |_| Some(1.0), "kcal", 0);
         assert_eq!(bars.len(), 7);
         assert!(!bars[3].empty && bars[4].empty);

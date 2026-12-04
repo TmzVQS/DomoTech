@@ -183,7 +183,7 @@ pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate) -> 
 
     r.recap.push(format!("{} d'écoute{}{}.", duration(secs), if period == Period::Day { String::new() } else { format!(", {} écoutes", num(cur.len() as f64, 0)) },
         change(Some(secs), Some(prev_secs).filter(|s| *s > 0.0)).filter(|c| c.abs() >= 0.05)
-            .map(|c| format!(", {} % de {} que {}", (c.abs() * 100.0).round(), if c > 0.0 { "plus" } else { "moins" }, period.previous_label())).unwrap_or_default()));
+            .map(|c| compared(c, period)).unwrap_or_default()));
     if let Some((a, (n, s))) = artists_sorted.first() {
         r.recap.push(format!("Artiste le plus écouté : {a} ({n} écoute{}, {}).", if *n > 1 { "s" } else { "" }, duration(*s)));
     }

@@ -217,7 +217,14 @@ pub fn kpis(ui: &mut egui::Ui, list: &[Kpi], previous: &str) {
                                 let pct = (d * 100.0).round() as i64;
                                 let good = match k.better { 1 => d > 0.0, -1 => d < 0.0, _ => true };
                                 let color = if pct == 0 || k.better == 0 { p.weak } else if good { p.good } else { p.bad };
-                                let text = if pct == 0 { format!("stable vs {previous}") } else { format!("{}{} % vs {previous}", if pct > 0 { "+" } else { "−" }, pct.abs()) };
+                                let text = if pct == 0 {
+                                    format!("stable vs {previous}")
+                                } else if d >= 1.0 {
+                                    // Au-delà du double : « ×3,5 » se lit mieux que « +250 % »
+                                    format!("×{} vs {previous}", crate::stats::times(1.0 + d))
+                                } else {
+                                    format!("{}{} % vs {previous}", if pct > 0 { "+" } else { "−" }, pct.abs())
+                                };
                                 ui.label(RichText::new(text).size(12.0).color(color));
                             }
                             None => {

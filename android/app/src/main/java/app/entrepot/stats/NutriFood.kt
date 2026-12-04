@@ -121,7 +121,7 @@ object NutriFood {
         cur.avg.kcal?.let { k ->
             val ch = change(cur.avg.kcal, prev.avg.kcal)?.takeIf { abs(it) >= 0.03 }
             recap += "${num(k, 0)} kcal${if (period == Period.DAY) "" else " par jour en moyenne"}" +
-                (ch?.let { ", ${whole(abs(it) * 100)} % de ${if (it > 0) "plus" else "moins"} que ${period.previousLabel()}" } ?: "") +
+                (ch?.let { compared(it, period) } ?: "") +
                 " (objectif ${num(g.kcal, 0)})."
         }
         cur.avg.proteins?.let { p -> recap += "Protéines : ${num(p, 0)} g${if (period == Period.DAY) "" else " par jour"} pour un objectif de ${num(g.proteins, 0)} g." }

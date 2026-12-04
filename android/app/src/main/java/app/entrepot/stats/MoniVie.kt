@@ -216,7 +216,7 @@ object MoniVie {
                     else "Poids : ${num(v, 1)} kg"
                 }
             }
-            recap += capitalize(what) + (if (key == "weight") "" else ch?.let { ", ${whole(abs(it) * 100)} % de ${if (it > 0) "plus" else "moins"} que ${period.previousLabel()}" } ?: "") + "."
+            recap += capitalize(what) + (if (key == "weight") "" else ch?.let { compared(it, period) } ?: "") + "."
         }
         if (workouts.isNotEmpty()) {
             val mins = workouts.sumOf { it.minutes }

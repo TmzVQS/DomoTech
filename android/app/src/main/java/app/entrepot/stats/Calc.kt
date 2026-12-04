@@ -89,6 +89,17 @@ fun num(v: Double, decimals: Int): String {
 fun change(now: Double?, before: Double?): Double? =
     if (now != null && before != null && abs(before) > 1e-9) now / before - 1 else null
 
+/** Un multiple lisible : « 3,5 », « 4 » (pas « 4,0 »), « 29 ». */
+fun times(x: Double): String {
+    val one = rround(x * 10)
+    return if (x < 10 && one % 10 != 0.0) num(one / 10, 1) else num(x, 0)
+}
+
+/** « , 12 % de moins que la semaine d'avant » ; au-delà du double : « , 3,5 fois plus que… ». */
+fun compared(c: Double, period: Period): String =
+    if (c >= 1.0) ", ${times(1 + c)} fois plus que ${period.previousLabel()}"
+    else ", ${whole(abs(c) * 100)} % de ${if (c > 0) "plus" else "moins"} que ${period.previousLabel()}"
+
 /** Couleurs des séries (même ordre que l'ordinateur). */
 object Color {
     const val BLUE = 0

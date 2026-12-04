@@ -340,7 +340,7 @@ fun ChartView(chart: Chart, kind: ChartKind, onOpen: (String) -> Unit) {
             if (chart.goal == null || abs(y(chart.goal) - y(a)) > 14.dp.toPx()) dashed(y(a), "moyenne ${chart.format(a)}")
         }
         // Étiquettes : toutes si elles tiennent, sinon la première puis une sur cinq
-        val dense = bars.count { it.label.isNotEmpty() } > 10
+        val dense = bars.count { it.label.isNotEmpty() } > 14
         var lastRight = Float.NEGATIVE_INFINITY
         bars.forEachIndexed { i, b ->
             if (b.label.isEmpty() || (dense && !(i == 0 || (i + 1) % 5 == 0))) return@forEachIndexed

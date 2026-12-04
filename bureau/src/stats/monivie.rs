@@ -224,7 +224,7 @@ pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate) -> 
                 }
             }
         };
-        r.recap.push(format!("{}{}.", capitalize(&what), if key == "weight" { String::new() } else { ch.map(|c| format!(", {} % de {} que {}", (c.abs() * 100.0).round(), if c > 0.0 { "plus" } else { "moins" }, period.previous_label())).unwrap_or_default() }));
+        r.recap.push(format!("{}{}.", capitalize(&what), if key == "weight" { String::new() } else { ch.map(|c| compared(c, period)).unwrap_or_default() }));
     }
     if !workouts.is_empty() {
         let mins: f64 = workouts.iter().map(|w| w.minutes).sum();

@@ -46,11 +46,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -97,19 +99,36 @@ private fun title(p: Period, from: LocalDate, to: LocalDate): String = when (p) 
     Period.YEAR -> from.year.toString()
 }
 
+/**
+ * Appli, période et jour affichés. Gardés au-dessus de l'écran (et entre deux lancements de l'activité),
+ * pour qu'ils survivent quand on tourne le téléphone.
+ */
+class StatsNav(source: String, period: String, anchor: String) {
+    var source by mutableStateOf(source)
+    var period by mutableStateOf(period)
+    var anchor by mutableStateOf(anchor)
+
+    companion object {
+        val Saver = listSaver<StatsNav, String>({ listOf(it.source, it.period, it.anchor) }, { StatsNav(it[0], it[1], it[2]) })
+    }
+}
+
+@Composable
+fun rememberStatsNav() = rememberSaveable(saver = StatsNav.Saver) { StatsNav(Source.NUTRIFOOD.id, Period.WEEK.id, LocalDate.now().toString()) }
+
 /** Ordre des applis, comme dans la fenêtre de l'ordinateur. */
 private val APPS = listOf(Source.NUTRIFOOD, Source.MELODYX, Source.MONIVIE)
 
 // ---------------------------------------------------------------------- écran
 
 @Composable
-fun StatsScreen(app: EntrepotApp, onBack: (() -> Unit)? = null) {
+fun StatsScreen(app: EntrepotApp, nav: StatsNav = rememberStatsNav(), onBack: (() -> Unit)? = null) {
     val c = MaterialTheme.colorScheme
     val cache = remember { StatsCache(app) }
-    var sourceId by rememberSaveable { mutableStateOf(Source.NUTRIFOOD.id) }
-    var periodId by rememberSaveable { mutableStateOf(Period.WEEK.id) }
+    var sourceId by nav::source
+    var periodId by nav::period
     val today = LocalDate.now()
-    var anchorText by rememberSaveable { mutableStateOf(today.toString()) }
+    var anchorText by nav::anchor
     var reload by remember { mutableIntStateOf(0) }
     val source = Source.byId(sourceId) ?: Source.NUTRIFOOD
     val period = Period.byId(periodId)
@@ -131,6 +150,10 @@ fun StatsScreen(app: EntrepotApp, onBack: (() -> Unit)? = null) {
     val kinds = remember { mutableStateMapOf<String, ChartKind>() }
     val revision by app.store.revision.collectAsStateWithLifecycle()
     val computers by app.store.computers.collectAsStateWithLifecycle()
+
+    // Autre appli ou autre période (« Voir le détail ») : retour en haut, pour voir ce qui a changé
+    val scroll = rememberScrollState()
+    LaunchedEffect(sourceId, periodId, anchorText) { scroll.animateScrollTo(0) }
 
     LaunchedEffect(sourceId, periodId, anchorText, reload, revision) {
         loading = true
@@ -176,7 +199,7 @@ fun StatsScreen(app: EntrepotApp, onBack: (() -> Unit)? = null) {
         Box(Modifier.fillMaxWidth().height(3.dp)) {
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
         }
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        Column(Modifier.verticalScroll(scroll).padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(8.dp))
             // Appli
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -277,7 +300,9 @@ private fun Report(app: EntrepotApp, p: StatsPage, kinds: MutableMap<String, Cha
             Spacer(Modifier.height(6.dp))
             r.recap.forEach { line ->
                 Row(Modifier.padding(vertical = 3.dp)) {
-                    Box(Modifier.padding(top = 7.dp).size(6.dp).clip(CircleShape).background(c.primary))
+                    // Puce centrée sur la première ligne, quelle que soit la taille du texte réglée sur le téléphone
+                    val top = with(LocalDensity.current) { (14.5.sp.toDp() * 1.45f - 6.dp) / 2 }
+                    Box(Modifier.padding(top = top).size(6.dp).clip(CircleShape).background(c.primary))
                     Text(line, fontSize = 14.5.sp, modifier = Modifier.padding(start = 10.dp))
                 }
             }
@@ -339,7 +364,13 @@ private fun KpiCard(k: Kpi, previous: String, modifier: Modifier) {
                 good -> goodColor()
                 else -> c.error
             }
-            Text(if (pct == 0) "stable vs $previous" else "${if (pct > 0) "+" else "−"}${abs(pct)} % vs $previous", fontSize = 12.sp, color = color)
+            val text = when {
+                pct == 0 -> "stable vs $previous"
+                // Au-delà du double : « ×3,5 » se lit mieux que « +250 % »
+                d >= 1.0 -> "×${app.entrepot.stats.times(1 + d)} vs $previous"
+                else -> "${if (pct > 0) "+" else "−"}${abs(pct)} % vs $previous"
+            }
+            Text(text, fontSize = 12.sp, color = color)
         }
     }
 }

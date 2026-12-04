@@ -10,6 +10,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.Text
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBar
@@ -37,6 +42,7 @@ import app.entrepot.ui.JournalScreen
 import app.entrepot.ui.Onboarding
 import app.entrepot.ui.SettingsScreen
 import app.entrepot.ui.StatsScreen
+import app.entrepot.ui.rememberStatsNav
 
 class MainActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); (application as EntrepotApp).updater.onAppVisible() }
@@ -74,22 +80,37 @@ class MainActivity : ComponentActivity() {
                         val computer by app.store.computer.collectAsStateWithLifecycle()
                         var screen by rememberSaveable { mutableStateOf("accueil") }
                         var tab by rememberSaveable { mutableStateOf("envois") }
+                        val statsNav = rememberStatsNav()
                         @Suppress("UNUSED_EXPRESSION") revision
                         BackHandler(enabled = screen != "accueil" || tab != "envois") { if (screen != "accueil") screen = "accueil" else tab = "envois" }
                         when (screen) {
                             "reglages" -> SettingsScreen(app, onBack = { screen = "accueil" })
                             "journal" -> JournalScreen(app, onBack = { screen = "accueil" })
-                            else -> Column(Modifier.fillMaxSize()) {
-                                Box(Modifier.weight(1f)) {
-                                    if (tab == "stats") StatsScreen(app)
+                            else -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                                val content: @Composable () -> Unit = {
+                                    if (tab == "stats") StatsScreen(app, statsNav)
                                     else if (computer == null || !app.store.onboarded) Onboarding(app) { screen = "accueil" }
                                     else HomeScreen(app, onSettings = { screen = "reglages" }, onJournal = { screen = "journal" })
                                 }
-                                NavigationBar(containerColor = scheme.surfaceContainer, windowInsets = WindowInsets(0)) {
-                                    NavigationBarItem(selected = tab == "envois", onClick = { tab = "envois" },
-                                        icon = { Icon(Icons.Rounded.CloudSync, null) }, label = { Text("Envois") })
-                                    NavigationBarItem(selected = tab == "stats", onClick = { tab = "stats" },
-                                        icon = { Icon(Icons.Rounded.Insights, null) }, label = { Text("Statistiques") })
+                                if (maxWidth > maxHeight) {
+                                    // À l'horizontale : onglets sur le côté, toute la hauteur pour le contenu
+                                    Row(Modifier.fillMaxSize()) {
+                                        NavigationRail(containerColor = scheme.surfaceContainer, windowInsets = WindowInsets(0)) {
+                                            NavigationRailItem(selected = tab == "envois", onClick = { tab = "envois" },
+                                                icon = { Icon(Icons.Rounded.CloudSync, null) }, label = { Text("Envois") })
+                                            NavigationRailItem(selected = tab == "stats", onClick = { tab = "stats" },
+                                                icon = { Icon(Icons.Rounded.Insights, null) }, label = { Text("Statistiques") })
+                                        }
+                                        Box(Modifier.weight(1f)) { content() }
+                                    }
+                                } else Column(Modifier.fillMaxSize()) {
+                                    Box(Modifier.weight(1f)) { content() }
+                                    NavigationBar(containerColor = scheme.surfaceContainer, windowInsets = WindowInsets(0)) {
+                                        NavigationBarItem(selected = tab == "envois", onClick = { tab = "envois" },
+                                            icon = { Icon(Icons.Rounded.CloudSync, null) }, label = { Text("Envois") })
+                                        NavigationBarItem(selected = tab == "stats", onClick = { tab = "stats" },
+                                            icon = { Icon(Icons.Rounded.Insights, null) }, label = { Text("Statistiques") })
+                                    }
                                 }
                             }
                         }

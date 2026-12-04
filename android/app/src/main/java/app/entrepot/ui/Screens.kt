@@ -337,10 +337,14 @@ fun Onboarding(app: EntrepotApp, onDone: () -> Unit) {
     // Jumelé par un lien entrepot:// pendant que cet écran est ouvert : étape suivante
     LaunchedEffect(computer) { if (computer != null && step == 0) step = 2 }
 
-    fun accept(text: String?) {
+    fun accept(text: String?, pasted: Boolean = false) {
         if (text == null) return
         val pc = Computer.parse(text)
-        if (pc == null) { problem = "Ce QR code n'est pas celui de l'Entrepôt. Ouvre l'Entrepôt sur l'ordinateur, page « Jumeler un téléphone »."; return }
+        if (pc == null) {
+            problem = (if (pasted) "Ce lien n'est pas celui de l'Entrepôt : il commence par « entrepot://jumeler ». " else "Ce QR code n'est pas celui de l'Entrepôt. ") +
+                "Ouvre l'Entrepôt sur l'ordinateur, page « Jumeler un téléphone »."
+            return
+        }
         problem = null
         store.addComputer(pc)
         step = 1
@@ -385,14 +389,13 @@ fun Onboarding(app: EntrepotApp, onDone: () -> Unit) {
         Spacer(Modifier.height(14.dp))
         Card {
             StepTitle(2, "Choisir les dossiers", done = false)
-            if (step >= 2) {
-                Text("Indique où chaque appli range ses sauvegardes. Entrepôt les lit seulement, il ne les modifie jamais.", fontSize = 15.sp,
-                    color = c.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
-                Source.entries.forEachIndexed { i, s ->
-                    if (i > 0) HorizontalDivider(color = c.outlineVariant)
-                    FolderRow(app, s)
-                }
-            } else Text("Après le jumelage.", color = c.onSurfaceVariant)
+            Text("Indique où chaque appli range ses sauvegardes. Entrepôt les lit seulement, il ne les modifie jamais." +
+                if (step < 2) " Pas encore d'ordinateur ? Tu peux déjà le faire : l'onglet Statistiques marche sans lui." else "",
+                fontSize = 15.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
+            Source.entries.forEachIndexed { i, s ->
+                if (i > 0) HorizontalDivider(color = c.outlineVariant)
+                FolderRow(app, s)
+            }
         }
         if (step >= 2) {
             Button(onClick = {
@@ -404,7 +407,7 @@ fun Onboarding(app: EntrepotApp, onDone: () -> Unit) {
                 fontSize = 13.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
         }
     }
-    if (paste) PasteDialog(onDismiss = { paste = false }) { paste = false; accept(it) }
+    if (paste) PasteDialog(onDismiss = { paste = false }) { paste = false; accept(it, pasted = true) }
 }
 
 private fun finish(app: EntrepotApp, onDone: () -> Unit) {
@@ -490,9 +493,9 @@ fun SettingsScreen(app: EntrepotApp, onBack: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     var paste by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    fun add(text: String?) {
+    fun add(text: String?, pasted: Boolean = false) {
         val pc = text?.let { Computer.parse(it) }
-        if (text != null && pc == null) message = "Ce QR code n'est pas celui de l'Entrepôt."
+        if (text != null && pc == null) message = if (pasted) "Ce lien n'est pas celui de l'Entrepôt (il commence par « entrepot://jumeler »)." else "Ce QR code n'est pas celui de l'Entrepôt."
         if (pc != null) {
             val known = store.byFingerprint(pc.fingerprint) != null
             store.addComputer(pc)
@@ -610,7 +613,7 @@ fun SettingsScreen(app: EntrepotApp, onBack: () -> Unit) {
             },
             dismissButton = { TextButton(onClick = { forget = null }) { Text("Annuler") } })
     }
-    if (paste) PasteDialog(onDismiss = { paste = false }) { paste = false; add(it) }
+    if (paste) PasteDialog(onDismiss = { paste = false }) { paste = false; add(it, pasted = true) }
 }
 
 /** Réglage « quand envoyer » : dès que possible, toutes les X heures, une fois par jour, à la main. */

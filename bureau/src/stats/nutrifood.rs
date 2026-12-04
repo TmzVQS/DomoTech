@@ -184,7 +184,7 @@ pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate) -> 
     if let Some(k) = cur.avg.kcal {
         let ch = change(cur.avg.kcal, prev.avg.kcal).filter(|c| c.abs() >= 0.03);
         r.recap.push(format!("{} kcal{}{} (objectif {}).", num(k, 0), if period == Period::Day { "" } else { " par jour en moyenne" },
-            ch.map(|c| format!(", {} % de {} que {}", (c.abs() * 100.0).round(), if c > 0.0 { "plus" } else { "moins" }, period.previous_label())).unwrap_or_default(), num(g.kcal, 0)));
+            ch.map(|c| compared(c, period)).unwrap_or_default(), num(g.kcal, 0)));
     }
     if let Some(p) = cur.avg.proteins {
         r.recap.push(format!("Protéines : {} g{} pour un objectif de {} g.", num(p, 0), if period == Period::Day { "" } else { " par jour" }, num(g.proteins, 0)));

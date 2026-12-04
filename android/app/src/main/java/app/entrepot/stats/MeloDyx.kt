@@ -138,7 +138,7 @@ object MeloDyx {
 
         val ch = change(secs, prevSecs.takeIf { it > 0 })?.takeIf { abs(it) >= 0.05 }
         recap += "${duration(secs)} d'écoute${if (period == Period.DAY) "" else ", ${num(cur.size.toDouble(), 0)} écoutes"}" +
-            (ch?.let { ", ${whole(abs(it) * 100)} % de ${if (it > 0) "plus" else "moins"} que ${period.previousLabel()}" } ?: "") + "."
+            (ch?.let { compared(it, period) } ?: "") + "."
         artistsSorted.firstOrNull()?.let { (a, ns) -> recap += "Artiste le plus écouté : $a (${ns.first} écoute${plural(ns.first)}, ${duration(ns.second)})." }
         titlesSorted.firstOrNull()?.let { (ta, n) -> recap += "Titre le plus écouté : ${ta.first} de ${ta.second} ($n fois)." }
         // Heure la plus écoutée ; en cas d'égalité la dernière, comme `max_by` en Rust
