@@ -165,7 +165,15 @@ impl EntrepotApp {
         } else {
             None
         };
-        let mut views: HashMap<Source, StatsView> = Source::ALL.iter().map(|s| (*s, StatsView { period: Period::Week, anchor: today, kinds: HashMap::new(), all_charts: false, cached: None })).collect();
+        // Dessins choisis pour les graphiques, retenus d'un lancement à l'autre (« appli|titre » → dessin)
+        let saved: HashMap<String, String> = cc.storage.and_then(|st| st.get_string(KINDS_KEY)).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let mut views: HashMap<Source, StatsView> = Source::ALL
+            .iter()
+            .map(|s| {
+                let kinds = saved.iter().filter_map(|(k, v)| Some((k.strip_prefix(&format!("{}|", s.id()))?.to_string(), ChartKind::from_id(v)?))).collect();
+                (*s, StatsView { period: Period::Week, anchor: today, kinds, all_charts: false, cached: None })
+            })
+            .collect();
         if cfg!(debug_assertions)
             && let Ok(p) = std::env::var("ENTREPOT_PERIODE") {
                 let period = match p.as_str() { "jour" => Period::Day, "mois" => Period::Month, "annee" => Period::Year, _ => Period::Week };
@@ -873,7 +881,16 @@ impl EntrepotApp {
     }
 }
 
+const KINDS_KEY: &str = "dessins-graphiques";
+
 impl eframe::App for EntrepotApp {
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        let all: HashMap<String, &str> = self.views.iter().flat_map(|(s, v)| v.kinds.iter().map(move |(t, k)| (format!("{}|{t}", s.id()), k.id()))).collect();
+        if let Ok(t) = serde_json::to_string(&all) {
+            storage.set_string(KINDS_KEY, t);
+        }
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.finish_move();
         match MENU_REQUEST.swap(0, Ordering::SeqCst) {

@@ -199,6 +199,20 @@ pub enum ChartKind {
 }
 
 impl ChartKind {
+    pub fn id(self) -> &'static str {
+        match self {
+            ChartKind::Bars => "bars",
+            ChartKind::Line => "line",
+            ChartKind::Curve => "curve",
+            ChartKind::Area => "area",
+            ChartKind::Pie => "pie",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<ChartKind> {
+        [ChartKind::Bars, ChartKind::Line, ChartKind::Curve, ChartKind::Area, ChartKind::Pie].into_iter().find(|k| k.id() == id)
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             ChartKind::Bars => "Barres",
