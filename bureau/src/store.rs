@@ -165,12 +165,14 @@ pub enum Outcome {
     AlreadyThere(PathBuf),
     /// Même nom mais contenu différent : gardé sous un autre nom (« nom (2) »).
     Renamed(PathBuf),
+    /// Même nom, nouvelle version (sauvegarde du jour rafraîchie sur le téléphone) : remplace l'ancienne.
+    Replaced(PathBuf),
 }
 
 impl Outcome {
     pub fn path(&self) -> &Path {
         match self {
-            Outcome::Created(p) | Outcome::AlreadyThere(p) | Outcome::Renamed(p) => p,
+            Outcome::Created(p) | Outcome::AlreadyThere(p) | Outcome::Renamed(p) | Outcome::Replaced(p) => p,
         }
     }
 }
@@ -315,14 +317,24 @@ impl Store {
 
     /// Range un fichier reçu (déjà écrit et vérifié dans `part`) sous `name`.
     /// `part` est déplacé ou supprimé dans tous les cas.
-    pub fn commit(&self, s: Source, name: &str, part: &Path, sha: &str) -> io::Result<Outcome> {
+    /// Avec [replace] (envois du téléphone) : une nouvelle version du même fichier remplace l'ancienne, et
+    /// une sauvegarde plus récente du même jour remplace les précédentes (une par jour et par appli).
+    /// Sans (dépôt à la main dans « À ranger ») : en cas de doute, les deux sont gardées.
+    pub fn commit(&self, s: Source, name: &str, part: &Path, sha: &str, replace: bool) -> io::Result<Outcome> {
         let dir = self.dir_for(s, name);
         fs::create_dir_all(&dir)?;
         let target = dir.join(name);
+        if replace {
+            self.drop_older_same_day(s, &dir, name);
+        }
         if target.exists() {
             if sha256_file(&target)? == sha {
                 fs::remove_file(part)?;
                 return Ok(Outcome::AlreadyThere(target));
+            }
+            if replace {
+                move_file(part, &target)?;
+                return Ok(Outcome::Replaced(target));
             }
             // Même nom, contenu différent : on garde les deux
             let other = free_name(&dir, name, |p| sha256_file(p).map(|h| h == sha).unwrap_or(false));
@@ -335,6 +347,23 @@ impl Store {
         }
         move_file(part, &target)?;
         Ok(Outcome::Created(target))
+    }
+
+    /// Sauvegardes plus anciennes du même jour et de la même appli (Moni-vie : l'heure est dans le nom).
+    fn drop_older_same_day(&self, s: Source, dir: &Path, name: &str) {
+        let day = day_of(name);
+        let stamp = name_stamp(name);
+        let Ok(rd) = fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let p = e.path();
+            let Some(n) = p.file_name().map(|n| n.to_string_lossy().into_owned()) else { continue };
+            if n == name || n.ends_with(".part") || n.contains(" (") || Source::detect(&n, &[]) != Some(s) {
+                continue;
+            }
+            if day_of(&n) == day && name_stamp(&n) < stamp {
+                let _ = fs::remove_file(&p);
+            }
+        }
     }
 
     /// Reçoit des octets complets (tests, petits fichiers) : écrit en `.part`, vérifie, range.
@@ -352,7 +381,7 @@ impl Store {
             f.write_all(data)?;
             f.sync_all()?;
         }
-        self.commit(s, name, &part, &sha)
+        self.commit(s, name, &part, &sha, false)
     }
 
     /// Range un fichier déposé à la main dans « À ranger ». `None` si on ne sait pas d'où il vient.
@@ -371,7 +400,7 @@ impl Store {
         fs::create_dir_all(&dir)?;
         let part = dir.join(format!("{name}.part"));
         fs::copy(path, &part)?;
-        let out = self.commit(s, &name, &part, &sha)?;
+        let out = self.commit(s, &name, &part, &sha, false)?;
         fs::remove_file(path)?;
         Ok(Some((s, out)))
     }

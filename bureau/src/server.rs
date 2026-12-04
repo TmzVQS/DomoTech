@@ -158,6 +158,7 @@ async fn depot(State(ctx): State<Ctx>, Path((source, nom)): Path<(String, String
                 Outcome::Created(_) => (StatusCode::CREATED, "reçu"),
                 Outcome::AlreadyThere(_) => (StatusCode::OK, "déjà présent"),
                 Outcome::Renamed(_) => (StatusCode::CONFLICT, "gardé sous un autre nom"),
+                Outcome::Replaced(_) => (StatusCode::OK, "remplacé (version plus récente)"),
             };
             if !matches!(out, Outcome::AlreadyThere(_)) {
                 ctx.shared.received(src, &stored);
@@ -216,7 +217,7 @@ async fn receive(ctx: &Ctx, src: Source, name: &str, dir: &std::path::Path, expe
         }
     let store = ctx.store.clone();
     let (name, part2, sha2) = (name.to_string(), part.clone(), sha.clone());
-    tokio::task::spawn_blocking(move || store.commit(src, &name, &part2, &sha2))
+    tokio::task::spawn_blocking(move || store.commit(src, &name, &part2, &sha2, true))
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
         .map_err(|e| {
@@ -285,11 +286,21 @@ mod tests {
         assert!(tmp.path().join("NutriFood/2026/12 - Décembre/Semaine 49 (30 nov. - 6 déc.)/Nutrifood-2026-12-03.json").exists());
         let (code, _) = call(&app, put("/v1/depot/nutrifood/Nutrifood-2026-12-03.json", data, &sha, "secret")).await;
         assert_eq!(code, StatusCode::OK);
-        // Contenu différent sous le même nom
+        // Sauvegarde du jour rafraîchie sur le téléphone (même nom, contenu plus récent) : elle remplace l'ancienne
         let other: &'static [u8] = br#"{"type":"nutrifood-sauvegarde","version":1,"x":2}"#;
         let (code, v) = call(&app, put("/v1/depot/nutrifood/Nutrifood-2026-12-03.json", other, &sha_of(other), "secret")).await;
-        assert_eq!(code, StatusCode::CONFLICT);
-        assert_eq!(v["nom"], "Nutrifood-2026-12-03 (2).json");
+        assert_eq!(code, StatusCode::OK, "{v}");
+        assert_eq!(v["nom"], "Nutrifood-2026-12-03.json");
+        assert_eq!(std::fs::read(tmp.path().join("NutriFood/2026/12 - Décembre/Semaine 49 (30 nov. - 6 déc.)/Nutrifood-2026-12-03.json")).unwrap(), other);
+        // Moni-vie : l'heure est dans le nom ; une sauvegarde plus récente du même jour remplace la précédente
+        let mv = b"MONIVIE1 donnees chiffrees du matin";
+        let (code, _) = call(&app, put("/v1/depot/monivie/Moni-vie-2026-12-03_08h30.monivie", mv, &sha_of(mv), "secret")).await;
+        assert_eq!(code, StatusCode::CREATED);
+        let mv2 = b"MONIVIE1 donnees chiffrees du soir";
+        let (code, _) = call(&app, put("/v1/depot/monivie/Moni-vie-2026-12-03_20h30.monivie", mv2, &sha_of(mv2), "secret")).await;
+        assert_eq!(code, StatusCode::CREATED);
+        let week = tmp.path().join("Moni-vie/2026/12 - Décembre/Semaine 49 (30 nov. - 6 déc.)");
+        assert!(!week.join("Moni-vie-2026-12-03_08h30.monivie").exists() && week.join("Moni-vie-2026-12-03_20h30.monivie").exists());
         // Empreinte fausse : refusé, rien ne reste
         let (code, _) = call(&app, put("/v1/depot/nutrifood/Nutrifood-2026-12-05.json", data, &"0".repeat(64), "secret")).await;
         assert_eq!(code, StatusCode::BAD_REQUEST);
@@ -306,8 +317,8 @@ mod tests {
         // Inventaire
         let (code, v) = call(&app, Request::get("/v1/inventaire/nutrifood").header("authorization", "Bearer secret").body(Body::empty()).unwrap()).await;
         assert_eq!(code, StatusCode::OK);
-        assert_eq!(v.as_array().unwrap().len(), 2);
-        assert!(v.as_array().unwrap().iter().any(|f| f["nom"] == "Nutrifood-2026-12-03.json" && f["sha256"] == sha.as_str()));
+        assert_eq!(v.as_array().unwrap().len(), 1);
+        assert!(v.as_array().unwrap().iter().any(|f| f["nom"] == "Nutrifood-2026-12-03.json" && f["sha256"] == sha_of(other).as_str()));
         // État : dernier dépôt connu, journal rempli
         let (_, v) = call(&app, Request::get("/v1/etat").header("authorization", "Bearer secret").body(Body::empty()).unwrap()).await;
         assert!(v["derniersDepots"]["nutrifood"]["nom"].is_string());
