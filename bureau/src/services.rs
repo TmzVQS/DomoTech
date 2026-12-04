@@ -33,7 +33,33 @@ pub fn friendly_name() -> String {
             return n;
         }
     }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        // Linux : le « joli nom » choisi pour la machine (/etc/machine-info), s'il y en a un
+        if let Ok(t) = std::fs::read_to_string("/etc/machine-info")
+            && let Some(n) = t.lines().find_map(|l| l.strip_prefix("PRETTY_HOSTNAME=")).map(|n| n.trim().trim_matches('"').to_string())
+            && !n.is_empty()
+        {
+            return n;
+        }
+        // Nom réseau donné par la box (« 2a01cb0012345678… ») : « PC Bazzite » se lit mieux
+        let h = gethostname::gethostname().to_string_lossy().into_owned();
+        let first = h.split('.').next().unwrap_or("").to_string();
+        if looks_generated(&first) {
+            let os = std::fs::read_to_string("/etc/os-release").ok().and_then(|t| {
+                t.lines().find_map(|l| l.strip_prefix("NAME=")).map(|n| n.trim().trim_matches('"').to_string())
+            });
+            return format!("PC {}", os.filter(|o| !o.is_empty()).unwrap_or_else(|| "Linux".into()));
+        }
+    }
     host_name().replace('-', " ")
+}
+
+/// Nom de machine fabriqué par une box ou un fournisseur (adresse, suite de chiffres) plutôt que choisi.
+pub fn looks_generated(name: &str) -> bool {
+    let digits = name.chars().filter(|c| c.is_ascii_digit()).count();
+    let hex = name.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
+    name.is_empty() || name.len() > 24 || (hex && name.len() >= 8) || digits * 2 > name.len()
 }
 
 pub fn local_ip() -> Option<String> {

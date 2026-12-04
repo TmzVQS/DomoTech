@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Insights
@@ -493,6 +494,8 @@ fun SettingsScreen(app: EntrepotApp, onBack: () -> Unit) {
     val revision by store.revision.collectAsStateWithLifecycle()
     val update by app.updater.state.collectAsStateWithLifecycle()
     var forget by remember { mutableStateOf<Computer?>(null) }
+    var renaming by remember { mutableStateOf<Computer?>(null) }
+    var newName by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var paste by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -523,7 +526,12 @@ fun SettingsScreen(app: EntrepotApp, onBack: () -> Unit) {
                         IconBadge(Icons.Rounded.Computer, c.primary, 40)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(pc.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(pc.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
+                                IconButton(onClick = { renaming = pc; newName = pc.name }, modifier = Modifier.size(36.dp)) {
+                                    Icon(Icons.Rounded.Edit, "Renommer", tint = c.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                                }
+                            }
                             Text("Adresse ${store.lastIp(fp) ?: pc.ip ?: pc.host}, port ${pc.port}", fontSize = 13.sp, color = c.onSurfaceVariant)
                         }
                     }
@@ -617,6 +625,17 @@ fun SettingsScreen(app: EntrepotApp, onBack: () -> Unit) {
             dismissButton = { TextButton(onClick = { forget = null }) { Text("Annuler") } })
     }
     if (paste) PasteDialog(onDismiss = { paste = false }) { paste = false; add(it, pasted = true) }
+    renaming?.let { pc ->
+        AlertDialog(onDismissRequest = { renaming = null }, title = { Text("Renommer l'ordinateur") },
+            text = {
+                Column {
+                    Text("Le nom affiché sur ce téléphone (par exemple « PC du salon »).", fontSize = 14.sp, color = c.onSurfaceVariant)
+                    OutlinedTextField(newName, { newName = it }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+                }
+            },
+            confirmButton = { TextButton(onClick = { store.renameComputer(pc.fingerprint, newName); renaming = null }, enabled = newName.isNotBlank()) { Text("Renommer") } },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Annuler") } })
+    }
 }
 
 /** Réglage « quand envoyer » : dès que possible, toutes les X heures, une fois par jour, à la main. */

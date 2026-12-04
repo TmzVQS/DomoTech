@@ -134,6 +134,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn generated_host_names() {
+        use crate::services::looks_generated;
+        assert!(looks_generated("2a01cb0012345678abcdef"));
+        assert!(looks_generated("2a01-cb00-1234-5678"));
+        assert!(looks_generated("192-168-1-52"));
+        assert!(!looks_generated("bazzite"));
+        assert!(!looks_generated("MacBook-Air-de-Camille"));
+        assert!(!looks_generated("pc-salon"));
+    }
+
+    #[test]
     fn identity_and_uri() {
         let tmp = tempfile::tempdir().unwrap();
         let f = tmp.path().join("conf/entrepot.json");

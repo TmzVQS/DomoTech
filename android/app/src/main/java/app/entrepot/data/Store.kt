@@ -65,11 +65,22 @@ class Store(private val context: Context) {
             // Nouvel ordinateur : tout est à lui envoyer (il dira lui-même ce qu'il a déjà)
             sp.edit().remove("envoyes_${c.fingerprint}").apply()
             writeComputers(list + c)
-        } else writeComputers(list.toMutableList().also { it[i] = c })
+        } else {
+            // Rejumelage : le nom choisi sur le téléphone est gardé
+            val keep = if (sp.getBoolean("nom_perso_${c.fingerprint}", false)) c.copy(name = list[i].name) else c
+            writeComputers(list.toMutableList().also { it[i] = keep })
+        }
+    }
+
+    /** Renomme un ordinateur sur le téléphone (le nom reste même après un rejumelage). */
+    fun renameComputer(fp: String, name: String) {
+        val n = name.trim().ifEmpty { return }
+        sp.edit().putBoolean("nom_perso_$fp", true).apply()
+        writeComputers(_computers.value.map { if (it.fingerprint == fp) it.copy(name = n) else it })
     }
 
     fun removeComputer(fp: String) {
-        sp.edit().remove("envoyes_$fp").remove("ip_$fp").remove("contact_$fp").remove("reveil_$fp").remove("auto_$fp").apply()
+        sp.edit().remove("envoyes_$fp").remove("ip_$fp").remove("contact_$fp").remove("reveil_$fp").remove("auto_$fp").remove("nom_perso_$fp").apply()
         writeComputers(_computers.value.filter { it.fingerprint != fp })
     }
 
