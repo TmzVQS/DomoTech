@@ -10,6 +10,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,16 +73,24 @@ class MainActivity : ComponentActivity() {
                         val revision by app.store.revision.collectAsStateWithLifecycle()
                         val computer by app.store.computer.collectAsStateWithLifecycle()
                         var screen by rememberSaveable { mutableStateOf("accueil") }
+                        var tab by rememberSaveable { mutableStateOf("envois") }
                         @Suppress("UNUSED_EXPRESSION") revision
-                        if (computer == null || !app.store.onboarded) {
-                            Onboarding(app) { screen = "accueil" }
-                        } else {
-                            BackHandler(enabled = screen != "accueil") { screen = "accueil" }
-                            when (screen) {
-                                "reglages" -> SettingsScreen(app, onBack = { screen = "accueil" })
-                                "journal" -> JournalScreen(app, onBack = { screen = "accueil" })
-                                "stats" -> StatsScreen(app, onBack = { screen = "accueil" })
-                                else -> HomeScreen(app, onSettings = { screen = "reglages" }, onJournal = { screen = "journal" }, onStats = { screen = "stats" })
+                        BackHandler(enabled = screen != "accueil" || tab != "envois") { if (screen != "accueil") screen = "accueil" else tab = "envois" }
+                        when (screen) {
+                            "reglages" -> SettingsScreen(app, onBack = { screen = "accueil" })
+                            "journal" -> JournalScreen(app, onBack = { screen = "accueil" })
+                            else -> Column(Modifier.fillMaxSize()) {
+                                Box(Modifier.weight(1f)) {
+                                    if (tab == "stats") StatsScreen(app)
+                                    else if (computer == null || !app.store.onboarded) Onboarding(app) { screen = "accueil" }
+                                    else HomeScreen(app, onSettings = { screen = "reglages" }, onJournal = { screen = "journal" })
+                                }
+                                NavigationBar(containerColor = scheme.surfaceContainer, windowInsets = WindowInsets(0)) {
+                                    NavigationBarItem(selected = tab == "envois", onClick = { tab = "envois" },
+                                        icon = { Icon(Icons.Rounded.CloudSync, null) }, label = { Text("Envois") })
+                                    NavigationBarItem(selected = tab == "stats", onClick = { tab = "stats" },
+                                        icon = { Icon(Icons.Rounded.Insights, null) }, label = { Text("Statistiques") })
+                                }
                             }
                         }
                     }

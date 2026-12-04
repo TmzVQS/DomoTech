@@ -1,0 +1,764 @@
+{
+  "recap": [
+    "Des mesures sur 30 jours.",
+    "9 000 pas par jour en moyenne.",
+    "7 h 02 de sommeil par nuit.",
+    "Poids : de 80,0 à 78,5 kg (−1,5 kg)."
+  ],
+  "kpis": [
+    {
+      "label": "Pas",
+      "value": "9 000",
+      "unit": " / jour",
+      "delta": null,
+      "better": 1
+    },
+    {
+      "label": "Sommeil",
+      "value": "7,0",
+      "unit": "h",
+      "delta": null,
+      "better": 1
+    },
+    {
+      "label": "Poids",
+      "value": "79,3",
+      "unit": "kg",
+      "delta": null,
+      "better": 0
+    }
+  ],
+  "charts": [
+    {
+      "title": "Pas",
+      "bars": [
+        {
+          "label": "1",
+          "value": 9000.0,
+          "tooltip": "Dimanche 1 novembre : 9 000 ",
+          "date": "2026-11-01",
+          "empty": false
+        },
+        {
+          "label": "2",
+          "value": 9000.0,
+          "tooltip": "Lundi 2 novembre : 9 000 ",
+          "date": "2026-11-02",
+          "empty": false
+        },
+        {
+          "label": "3",
+          "value": 9000.0,
+          "tooltip": "Mardi 3 novembre : 9 000 ",
+          "date": "2026-11-03",
+          "empty": false
+        },
+        {
+          "label": "4",
+          "value": 9000.0,
+          "tooltip": "Mercredi 4 novembre : 9 000 ",
+          "date": "2026-11-04",
+          "empty": false
+        },
+        {
+          "label": "5",
+          "value": 9000.0,
+          "tooltip": "Jeudi 5 novembre : 9 000 ",
+          "date": "2026-11-05",
+          "empty": false
+        },
+        {
+          "label": "6",
+          "value": 9000.0,
+          "tooltip": "Vendredi 6 novembre : 9 000 ",
+          "date": "2026-11-06",
+          "empty": false
+        },
+        {
+          "label": "7",
+          "value": 9000.0,
+          "tooltip": "Samedi 7 novembre : 9 000 ",
+          "date": "2026-11-07",
+          "empty": false
+        },
+        {
+          "label": "8",
+          "value": 9000.0,
+          "tooltip": "Dimanche 8 novembre : 9 000 ",
+          "date": "2026-11-08",
+          "empty": false
+        },
+        {
+          "label": "9",
+          "value": 9000.0,
+          "tooltip": "Lundi 9 novembre : 9 000 ",
+          "date": "2026-11-09",
+          "empty": false
+        },
+        {
+          "label": "10",
+          "value": 9000.0,
+          "tooltip": "Mardi 10 novembre : 9 000 ",
+          "date": "2026-11-10",
+          "empty": false
+        },
+        {
+          "label": "11",
+          "value": 9000.0,
+          "tooltip": "Mercredi 11 novembre : 9 000 ",
+          "date": "2026-11-11",
+          "empty": false
+        },
+        {
+          "label": "12",
+          "value": 9000.0,
+          "tooltip": "Jeudi 12 novembre : 9 000 ",
+          "date": "2026-11-12",
+          "empty": false
+        },
+        {
+          "label": "13",
+          "value": 9000.0,
+          "tooltip": "Vendredi 13 novembre : 9 000 ",
+          "date": "2026-11-13",
+          "empty": false
+        },
+        {
+          "label": "14",
+          "value": 9000.0,
+          "tooltip": "Samedi 14 novembre : 9 000 ",
+          "date": "2026-11-14",
+          "empty": false
+        },
+        {
+          "label": "15",
+          "value": 9000.0,
+          "tooltip": "Dimanche 15 novembre : 9 000 ",
+          "date": "2026-11-15",
+          "empty": false
+        },
+        {
+          "label": "16",
+          "value": 9000.0,
+          "tooltip": "Lundi 16 novembre : 9 000 ",
+          "date": "2026-11-16",
+          "empty": false
+        },
+        {
+          "label": "17",
+          "value": 9000.0,
+          "tooltip": "Mardi 17 novembre : 9 000 ",
+          "date": "2026-11-17",
+          "empty": false
+        },
+        {
+          "label": "18",
+          "value": 9000.0,
+          "tooltip": "Mercredi 18 novembre : 9 000 ",
+          "date": "2026-11-18",
+          "empty": false
+        },
+        {
+          "label": "19",
+          "value": 9000.0,
+          "tooltip": "Jeudi 19 novembre : 9 000 ",
+          "date": "2026-11-19",
+          "empty": false
+        },
+        {
+          "label": "20",
+          "value": 9000.0,
+          "tooltip": "Vendredi 20 novembre : 9 000 ",
+          "date": "2026-11-20",
+          "empty": false
+        },
+        {
+          "label": "21",
+          "value": 9000.0,
+          "tooltip": "Samedi 21 novembre : 9 000 ",
+          "date": "2026-11-21",
+          "empty": false
+        },
+        {
+          "label": "22",
+          "value": 9000.0,
+          "tooltip": "Dimanche 22 novembre : 9 000 ",
+          "date": "2026-11-22",
+          "empty": false
+        },
+        {
+          "label": "23",
+          "value": 9000.0,
+          "tooltip": "Lundi 23 novembre : 9 000 ",
+          "date": "2026-11-23",
+          "empty": false
+        },
+        {
+          "label": "24",
+          "value": 9000.0,
+          "tooltip": "Mardi 24 novembre : 9 000 ",
+          "date": "2026-11-24",
+          "empty": false
+        },
+        {
+          "label": "25",
+          "value": 9000.0,
+          "tooltip": "Mercredi 25 novembre : 9 000 ",
+          "date": "2026-11-25",
+          "empty": false
+        },
+        {
+          "label": "26",
+          "value": 9000.0,
+          "tooltip": "Jeudi 26 novembre : 9 000 ",
+          "date": "2026-11-26",
+          "empty": false
+        },
+        {
+          "label": "27",
+          "value": 9000.0,
+          "tooltip": "Vendredi 27 novembre : 9 000 ",
+          "date": "2026-11-27",
+          "empty": false
+        },
+        {
+          "label": "28",
+          "value": 9000.0,
+          "tooltip": "Samedi 28 novembre : 9 000 ",
+          "date": "2026-11-28",
+          "empty": false
+        },
+        {
+          "label": "29",
+          "value": 9000.0,
+          "tooltip": "Dimanche 29 novembre : 9 000 ",
+          "date": "2026-11-29",
+          "empty": false
+        },
+        {
+          "label": "30",
+          "value": 9000.0,
+          "tooltip": "Lundi 30 novembre : 9 000 ",
+          "date": "2026-11-30",
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "bars",
+      "kinds": [
+        "bars",
+        "line",
+        "curve",
+        "area"
+      ],
+      "color": 5,
+      "unit": "",
+      "decimals": 0,
+      "average": 9000.0
+    },
+    {
+      "title": "Durée de sommeil (h)",
+      "bars": [
+        {
+          "label": "1",
+          "value": 7.2,
+          "tooltip": "Dimanche 1 novembre : 7,2 h",
+          "date": "2026-11-01",
+          "empty": false
+        },
+        {
+          "label": "2",
+          "value": 6.533333333333333,
+          "tooltip": "Lundi 2 novembre : 6,5 h",
+          "date": "2026-11-02",
+          "empty": false
+        },
+        {
+          "label": "3",
+          "value": 7.05,
+          "tooltip": "Mardi 3 novembre : 7,0 h",
+          "date": "2026-11-03",
+          "empty": false
+        },
+        {
+          "label": "4",
+          "value": 7.0,
+          "tooltip": "Mercredi 4 novembre : 7,0 h",
+          "date": "2026-11-04",
+          "empty": false
+        },
+        {
+          "label": "5",
+          "value": 6.8,
+          "tooltip": "Jeudi 5 novembre : 6,8 h",
+          "date": "2026-11-05",
+          "empty": false
+        },
+        {
+          "label": "6",
+          "value": 6.2,
+          "tooltip": "Vendredi 6 novembre : 6,2 h",
+          "date": "2026-11-06",
+          "empty": false
+        },
+        {
+          "label": "7",
+          "value": 6.05,
+          "tooltip": "Samedi 7 novembre : 6,0 h",
+          "date": "2026-11-07",
+          "empty": false
+        },
+        {
+          "label": "8",
+          "value": 6.916666666666667,
+          "tooltip": "Dimanche 8 novembre : 6,9 h",
+          "date": "2026-11-08",
+          "empty": false
+        },
+        {
+          "label": "9",
+          "value": 7.616666666666666,
+          "tooltip": "Lundi 9 novembre : 7,6 h",
+          "date": "2026-11-09",
+          "empty": false
+        },
+        {
+          "label": "10",
+          "value": 7.483333333333333,
+          "tooltip": "Mardi 10 novembre : 7,5 h",
+          "date": "2026-11-10",
+          "empty": false
+        },
+        {
+          "label": "11",
+          "value": 6.566666666666666,
+          "tooltip": "Mercredi 11 novembre : 6,6 h",
+          "date": "2026-11-11",
+          "empty": false
+        },
+        {
+          "label": "12",
+          "value": 7.7,
+          "tooltip": "Jeudi 12 novembre : 7,7 h",
+          "date": "2026-11-12",
+          "empty": false
+        },
+        {
+          "label": "13",
+          "value": 7.25,
+          "tooltip": "Vendredi 13 novembre : 7,2 h",
+          "date": "2026-11-13",
+          "empty": false
+        },
+        {
+          "label": "14",
+          "value": 7.916666666666667,
+          "tooltip": "Samedi 14 novembre : 7,9 h",
+          "date": "2026-11-14",
+          "empty": false
+        },
+        {
+          "label": "15",
+          "value": 6.05,
+          "tooltip": "Dimanche 15 novembre : 6,0 h",
+          "date": "2026-11-15",
+          "empty": false
+        },
+        {
+          "label": "16",
+          "value": 6.05,
+          "tooltip": "Lundi 16 novembre : 6,0 h",
+          "date": "2026-11-16",
+          "empty": false
+        },
+        {
+          "label": "17",
+          "value": 7.15,
+          "tooltip": "Mardi 17 novembre : 7,2 h",
+          "date": "2026-11-17",
+          "empty": false
+        },
+        {
+          "label": "18",
+          "value": 8.0,
+          "tooltip": "Mercredi 18 novembre : 8,0 h",
+          "date": "2026-11-18",
+          "empty": false
+        },
+        {
+          "label": "19",
+          "value": 7.45,
+          "tooltip": "Jeudi 19 novembre : 7,5 h",
+          "date": "2026-11-19",
+          "empty": false
+        },
+        {
+          "label": "20",
+          "value": 6.9,
+          "tooltip": "Vendredi 20 novembre : 6,9 h",
+          "date": "2026-11-20",
+          "empty": false
+        },
+        {
+          "label": "21",
+          "value": 6.05,
+          "tooltip": "Samedi 21 novembre : 6,0 h",
+          "date": "2026-11-21",
+          "empty": false
+        },
+        {
+          "label": "22",
+          "value": 6.466666666666667,
+          "tooltip": "Dimanche 22 novembre : 6,5 h",
+          "date": "2026-11-22",
+          "empty": false
+        },
+        {
+          "label": "23",
+          "value": 8.0,
+          "tooltip": "Lundi 23 novembre : 8,0 h",
+          "date": "2026-11-23",
+          "empty": false
+        },
+        {
+          "label": "24",
+          "value": 7.166666666666667,
+          "tooltip": "Mardi 24 novembre : 7,2 h",
+          "date": "2026-11-24",
+          "empty": false
+        },
+        {
+          "label": "25",
+          "value": 6.733333333333333,
+          "tooltip": "Mercredi 25 novembre : 6,7 h",
+          "date": "2026-11-25",
+          "empty": false
+        },
+        {
+          "label": "26",
+          "value": 7.433333333333334,
+          "tooltip": "Jeudi 26 novembre : 7,4 h",
+          "date": "2026-11-26",
+          "empty": false
+        },
+        {
+          "label": "27",
+          "value": 7.616666666666666,
+          "tooltip": "Vendredi 27 novembre : 7,6 h",
+          "date": "2026-11-27",
+          "empty": false
+        },
+        {
+          "label": "28",
+          "value": 6.616666666666666,
+          "tooltip": "Samedi 28 novembre : 6,6 h",
+          "date": "2026-11-28",
+          "empty": false
+        },
+        {
+          "label": "29",
+          "value": 6.883333333333334,
+          "tooltip": "Dimanche 29 novembre : 6,9 h",
+          "date": "2026-11-29",
+          "empty": false
+        },
+        {
+          "label": "30",
+          "value": 7.966666666666667,
+          "tooltip": "Lundi 30 novembre : 8,0 h",
+          "date": "2026-11-30",
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "bars",
+      "kinds": [
+        "bars",
+        "line",
+        "curve",
+        "area"
+      ],
+      "color": 6,
+      "unit": "h",
+      "decimals": 1,
+      "average": 7.027222222222222
+    },
+    {
+      "title": "Poids (kg)",
+      "bars": [
+        {
+          "label": "1",
+          "value": 80.0,
+          "tooltip": "Dimanche 1 novembre : 80,0 kg",
+          "date": "2026-11-01",
+          "empty": false
+        },
+        {
+          "label": "2",
+          "value": 79.95,
+          "tooltip": "Lundi 2 novembre : 80,0 kg",
+          "date": "2026-11-02",
+          "empty": false
+        },
+        {
+          "label": "3",
+          "value": 79.9,
+          "tooltip": "Mardi 3 novembre : 79,9 kg",
+          "date": "2026-11-03",
+          "empty": false
+        },
+        {
+          "label": "4",
+          "value": 79.85,
+          "tooltip": "Mercredi 4 novembre : 79,8 kg",
+          "date": "2026-11-04",
+          "empty": false
+        },
+        {
+          "label": "5",
+          "value": 79.8,
+          "tooltip": "Jeudi 5 novembre : 79,8 kg",
+          "date": "2026-11-05",
+          "empty": false
+        },
+        {
+          "label": "6",
+          "value": 79.75,
+          "tooltip": "Vendredi 6 novembre : 79,8 kg",
+          "date": "2026-11-06",
+          "empty": false
+        },
+        {
+          "label": "7",
+          "value": 79.7,
+          "tooltip": "Samedi 7 novembre : 79,7 kg",
+          "date": "2026-11-07",
+          "empty": false
+        },
+        {
+          "label": "8",
+          "value": 79.65,
+          "tooltip": "Dimanche 8 novembre : 79,7 kg",
+          "date": "2026-11-08",
+          "empty": false
+        },
+        {
+          "label": "9",
+          "value": 79.6,
+          "tooltip": "Lundi 9 novembre : 79,6 kg",
+          "date": "2026-11-09",
+          "empty": false
+        },
+        {
+          "label": "10",
+          "value": 79.55,
+          "tooltip": "Mardi 10 novembre : 79,5 kg",
+          "date": "2026-11-10",
+          "empty": false
+        },
+        {
+          "label": "11",
+          "value": 79.5,
+          "tooltip": "Mercredi 11 novembre : 79,5 kg",
+          "date": "2026-11-11",
+          "empty": false
+        },
+        {
+          "label": "12",
+          "value": 79.45,
+          "tooltip": "Jeudi 12 novembre : 79,5 kg",
+          "date": "2026-11-12",
+          "empty": false
+        },
+        {
+          "label": "13",
+          "value": 79.4,
+          "tooltip": "Vendredi 13 novembre : 79,4 kg",
+          "date": "2026-11-13",
+          "empty": false
+        },
+        {
+          "label": "14",
+          "value": 79.35,
+          "tooltip": "Samedi 14 novembre : 79,3 kg",
+          "date": "2026-11-14",
+          "empty": false
+        },
+        {
+          "label": "15",
+          "value": 79.3,
+          "tooltip": "Dimanche 15 novembre : 79,3 kg",
+          "date": "2026-11-15",
+          "empty": false
+        },
+        {
+          "label": "16",
+          "value": 79.25,
+          "tooltip": "Lundi 16 novembre : 79,2 kg",
+          "date": "2026-11-16",
+          "empty": false
+        },
+        {
+          "label": "17",
+          "value": 79.2,
+          "tooltip": "Mardi 17 novembre : 79,2 kg",
+          "date": "2026-11-17",
+          "empty": false
+        },
+        {
+          "label": "18",
+          "value": 79.15,
+          "tooltip": "Mercredi 18 novembre : 79,2 kg",
+          "date": "2026-11-18",
+          "empty": false
+        },
+        {
+          "label": "19",
+          "value": 79.1,
+          "tooltip": "Jeudi 19 novembre : 79,1 kg",
+          "date": "2026-11-19",
+          "empty": false
+        },
+        {
+          "label": "20",
+          "value": 79.05,
+          "tooltip": "Vendredi 20 novembre : 79,0 kg",
+          "date": "2026-11-20",
+          "empty": false
+        },
+        {
+          "label": "21",
+          "value": 79.0,
+          "tooltip": "Samedi 21 novembre : 79,0 kg",
+          "date": "2026-11-21",
+          "empty": false
+        },
+        {
+          "label": "22",
+          "value": 78.95,
+          "tooltip": "Dimanche 22 novembre : 79,0 kg",
+          "date": "2026-11-22",
+          "empty": false
+        },
+        {
+          "label": "23",
+          "value": 78.9,
+          "tooltip": "Lundi 23 novembre : 78,9 kg",
+          "date": "2026-11-23",
+          "empty": false
+        },
+        {
+          "label": "24",
+          "value": 78.85,
+          "tooltip": "Mardi 24 novembre : 78,8 kg",
+          "date": "2026-11-24",
+          "empty": false
+        },
+        {
+          "label": "25",
+          "value": 78.8,
+          "tooltip": "Mercredi 25 novembre : 78,8 kg",
+          "date": "2026-11-25",
+          "empty": false
+        },
+        {
+          "label": "26",
+          "value": 78.75,
+          "tooltip": "Jeudi 26 novembre : 78,8 kg",
+          "date": "2026-11-26",
+          "empty": false
+        },
+        {
+          "label": "27",
+          "value": 78.7,
+          "tooltip": "Vendredi 27 novembre : 78,7 kg",
+          "date": "2026-11-27",
+          "empty": false
+        },
+        {
+          "label": "28",
+          "value": 78.65,
+          "tooltip": "Samedi 28 novembre : 78,7 kg",
+          "date": "2026-11-28",
+          "empty": false
+        },
+        {
+          "label": "29",
+          "value": 78.6,
+          "tooltip": "Dimanche 29 novembre : 78,6 kg",
+          "date": "2026-11-29",
+          "empty": false
+        },
+        {
+          "label": "30",
+          "value": 78.55,
+          "tooltip": "Lundi 30 novembre : 78,5 kg",
+          "date": "2026-11-30",
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "curve",
+      "kinds": [
+        "curve",
+        "bars",
+        "line",
+        "area"
+      ],
+      "color": 2,
+      "unit": "kg",
+      "decimals": 1,
+      "average": 79.275
+    }
+  ],
+  "sections": [
+    {
+      "title": "Sommeil",
+      "subtitle": "moyenne sur la période",
+      "rows": [
+        {
+          "label": "Durée de sommeil",
+          "value": "7,0 h",
+          "share": null,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 6,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Composition corporelle",
+      "subtitle": "moyenne sur la période",
+      "rows": [
+        {
+          "label": "Poids",
+          "value": "79,3 kg",
+          "share": null,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 2,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Activité",
+      "subtitle": "moyenne sur la période",
+      "rows": [
+        {
+          "label": "Pas",
+          "value": "9 000 / jour",
+          "share": null,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 5,
+      "pie": false,
+      "other": null
+    }
+  ]
+}

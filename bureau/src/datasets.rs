@@ -102,3 +102,39 @@ pub fn latest(store: &Store, src: Source) -> Result<(Loaded, String), Unavailabl
     cache().lock().unwrap().insert(src, (file.clone(), stamp, data.clone()));
     Ok((data, file))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Rapports de référence pour l'appli Android (qui refait les mêmes calculs en Kotlin) :
+    /// `ENTREPOT_REFERENCE=1 TZ=Europe/Paris cargo test reference_reports`.
+    #[test]
+    fn reference_reports() {
+        if std::env::var("ENTREPOT_REFERENCE").is_err() {
+            return;
+        }
+        let data_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testdata");
+        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../android/app/src/test/resources/reference");
+        std::fs::create_dir_all(&out).unwrap();
+        let today = NaiveDate::from_ymd_opt(2026, 12, 3).unwrap();
+        let files = [
+            (Source::NutriFood, "Nutrifood-2026-12-03.json", None),
+            (Source::MeloDyx, "MeloDyx-auto-2026-12-01.json", None),
+            (Source::MoniVie, "Moni-vie-2026-12-03_08h30.monivie", Some("motdepasse-test")),
+        ];
+        let days = ["2026-12-01", "2026-12-03", "2026-11-15", "2025-11-24"];
+        for (src, file, pw) in files {
+            let bytes = std::fs::read(format!("{data_dir}/{file}")).unwrap();
+            let Ok(data) = read(src, &bytes, pw) else { panic!("lecture {file}") };
+            for period in Period::ALL {
+                for day in days {
+                    let anchor = NaiveDate::parse_from_str(day, "%Y-%m-%d").unwrap();
+                    let r = report(&data, period, anchor, today);
+                    let name = format!("{}-{}-{day}.json", src.id(), period.id());
+                    std::fs::write(out.join(name), serde_json::to_string_pretty(&r).unwrap()).unwrap();
+                }
+            }
+        }
+    }
+}

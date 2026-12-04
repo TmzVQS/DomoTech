@@ -1,0 +1,386 @@
+{
+  "recap": [
+    "Des mesures sur 33 jours.",
+    "9 000 pas par jour en moyenne.",
+    "7 h 02 de sommeil par nuit.",
+    "Poids : de 80,0 à 78,4 kg (−1,6 kg)."
+  ],
+  "kpis": [
+    {
+      "label": "Pas",
+      "value": "9 000",
+      "unit": " / jour",
+      "delta": null,
+      "better": 1
+    },
+    {
+      "label": "Sommeil",
+      "value": "7,0",
+      "unit": "h",
+      "delta": null,
+      "better": 1
+    },
+    {
+      "label": "Poids",
+      "value": "79,2",
+      "unit": "kg",
+      "delta": null,
+      "better": 0
+    }
+  ],
+  "charts": [
+    {
+      "title": "Pas",
+      "bars": [
+        {
+          "label": "janv",
+          "value": 0.0,
+          "tooltip": "Janvier : rien",
+          "date": "2026-01-01",
+          "empty": true
+        },
+        {
+          "label": "févr",
+          "value": 0.0,
+          "tooltip": "Février : rien",
+          "date": "2026-02-01",
+          "empty": true
+        },
+        {
+          "label": "mars",
+          "value": 0.0,
+          "tooltip": "Mars : rien",
+          "date": "2026-03-01",
+          "empty": true
+        },
+        {
+          "label": "avr",
+          "value": 0.0,
+          "tooltip": "Avril : rien",
+          "date": "2026-04-01",
+          "empty": true
+        },
+        {
+          "label": "mai",
+          "value": 0.0,
+          "tooltip": "Mai : rien",
+          "date": "2026-05-01",
+          "empty": true
+        },
+        {
+          "label": "juin",
+          "value": 0.0,
+          "tooltip": "Juin : rien",
+          "date": "2026-06-01",
+          "empty": true
+        },
+        {
+          "label": "juil",
+          "value": 0.0,
+          "tooltip": "Juillet : rien",
+          "date": "2026-07-01",
+          "empty": true
+        },
+        {
+          "label": "août",
+          "value": 0.0,
+          "tooltip": "Août : rien",
+          "date": "2026-08-01",
+          "empty": true
+        },
+        {
+          "label": "sept",
+          "value": 0.0,
+          "tooltip": "Septembre : rien",
+          "date": "2026-09-01",
+          "empty": true
+        },
+        {
+          "label": "oct",
+          "value": 0.0,
+          "tooltip": "Octobre : rien",
+          "date": "2026-10-01",
+          "empty": true
+        },
+        {
+          "label": "nov",
+          "value": 9000.0,
+          "tooltip": "Novembre : 9 000  par jour en moyenne (30 jours)",
+          "date": "2026-11-01",
+          "empty": false
+        },
+        {
+          "label": "déc",
+          "value": 9000.0,
+          "tooltip": "Décembre : 9 000  par jour en moyenne (3 jours)",
+          "date": "2026-12-01",
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "bars",
+      "kinds": [
+        "bars",
+        "line",
+        "curve",
+        "area"
+      ],
+      "color": 5,
+      "unit": "",
+      "decimals": 0,
+      "average": 9000.0
+    },
+    {
+      "title": "Durée de sommeil (h)",
+      "bars": [
+        {
+          "label": "janv",
+          "value": 0.0,
+          "tooltip": "Janvier : rien",
+          "date": "2026-01-01",
+          "empty": true
+        },
+        {
+          "label": "févr",
+          "value": 0.0,
+          "tooltip": "Février : rien",
+          "date": "2026-02-01",
+          "empty": true
+        },
+        {
+          "label": "mars",
+          "value": 0.0,
+          "tooltip": "Mars : rien",
+          "date": "2026-03-01",
+          "empty": true
+        },
+        {
+          "label": "avr",
+          "value": 0.0,
+          "tooltip": "Avril : rien",
+          "date": "2026-04-01",
+          "empty": true
+        },
+        {
+          "label": "mai",
+          "value": 0.0,
+          "tooltip": "Mai : rien",
+          "date": "2026-05-01",
+          "empty": true
+        },
+        {
+          "label": "juin",
+          "value": 0.0,
+          "tooltip": "Juin : rien",
+          "date": "2026-06-01",
+          "empty": true
+        },
+        {
+          "label": "juil",
+          "value": 0.0,
+          "tooltip": "Juillet : rien",
+          "date": "2026-07-01",
+          "empty": true
+        },
+        {
+          "label": "août",
+          "value": 0.0,
+          "tooltip": "Août : rien",
+          "date": "2026-08-01",
+          "empty": true
+        },
+        {
+          "label": "sept",
+          "value": 0.0,
+          "tooltip": "Septembre : rien",
+          "date": "2026-09-01",
+          "empty": true
+        },
+        {
+          "label": "oct",
+          "value": 0.0,
+          "tooltip": "Octobre : rien",
+          "date": "2026-10-01",
+          "empty": true
+        },
+        {
+          "label": "nov",
+          "value": 7.027222222222222,
+          "tooltip": "Novembre : 7,0 h par jour en moyenne (30 jours)",
+          "date": "2026-11-01",
+          "empty": false
+        },
+        {
+          "label": "déc",
+          "value": 7.122222222222223,
+          "tooltip": "Décembre : 7,1 h par jour en moyenne (3 jours)",
+          "date": "2026-12-01",
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "bars",
+      "kinds": [
+        "bars",
+        "line",
+        "curve",
+        "area"
+      ],
+      "color": 6,
+      "unit": "h",
+      "decimals": 1,
+      "average": 7.074722222222222
+    },
+    {
+      "title": "Poids (kg)",
+      "bars": [
+        {
+          "label": "janv",
+          "value": 0.0,
+          "tooltip": "Janvier : rien",
+          "date": "2026-01-01",
+          "empty": true
+        },
+        {
+          "label": "févr",
+          "value": 0.0,
+          "tooltip": "Février : rien",
+          "date": "2026-02-01",
+          "empty": true
+        },
+        {
+          "label": "mars",
+          "value": 0.0,
+          "tooltip": "Mars : rien",
+          "date": "2026-03-01",
+          "empty": true
+        },
+        {
+          "label": "avr",
+          "value": 0.0,
+          "tooltip": "Avril : rien",
+          "date": "2026-04-01",
+          "empty": true
+        },
+        {
+          "label": "mai",
+          "value": 0.0,
+          "tooltip": "Mai : rien",
+          "date": "2026-05-01",
+          "empty": true
+        },
+        {
+          "label": "juin",
+          "value": 0.0,
+          "tooltip": "Juin : rien",
+          "date": "2026-06-01",
+          "empty": true
+        },
+        {
+          "label": "juil",
+          "value": 0.0,
+          "tooltip": "Juillet : rien",
+          "date": "2026-07-01",
+          "empty": true
+        },
+        {
+          "label": "août",
+          "value": 0.0,
+          "tooltip": "Août : rien",
+          "date": "2026-08-01",
+          "empty": true
+        },
+        {
+          "label": "sept",
+          "value": 0.0,
+          "tooltip": "Septembre : rien",
+          "date": "2026-09-01",
+          "empty": true
+        },
+        {
+          "label": "oct",
+          "value": 0.0,
+          "tooltip": "Octobre : rien",
+          "date": "2026-10-01",
+          "empty": true
+        },
+        {
+          "label": "nov",
+          "value": 79.275,
+          "tooltip": "Novembre : 79,3 kg par jour en moyenne (30 jours)",
+          "date": "2026-11-01",
+          "empty": false
+        },
+        {
+          "label": "déc",
+          "value": 78.45,
+          "tooltip": "Décembre : 78,5 kg par jour en moyenne (3 jours)",
+          "date": "2026-12-01",
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "curve",
+      "kinds": [
+        "curve",
+        "bars",
+        "line",
+        "area"
+      ],
+      "color": 2,
+      "unit": "kg",
+      "decimals": 1,
+      "average": 78.86250000000001
+    }
+  ],
+  "sections": [
+    {
+      "title": "Sommeil",
+      "subtitle": "moyenne sur la période",
+      "rows": [
+        {
+          "label": "Durée de sommeil",
+          "value": "7,0 h",
+          "share": null,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 6,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Composition corporelle",
+      "subtitle": "moyenne sur la période",
+      "rows": [
+        {
+          "label": "Poids",
+          "value": "79,2 kg",
+          "share": null,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 2,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Activité",
+      "subtitle": "moyenne sur la période",
+      "rows": [
+        {
+          "label": "Pas",
+          "value": "9 000 / jour",
+          "share": null,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 5,
+      "pie": false,
+      "other": null
+    }
+  ]
+}

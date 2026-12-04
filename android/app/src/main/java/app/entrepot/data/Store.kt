@@ -131,21 +131,34 @@ class Store(private val context: Context) {
     /** Nom lisible d'un dossier choisi (« Documents/Sauvegardes »). */
     fun folderLabel(uri: Uri): String = runCatching { DocumentsContract.getTreeDocumentId(uri).substringAfter(':').ifBlank { "Stockage principal" } }.getOrDefault("Dossier choisi")
 
-    /** Les sauvegardes d'une appli présentes dans son dossier. Null si le dossier n'est plus accessible. */
+    /**
+     * Les sauvegardes d'une appli présentes dans son dossier, y compris dans les sous-dossiers
+     * (rangement par année / mois / semaine). Null si le dossier n'est plus accessible.
+     */
     fun files(s: Source): List<LocalFile>? {
         val tree = folder(s) ?: return emptyList()
         return runCatching {
-            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
             val cols = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                 DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED, DocumentsContract.Document.COLUMN_MIME_TYPE)
             val out = ArrayList<LocalFile>()
-            context.contentResolver.query(children, cols, null, null, null)?.use { c ->
-                while (c.moveToNext()) {
-                    val name = c.getString(1) ?: continue
-                    if (c.getString(4) == DocumentsContract.Document.MIME_TYPE_DIR || !s.accepts(name)) continue
-                    out += LocalFile(s, name, c.getLong(2), c.getLong(3), DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0)).toString())
+            fun walk(docId: String, depth: Int): Boolean {
+                val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
+                val c = context.contentResolver.query(children, cols, null, null, null) ?: return false
+                c.use {
+                    while (it.moveToNext()) {
+                        val name = it.getString(1) ?: continue
+                        if (it.getString(4) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            // Année / mois / semaine : 3 niveaux suffisent, on s'arrête à 4
+                            if (depth < 4 && !name.startsWith(".")) walk(it.getString(0), depth + 1)
+                            continue
+                        }
+                        if (!s.accepts(name)) continue
+                        out += LocalFile(s, name, it.getLong(2), it.getLong(3), DocumentsContract.buildDocumentUriUsingTree(tree, it.getString(0)).toString())
+                    }
                 }
-            } ?: return null
+                return true
+            }
+            if (!walk(DocumentsContract.getTreeDocumentId(tree), 0)) return null
             out
         }.getOrNull()
     }

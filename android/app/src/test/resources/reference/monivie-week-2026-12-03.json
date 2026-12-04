@@ -1,0 +1,281 @@
+{
+  "recap": [
+    "Des mesures sur 4 jours.",
+    "9 000 pas par jour en moyenne.",
+    "7 h 20 de sommeil par nuit.",
+    "Poids : de 78,5 à 78,4 kg (−0,1 kg)."
+  ],
+  "kpis": [
+    {
+      "label": "Pas",
+      "value": "9 000",
+      "unit": " / jour",
+      "delta": 0.0,
+      "better": 1
+    },
+    {
+      "label": "Sommeil",
+      "value": "7,3",
+      "unit": "h",
+      "delta": 0.01750908490254366,
+      "better": 1
+    },
+    {
+      "label": "Poids",
+      "value": "78,5",
+      "unit": "kg",
+      "delta": -0.0034920634920635463,
+      "better": 0
+    }
+  ],
+  "charts": [
+    {
+      "title": "Pas",
+      "bars": [
+        {
+          "label": "lun",
+          "value": 9000.0,
+          "tooltip": "Lundi 30 novembre : 9 000 ",
+          "date": "2026-11-30",
+          "empty": false
+        },
+        {
+          "label": "mar",
+          "value": 9000.0,
+          "tooltip": "Mardi 1 décembre : 9 000 ",
+          "date": "2026-12-01",
+          "empty": false
+        },
+        {
+          "label": "mer",
+          "value": 9000.0,
+          "tooltip": "Mercredi 2 décembre : 9 000 ",
+          "date": "2026-12-02",
+          "empty": false
+        },
+        {
+          "label": "jeu",
+          "value": 9000.0,
+          "tooltip": "Jeudi 3 décembre : 9 000 ",
+          "date": "2026-12-03",
+          "empty": false
+        },
+        {
+          "label": "ven",
+          "value": 0.0,
+          "tooltip": "Vendredi 4 décembre : rien",
+          "date": "2026-12-04",
+          "empty": true
+        },
+        {
+          "label": "sam",
+          "value": 0.0,
+          "tooltip": "Samedi 5 décembre : rien",
+          "date": "2026-12-05",
+          "empty": true
+        },
+        {
+          "label": "dim",
+          "value": 0.0,
+          "tooltip": "Dimanche 6 décembre : rien",
+          "date": "2026-12-06",
+          "empty": true
+        }
+      ],
+      "goal": null,
+      "kind": "bars",
+      "kinds": [
+        "bars",
+        "line",
+        "curve",
+        "area"
+      ],
+      "color": 5,
+      "unit": "",
+      "decimals": 0,
+      "average": 9000.0
+    },
+    {
+      "title": "Durée de sommeil (h)",
+      "bars": [
+        {
+          "label": "lun",
+          "value": 7.966666666666667,
+          "tooltip": "Lundi 30 novembre : 8,0 h",
+          "date": "2026-11-30",
+          "empty": false
+        },
+        {
+          "label": "mar",
+          "value": 6.2,
+          "tooltip": "Mardi 1 décembre : 6,2 h",
+          "date": "2026-12-01",
+          "empty": false
+        },
+        {
+          "label": "mer",
+          "value": 7.333333333333333,
+          "tooltip": "Mercredi 2 décembre : 7,3 h",
+          "date": "2026-12-02",
+          "empty": false
+        },
+        {
+          "label": "jeu",
+          "value": 7.833333333333333,
+          "tooltip": "Jeudi 3 décembre : 7,8 h",
+          "date": "2026-12-03",
+          "empty": false
+        },
+        {
+          "label": "ven",
+          "value": 0.0,
+          "tooltip": "Vendredi 4 décembre : rien",
+          "date": "2026-12-04",
+          "empty": true
+        },
+        {
+          "label": "sam",
+          "value": 0.0,
+          "tooltip": "Samedi 5 décembre : rien",
+          "date": "2026-12-05",
+          "empty": true
+        },
+        {
+          "label": "dim",
+          "value": 0.0,
+          "tooltip": "Dimanche 6 décembre : rien",
+          "date": "2026-12-06",
+          "empty": true
+        }
+      ],
+      "goal": null,
+      "kind": "bars",
+      "kinds": [
+        "bars",
+        "line",
+        "curve",
+        "area"
+      ],
+      "color": 6,
+      "unit": "h",
+      "decimals": 1,
+      "average": 7.333333333333333
+    },
+    {
+      "title": "Poids (kg)",
+      "bars": [
+        {
+          "label": "lun",
+          "value": 78.55,
+          "tooltip": "Lundi 30 novembre : 78,5 kg",
+          "date": "2026-11-30",
+          "empty": false
+        },
+        {
+          "label": "mar",
+          "value": 78.5,
+          "tooltip": "Mardi 1 décembre : 78,5 kg",
+          "date": "2026-12-01",
+          "empty": false
+        },
+        {
+          "label": "mer",
+          "value": 78.45,
+          "tooltip": "Mercredi 2 décembre : 78,5 kg",
+          "date": "2026-12-02",
+          "empty": false
+        },
+        {
+          "label": "jeu",
+          "value": 78.4,
+          "tooltip": "Jeudi 3 décembre : 78,4 kg",
+          "date": "2026-12-03",
+          "empty": false
+        },
+        {
+          "label": "ven",
+          "value": 0.0,
+          "tooltip": "Vendredi 4 décembre : rien",
+          "date": "2026-12-04",
+          "empty": true
+        },
+        {
+          "label": "sam",
+          "value": 0.0,
+          "tooltip": "Samedi 5 décembre : rien",
+          "date": "2026-12-05",
+          "empty": true
+        },
+        {
+          "label": "dim",
+          "value": 0.0,
+          "tooltip": "Dimanche 6 décembre : rien",
+          "date": "2026-12-06",
+          "empty": true
+        }
+      ],
+      "goal": null,
+      "kind": "curve",
+      "kinds": [
+        "curve",
+        "bars",
+        "line",
+        "area"
+      ],
+      "color": 2,
+      "unit": "kg",
+      "decimals": 1,
+      "average": 78.475
+    }
+  ],
+  "sections": [
+    {
+      "title": "Sommeil",
+      "subtitle": "moyenne sur la période",
+      "rows": [
+        {
+          "label": "Durée de sommeil",
+          "value": "7,3 h",
+          "share": null,
+          "note": "+2 % vs la semaine d'avant · mieux",
+          "amount": null
+        }
+      ],
+      "color": 6,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Composition corporelle",
+      "subtitle": "moyenne sur la période",
+      "rows": [
+        {
+          "label": "Poids",
+          "value": "78,5 kg",
+          "share": null,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 2,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Activité",
+      "subtitle": "moyenne sur la période",
+      "rows": [
+        {
+          "label": "Pas",
+          "value": "9 000 / jour",
+          "share": null,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 5,
+      "pie": false,
+      "other": null
+    }
+  ]
+}

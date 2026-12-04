@@ -26,6 +26,14 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import app.entrepot.stats.LocalStats
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -95,7 +103,7 @@ private val APPS = listOf(Source.NUTRIFOOD, Source.MELODYX, Source.MONIVIE)
 // ---------------------------------------------------------------------- écran
 
 @Composable
-fun StatsScreen(app: EntrepotApp, onBack: () -> Unit) {
+fun StatsScreen(app: EntrepotApp, onBack: (() -> Unit)? = null) {
     val c = MaterialTheme.colorScheme
     val cache = remember { StatsCache(app) }
     var sourceId by rememberSaveable { mutableStateOf(Source.NUTRIFOOD.id) }
@@ -111,23 +119,52 @@ fun StatsScreen(app: EntrepotApp, onBack: () -> Unit) {
     var page by remember { mutableStateOf<StatsPage?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    /** Les statistiques viennent du téléphone (sinon de l'ordinateur). */
+    var local by remember { mutableStateOf(true) }
+    /** Moni-vie chiffré : mot de passe demandé (true = celui donné était faux). */
+    var needPassword by remember { mutableStateOf<Boolean?>(null) }
+    /** Ni sauvegarde sur le téléphone, ni ordinateur jumelé. */
+    var nothing by remember { mutableStateOf(false) }
+    // Mot de passe donné sans le retenir : gardé le temps de la session
+    var sessionPassword by rememberSaveable { mutableStateOf<String?>(null) }
     // Dessins choisis (gardés d'une fois sur l'autre)
     val kinds = remember { mutableStateMapOf<String, ChartKind>() }
+    val revision by app.store.revision.collectAsStateWithLifecycle()
 
-    LaunchedEffect(sourceId, periodId, anchorText, reload) {
+    LaunchedEffect(sourceId, periodId, anchorText, reload, revision) {
         loading = true
         error = null
-        // Copie gardée : affichée tout de suite, remplacée dès que l'ordinateur répond
-        page = cache.load(source.id, period, anchor.toString())
-        try {
-            val text = app.sync.stats(source.id, period.id, anchor.toString())
-            page = StatsJson.parse(text, System.currentTimeMillis())
-            cache.save(source.id, period, anchor.toString(), text)
-        } catch (e: IOException) {
-            error = e.message ?: "L'ordinateur ne répond pas."
-        } catch (e: org.json.JSONException) {
-            error = "Réponse illisible : mets à jour l'Entrepôt sur l'ordinateur."
+        needPassword = null
+        nothing = false
+        val hasLocal = withContext(Dispatchers.IO) { app.localStats.latest(source) != null }
+        local = hasLocal
+        if (hasLocal) {
+            try {
+                page = app.localStats.page(source, period, anchor, sessionPassword ?: app.secret.moniviePassword)
+            } catch (e: LocalStats.NeedPassword) {
+                page = null
+                needPassword = e.wrong
+                if (e.wrong) { app.secret.moniviePassword = null; sessionPassword = null }
+            } catch (e: Exception) {
+                page = null
+                error = "La sauvegarde n'a pas pu être lue : ${e.message}"
+            }
+        } else if (app.store.computers.value.isNotEmpty()) {
+            // Pas de sauvegarde sur le téléphone : on demande à l'ordinateur (copie gardée pour l'hors-ligne)
+            page = cache.load(source.id, period, anchor.toString())
+            try {
+                val text = app.sync.stats(source.id, period.id, anchor.toString())
+                page = StatsJson.parse(text, System.currentTimeMillis())
+                cache.save(source.id, period, anchor.toString(), text)
+            } catch (e: IOException) {
+                error = e.message ?: "L'ordinateur ne répond pas."
+            } catch (e: org.json.JSONException) {
+                error = "Réponse illisible : mets à jour l'Entrepôt sur l'ordinateur."
+            }
+        } else {
+            page = null
         }
+        nothing = !hasLocal
         loading = false
     }
 
@@ -189,7 +226,7 @@ fun StatsScreen(app: EntrepotApp, onBack: () -> Unit) {
                     Column(Modifier.padding(start = 12.dp).weight(1f)) {
                         Text(msg, fontSize = 14.sp)
                         page?.let {
-                            Text("Voici les statistiques enregistrées ${DateUtils.getRelativeTimeSpanString(it.fetchedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)}.",
+                            if (!local) Text("Voici les statistiques enregistrées ${DateUtils.getRelativeTimeSpanString(it.fetchedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)}.",
                                 fontSize = 13.sp, color = c.onSurfaceVariant)
                         }
                     }
@@ -197,16 +234,32 @@ fun StatsScreen(app: EntrepotApp, onBack: () -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
 
+            if (needPassword != null) {
+                PasswordCard(wrong = needPassword == true) { pw, remember ->
+                    if (remember) app.secret.moniviePassword = pw else sessionPassword = pw
+                    reload++
+                }
+            }
+            if (nothing) {
+                Card {
+                    Text("Aucune sauvegarde ${source.label} sur ce téléphone", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Indique le dossier où ${source.label} range ses sauvegardes (${source.where}). Entrepôt les lit sans les modifier." +
+                        if (!local && app.store.computers.value.isNotEmpty()) " En attendant, les statistiques viennent de l'ordinateur." else "",
+                        fontSize = 14.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                    FolderRow(app, source)
+                }
+                Spacer(Modifier.height(12.dp))
+            }
             val p = page
             if (p == null) {
-                if (!loading && error == null) Text("Rien à afficher.", color = c.onSurfaceVariant)
-                if (loading) Text("Calcul des statistiques sur l'ordinateur…", color = c.onSurfaceVariant, modifier = Modifier.padding(4.dp))
+                if (loading) Text(if (local) "Lecture de la sauvegarde…" else "Calcul des statistiques sur l'ordinateur…", color = c.onSurfaceVariant, modifier = Modifier.padding(4.dp))
             } else {
                 Report(app, p, kinds) { date ->
                     periodId = if (period == Period.YEAR) Period.MONTH.id else Period.DAY.id
                     anchorText = date
                 }
-                Text("D'après la dernière sauvegarde reçue par l'ordinateur : ${p.file}", fontSize = 12.5.sp, color = c.onSurfaceVariant,
+                Text(if (local) "D'après la dernière sauvegarde du téléphone : ${p.file}" else "D'après la dernière sauvegarde reçue par l'ordinateur : ${p.file}",
+                    fontSize = 12.5.sp, color = c.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp))
             }
         }
@@ -292,3 +345,25 @@ private fun KpiCard(k: Kpi, previous: String, modifier: Modifier) {
 
 @Composable
 private fun goodColor() = if (MaterialTheme.colorScheme.background.let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } < 0.5f) Palette.goodDark else Palette.good
+
+/** Mot de passe des sauvegardes Moni-vie (chiffrées), pour les lire sur le téléphone. */
+@Composable
+private fun PasswordCard(wrong: Boolean, onOk: (String, Boolean) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    var pw by remember { mutableStateOf("") }
+    var keep by remember { mutableStateOf(true) }
+    Card {
+        Text("Les sauvegardes Moni-vie sont chiffrées", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text("Entre le mot de passe choisi dans Moni-vie › Réglages › Sauvegarde. Il sert seulement à lire les sauvegardes sur ce téléphone.",
+            fontSize = 14.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+        OutlinedTextField(pw, { pw = it }, singleLine = true, placeholder = { Text("Mot de passe") },
+            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { keep = !keep }) {
+            Checkbox(keep, { keep = it })
+            Text("Le retenir sur ce téléphone (chiffré)", fontSize = 14.sp)
+        }
+        if (wrong) Text("Mot de passe incorrect.", color = c.error, fontSize = 14.sp)
+        Button(onClick = { onOk(pw, keep) }, enabled = pw.isNotEmpty(), shape = RoundedCornerShape(12.dp), modifier = Modifier.padding(top = 6.dp)) { Text("Ouvrir") }
+    }
+    Spacer(Modifier.height(12.dp))
+}

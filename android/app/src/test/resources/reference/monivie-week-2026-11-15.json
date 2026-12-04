@@ -1,0 +1,281 @@
+{
+  "recap": [
+    "Des mesures sur 7 jours.",
+    "9 000 pas par jour en moyenne.",
+    "7 h 14 de sommeil par nuit, 9 % de plus que la semaine d'avant.",
+    "Poids : de 79,6 à 79,3 kg (−0,3 kg)."
+  ],
+  "kpis": [
+    {
+      "label": "Pas",
+      "value": "9 000",
+      "unit": " / jour",
+      "delta": 0.0,
+      "better": 1
+    },
+    {
+      "label": "Sommeil",
+      "value": "7,2",
+      "unit": "h",
+      "delta": 0.08664518438954505,
+      "better": 1
+    },
+    {
+      "label": "Poids",
+      "value": "79,5",
+      "unit": "kg",
+      "delta": -0.004385964912280604,
+      "better": 0
+    }
+  ],
+  "charts": [
+    {
+      "title": "Pas",
+      "bars": [
+        {
+          "label": "lun",
+          "value": 9000.0,
+          "tooltip": "Lundi 9 novembre : 9 000 ",
+          "date": "2026-11-09",
+          "empty": false
+        },
+        {
+          "label": "mar",
+          "value": 9000.0,
+          "tooltip": "Mardi 10 novembre : 9 000 ",
+          "date": "2026-11-10",
+          "empty": false
+        },
+        {
+          "label": "mer",
+          "value": 9000.0,
+          "tooltip": "Mercredi 11 novembre : 9 000 ",
+          "date": "2026-11-11",
+          "empty": false
+        },
+        {
+          "label": "jeu",
+          "value": 9000.0,
+          "tooltip": "Jeudi 12 novembre : 9 000 ",
+          "date": "2026-11-12",
+          "empty": false
+        },
+        {
+          "label": "ven",
+          "value": 9000.0,
+          "tooltip": "Vendredi 13 novembre : 9 000 ",
+          "date": "2026-11-13",
+          "empty": false
+        },
+        {
+          "label": "sam",
+          "value": 9000.0,
+          "tooltip": "Samedi 14 novembre : 9 000 ",
+          "date": "2026-11-14",
+          "empty": false
+        },
+        {
+          "label": "dim",
+          "value": 9000.0,
+          "tooltip": "Dimanche 15 novembre : 9 000 ",
+          "date": "2026-11-15",
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "bars",
+      "kinds": [
+        "bars",
+        "line",
+        "curve",
+        "area"
+      ],
+      "color": 5,
+      "unit": "",
+      "decimals": 0,
+      "average": 9000.0
+    },
+    {
+      "title": "Durée de sommeil (h)",
+      "bars": [
+        {
+          "label": "lun",
+          "value": 7.616666666666666,
+          "tooltip": "Lundi 9 novembre : 7,6 h",
+          "date": "2026-11-09",
+          "empty": false
+        },
+        {
+          "label": "mar",
+          "value": 7.483333333333333,
+          "tooltip": "Mardi 10 novembre : 7,5 h",
+          "date": "2026-11-10",
+          "empty": false
+        },
+        {
+          "label": "mer",
+          "value": 6.566666666666666,
+          "tooltip": "Mercredi 11 novembre : 6,6 h",
+          "date": "2026-11-11",
+          "empty": false
+        },
+        {
+          "label": "jeu",
+          "value": 7.7,
+          "tooltip": "Jeudi 12 novembre : 7,7 h",
+          "date": "2026-11-12",
+          "empty": false
+        },
+        {
+          "label": "ven",
+          "value": 7.25,
+          "tooltip": "Vendredi 13 novembre : 7,2 h",
+          "date": "2026-11-13",
+          "empty": false
+        },
+        {
+          "label": "sam",
+          "value": 7.916666666666667,
+          "tooltip": "Samedi 14 novembre : 7,9 h",
+          "date": "2026-11-14",
+          "empty": false
+        },
+        {
+          "label": "dim",
+          "value": 6.05,
+          "tooltip": "Dimanche 15 novembre : 6,0 h",
+          "date": "2026-11-15",
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "bars",
+      "kinds": [
+        "bars",
+        "line",
+        "curve",
+        "area"
+      ],
+      "color": 6,
+      "unit": "h",
+      "decimals": 1,
+      "average": 7.2261904761904745
+    },
+    {
+      "title": "Poids (kg)",
+      "bars": [
+        {
+          "label": "lun",
+          "value": 79.6,
+          "tooltip": "Lundi 9 novembre : 79,6 kg",
+          "date": "2026-11-09",
+          "empty": false
+        },
+        {
+          "label": "mar",
+          "value": 79.55,
+          "tooltip": "Mardi 10 novembre : 79,5 kg",
+          "date": "2026-11-10",
+          "empty": false
+        },
+        {
+          "label": "mer",
+          "value": 79.5,
+          "tooltip": "Mercredi 11 novembre : 79,5 kg",
+          "date": "2026-11-11",
+          "empty": false
+        },
+        {
+          "label": "jeu",
+          "value": 79.45,
+          "tooltip": "Jeudi 12 novembre : 79,5 kg",
+          "date": "2026-11-12",
+          "empty": false
+        },
+        {
+          "label": "ven",
+          "value": 79.4,
+          "tooltip": "Vendredi 13 novembre : 79,4 kg",
+          "date": "2026-11-13",
+          "empty": false
+        },
+        {
+          "label": "sam",
+          "value": 79.35,
+          "tooltip": "Samedi 14 novembre : 79,3 kg",
+          "date": "2026-11-14",
+          "empty": false
+        },
+        {
+          "label": "dim",
+          "value": 79.3,
+          "tooltip": "Dimanche 15 novembre : 79,3 kg",
+          "date": "2026-11-15",
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "curve",
+      "kinds": [
+        "curve",
+        "bars",
+        "line",
+        "area"
+      ],
+      "color": 2,
+      "unit": "kg",
+      "decimals": 1,
+      "average": 79.45
+    }
+  ],
+  "sections": [
+    {
+      "title": "Sommeil",
+      "subtitle": "moyenne sur la période",
+      "rows": [
+        {
+          "label": "Durée de sommeil",
+          "value": "7,2 h",
+          "share": null,
+          "note": "+9 % vs la semaine d'avant · mieux",
+          "amount": null
+        }
+      ],
+      "color": 6,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Composition corporelle",
+      "subtitle": "moyenne sur la période",
+      "rows": [
+        {
+          "label": "Poids",
+          "value": "79,5 kg",
+          "share": null,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 2,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Activité",
+      "subtitle": "moyenne sur la période",
+      "rows": [
+        {
+          "label": "Pas",
+          "value": "9 000 / jour",
+          "share": null,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 5,
+      "pie": false,
+      "other": null
+    }
+  ]
+}

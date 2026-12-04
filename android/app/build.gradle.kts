@@ -97,5 +97,6 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.json)
+    testImplementation(libs.sqlite.jdbc)
     testImplementation(libs.okhttp)
 }

@@ -162,7 +162,7 @@ internal fun Bar(title: String, onBack: (() -> Unit)? = null, actions: @Composab
 // ---------------------------------------------------------------------- Accueil
 
 @Composable
-fun HomeScreen(app: EntrepotApp, onSettings: () -> Unit, onJournal: () -> Unit, onStats: () -> Unit) {
+fun HomeScreen(app: EntrepotApp, onSettings: () -> Unit, onJournal: () -> Unit) {
     val store = app.store
     val computers by store.computers.collectAsStateWithLifecycle()
     val states by app.sync.states.collectAsStateWithLifecycle()
@@ -259,19 +259,6 @@ fun HomeScreen(app: EntrepotApp, onSettings: () -> Unit, onJournal: () -> Unit, 
                 else Text("Envoyer maintenant", fontSize = 16.sp, fontWeight = FontWeight.Medium)
             }
             result?.let { Text(it, fontSize = 13.5.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, start = 4.dp)) }
-
-            SectionTitle("Statistiques")
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surfaceContainer)
-                .border(1.dp, c.outlineVariant, RoundedCornerShape(18.dp)).clickable(onClick = onStats).padding(18.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(Icons.Rounded.Insights, c.primary, 44)
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Voir les statistiques", fontWeight = FontWeight.Medium, fontSize = 16.sp)
-                    Text("NutriFood, MeloDyx et Moni-vie en graphiques", fontSize = 13.5.sp, color = c.onSurfaceVariant)
-                }
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.onSurfaceVariant)
-            }
 
             SectionTitle("Sauvegardes")
             Card {
@@ -459,7 +446,7 @@ private fun StepTitle(n: Int, title: String, done: Boolean) {
 
 /** Choix du dossier d'une appli, avec ce qu'on y a trouvé. */
 @Composable
-private fun FolderRow(app: EntrepotApp, s: Source) {
+internal fun FolderRow(app: EntrepotApp, s: Source) {
     val store = app.store
     val c = MaterialTheme.colorScheme
     val revision by store.revision.collectAsStateWithLifecycle()

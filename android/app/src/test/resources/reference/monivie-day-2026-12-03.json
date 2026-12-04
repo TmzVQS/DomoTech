@@ -1,0 +1,81 @@
+{
+  "recap": [
+    "9 000 pas.",
+    "7 h 50 de sommeil, 7 % de plus que la veille.",
+    "Poids : 78,4 kg."
+  ],
+  "kpis": [
+    {
+      "label": "Pas",
+      "value": "9 000",
+      "unit": "",
+      "delta": 0.0,
+      "better": 1
+    },
+    {
+      "label": "Sommeil",
+      "value": "7,8",
+      "unit": "h",
+      "delta": 0.06818181818181812,
+      "better": 1
+    },
+    {
+      "label": "Poids",
+      "value": "78,4",
+      "unit": "kg",
+      "delta": -0.0006373486297004405,
+      "better": 0
+    }
+  ],
+  "charts": [],
+  "sections": [
+    {
+      "title": "Sommeil",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Durée de sommeil",
+          "value": "7,8 h",
+          "share": null,
+          "note": "+7 % vs la veille · mieux",
+          "amount": null
+        }
+      ],
+      "color": 6,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Composition corporelle",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Poids",
+          "value": "78,4 kg",
+          "share": null,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 2,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Activité",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Pas",
+          "value": "9 000",
+          "share": null,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 5,
+      "pie": false,
+      "other": null
+    }
+  ]
+}

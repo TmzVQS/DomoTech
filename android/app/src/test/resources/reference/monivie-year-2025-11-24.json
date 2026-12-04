@@ -1,0 +1,26 @@
+{
+  "recap": [
+    "Des mesures sur 0 jour.",
+    "1 séance de sport, 1 h 00 au total."
+  ],
+  "kpis": [],
+  "charts": [],
+  "sections": [
+    {
+      "title": "Sport",
+      "subtitle": "1 séance",
+      "rows": [
+        {
+          "label": "Course",
+          "value": "1 h 00",
+          "share": 1.0,
+          "note": "1 séance · 10,0 km · 650 kcal",
+          "amount": 60.0
+        }
+      ],
+      "color": 5,
+      "pie": false,
+      "other": null
+    }
+  ]
+}

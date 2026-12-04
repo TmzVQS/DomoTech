@@ -55,7 +55,14 @@ object StatsJson {
 
     fun parse(text: String, fetchedAt: Long): StatsPage {
         val o = JSONObject(text)
-        val r = o.getJSONObject("rapport")
+        return StatsPage(
+            o.optString("appli"), o.optString("fichier"), Period.byId(o.optString("periode")), o.optString("date"), o.optString("du"), o.optString("au"),
+            o.optString("titre"), o.optString("precedent"), o.optString("aujourdhui"), report(o.getJSONObject("rapport")), fetchedAt,
+        )
+    }
+
+    /** Un rapport seul (même forme que celui de l'ordinateur). */
+    fun report(r: JSONObject): Report {
         val recap = r.optJSONArray("recap")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
         val kpis = r.optJSONArray("kpis").list { Kpi(it.optString("label"), it.optString("value"), it.optString("unit"), it.dbl("delta"), it.optInt("better")) }
         val charts = r.optJSONArray("charts").list { c ->
@@ -74,10 +81,7 @@ object StatsJson {
                 s.optInt("color"), s.optBoolean("pie"), s.dbl("other"),
             )
         }
-        return StatsPage(
-            o.optString("appli"), o.optString("fichier"), Period.byId(o.optString("periode")), o.optString("date"), o.optString("du"), o.optString("au"),
-            o.optString("titre"), o.optString("precedent"), o.optString("aujourdhui"), Report(recap, kpis, charts, sections), fetchedAt,
-        )
+        return Report(recap, kpis, charts, sections)
     }
 }
 
