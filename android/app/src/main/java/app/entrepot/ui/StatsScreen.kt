@@ -130,6 +130,7 @@ fun StatsScreen(app: EntrepotApp, onBack: (() -> Unit)? = null) {
     // Dessins choisis (gardés d'une fois sur l'autre)
     val kinds = remember { mutableStateMapOf<String, ChartKind>() }
     val revision by app.store.revision.collectAsStateWithLifecycle()
+    val computers by app.store.computers.collectAsStateWithLifecycle()
 
     LaunchedEffect(sourceId, periodId, anchorText, reload, revision) {
         loading = true
@@ -244,7 +245,7 @@ fun StatsScreen(app: EntrepotApp, onBack: (() -> Unit)? = null) {
                 Card {
                     Text("Aucune sauvegarde ${source.label} sur ce téléphone", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Text("Indique le dossier où ${source.label} range ses sauvegardes (${source.where}). Entrepôt les lit sans les modifier." +
-                        if (!local && app.store.computers.value.isNotEmpty()) " En attendant, les statistiques viennent de l'ordinateur." else "",
+                        if (!local && computers.isNotEmpty()) " En attendant, les statistiques viennent de l'ordinateur." else "",
                         fontSize = 14.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                     FolderRow(app, source)
                 }
