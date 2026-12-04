@@ -127,9 +127,9 @@ class Api(private val context: Context, private val computer: Computer, private 
     }
 
     /** Statistiques d'une appli pour une période (`GET /v1/stats/{source}`), en JSON brut. */
-    suspend fun stats(source: String, period: String, date: String): String = withContext(Dispatchers.IO) {
+    suspend fun stats(source: String, period: String, date: String, keepPartial: Boolean = false): String = withContext(Dispatchers.IO) {
         anyHost { h ->
-            http.newCall(request(h, "/v1/stats/$source?periode=$period&date=$date").build()).execute().use { r ->
+            http.newCall(request(h, "/v1/stats/$source?periode=$period&date=$date" + if (keepPartial) "&incompletes=oui" else "").build()).execute().use { r ->
                 val body = r.body.string()
                 if (!r.isSuccessful) throw ServerError(r.code, Errors.forCode(r.code, message(body)))
                 body

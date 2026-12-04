@@ -50,9 +50,10 @@ pub fn read(src: Source, bytes: &[u8], password: Option<&str>) -> Result<Loaded,
     })
 }
 
-pub fn report(data: &Loaded, period: Period, anchor: NaiveDate, today: NaiveDate) -> Report {
+/// [keep_partial] : NutriFood, compter les journées incomplètes dans les moyennes.
+pub fn report(data: &Loaded, period: Period, anchor: NaiveDate, today: NaiveDate, keep_partial: bool) -> Report {
     match data {
-        Loaded::NutriFood(d) => nutrifood::report(d, period, anchor, today),
+        Loaded::NutriFood(d) => nutrifood::report(d, period, anchor, today, keep_partial),
         Loaded::MeloDyx(d) => melodyx::report(d, period, anchor, today),
         Loaded::MoniVie(d) => monivie::report(d, period, anchor, today),
     }
@@ -130,10 +131,20 @@ mod tests {
             for period in Period::ALL {
                 for day in days {
                     let anchor = NaiveDate::parse_from_str(day, "%Y-%m-%d").unwrap();
-                    let r = report(&data, period, anchor, today);
+                    let r = report(&data, period, anchor, today, false);
                     let name = format!("{}-{}-{day}.json", src.id(), period.id());
                     std::fs::write(out.join(name), serde_json::to_string_pretty(&r).unwrap()).unwrap();
                 }
+            }
+        }
+        // Journées incomplètes : objectif relevé pour qu'il y en ait ; écartées (partiel) ou gardées (garde)
+        let mut d = nutrifood::parse(&std::fs::read_to_string(format!("{data_dir}/Nutrifood-2026-12-03.json")).unwrap()).unwrap();
+        d.goals.kcal = 3000.0;
+        for (period, day) in [(Period::Month, "2026-11-15"), (Period::Week, "2026-12-01"), (Period::Year, "2026-12-03")] {
+            let anchor = NaiveDate::parse_from_str(day, "%Y-%m-%d").unwrap();
+            for (variant, keep) in [("partiel", false), ("garde", true)] {
+                let r = nutrifood::report(&d, period, anchor, today, keep);
+                std::fs::write(out.join(format!("nutrifood_{variant}-{}-{day}.json", period.id())), serde_json::to_string_pretty(&r).unwrap()).unwrap();
             }
         }
     }

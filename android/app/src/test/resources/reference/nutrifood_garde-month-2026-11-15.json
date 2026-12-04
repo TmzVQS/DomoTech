@@ -1,0 +1,617 @@
+{
+  "recap": [
+    "Noté 26 jours sur 30 (86 %).",
+    "2 journées incomplètes, sous la moitié de l'objectif (6 nov., 17 nov.) : comptées quand même dans les moyennes.",
+    "1 932 kcal par jour en moyenne, 3 % de moins que le mois d'avant (objectif 3 000).",
+    "Protéines : 91 g par jour pour un objectif de 140 g.",
+    "21 aliments différents, dont 5 jamais notés avant.",
+    "6 recettes mangées.",
+    "Poids : de 78,2 à 77,7 kg (−0,5 kg)."
+  ],
+  "kpis": [
+    {
+      "label": "Calories",
+      "value": "1 932",
+      "unit": "kcal / jour",
+      "delta": -0.034310637016304546,
+      "better": 0
+    },
+    {
+      "label": "Protéines",
+      "value": "91",
+      "unit": "g / jour",
+      "delta": -0.056872781111833914,
+      "better": 1
+    },
+    {
+      "label": "Jours notés",
+      "value": "26/30",
+      "unit": "",
+      "delta": null,
+      "better": 0
+    },
+    {
+      "label": "Dans l'objectif",
+      "value": "0",
+      "unit": "jour",
+      "delta": null,
+      "better": 0
+    }
+  ],
+  "charts": [
+    {
+      "title": "Calories jour par jour",
+      "bars": [
+        {
+          "label": "1",
+          "value": 2684.675,
+          "tooltip": "Dimanche 1 novembre : 2 685 kcal",
+          "date": "2026-11-01",
+          "empty": false
+        },
+        {
+          "label": "2",
+          "value": 1905.945,
+          "tooltip": "Lundi 2 novembre : 1 906 kcal",
+          "date": "2026-11-02",
+          "empty": false
+        },
+        {
+          "label": "3",
+          "value": 1575.1,
+          "tooltip": "Mardi 3 novembre : 1 575 kcal",
+          "date": "2026-11-03",
+          "empty": false
+        },
+        {
+          "label": "4",
+          "value": 1966.725,
+          "tooltip": "Mercredi 4 novembre : 1 967 kcal",
+          "date": "2026-11-04",
+          "empty": false
+        },
+        {
+          "label": "5",
+          "value": 1846.345,
+          "tooltip": "Jeudi 5 novembre : 1 846 kcal",
+          "date": "2026-11-05",
+          "empty": false
+        },
+        {
+          "label": "6",
+          "value": 1423.375,
+          "tooltip": "Vendredi 6 novembre : 1 423 kcal",
+          "date": "2026-11-06",
+          "empty": false
+        },
+        {
+          "label": "7",
+          "value": 1955.6750000000002,
+          "tooltip": "Samedi 7 novembre : 1 956 kcal",
+          "date": "2026-11-07",
+          "empty": false
+        },
+        {
+          "label": "8",
+          "value": 2558.675,
+          "tooltip": "Dimanche 8 novembre : 2 559 kcal",
+          "date": "2026-11-08",
+          "empty": false
+        },
+        {
+          "label": "9",
+          "value": 2438.295,
+          "tooltip": "Lundi 9 novembre : 2 438 kcal",
+          "date": "2026-11-09",
+          "empty": false
+        },
+        {
+          "label": "10",
+          "value": 1854.8249999999998,
+          "tooltip": "Mardi 10 novembre : 1 855 kcal",
+          "date": "2026-11-10",
+          "empty": false
+        },
+        {
+          "label": "11",
+          "value": 1914.295,
+          "tooltip": "Mercredi 11 novembre : 1 914 kcal",
+          "date": "2026-11-11",
+          "empty": false
+        },
+        {
+          "label": "12",
+          "value": 1888.675,
+          "tooltip": "Jeudi 12 novembre : 1 889 kcal",
+          "date": "2026-11-12",
+          "empty": false
+        },
+        {
+          "label": "13",
+          "value": 2609.795,
+          "tooltip": "Vendredi 13 novembre : 2 610 kcal",
+          "date": "2026-11-13",
+          "empty": false
+        },
+        {
+          "label": "14",
+          "value": 0.0,
+          "tooltip": "Samedi 14 novembre : rien",
+          "date": "2026-11-14",
+          "empty": true
+        },
+        {
+          "label": "15",
+          "value": 1642.2250000000001,
+          "tooltip": "Dimanche 15 novembre : 1 642 kcal",
+          "date": "2026-11-15",
+          "empty": false
+        },
+        {
+          "label": "16",
+          "value": 2039.345,
+          "tooltip": "Lundi 16 novembre : 2 039 kcal",
+          "date": "2026-11-16",
+          "empty": false
+        },
+        {
+          "label": "17",
+          "value": 1326.27,
+          "tooltip": "Mardi 17 novembre : 1 326 kcal",
+          "date": "2026-11-17",
+          "empty": false
+        },
+        {
+          "label": "18",
+          "value": 1802.395,
+          "tooltip": "Mercredi 18 novembre : 1 802 kcal",
+          "date": "2026-11-18",
+          "empty": false
+        },
+        {
+          "label": "19",
+          "value": 1700.175,
+          "tooltip": "Jeudi 19 novembre : 1 700 kcal",
+          "date": "2026-11-19",
+          "empty": false
+        },
+        {
+          "label": "20",
+          "value": 2128.725,
+          "tooltip": "Vendredi 20 novembre : 2 129 kcal",
+          "date": "2026-11-20",
+          "empty": false
+        },
+        {
+          "label": "21",
+          "value": 1619.275,
+          "tooltip": "Samedi 21 novembre : 1 619 kcal",
+          "date": "2026-11-21",
+          "empty": false
+        },
+        {
+          "label": "22",
+          "value": 1934.175,
+          "tooltip": "Dimanche 22 novembre : 1 934 kcal",
+          "date": "2026-11-22",
+          "empty": false
+        },
+        {
+          "label": "23",
+          "value": 1959.795,
+          "tooltip": "Lundi 23 novembre : 1 960 kcal",
+          "date": "2026-11-23",
+          "empty": false
+        },
+        {
+          "label": "24",
+          "value": 0.0,
+          "tooltip": "Mardi 24 novembre : rien",
+          "date": "2026-11-24",
+          "empty": true
+        },
+        {
+          "label": "25",
+          "value": 1813.795,
+          "tooltip": "Mercredi 25 novembre : 1 814 kcal",
+          "date": "2026-11-25",
+          "empty": false
+        },
+        {
+          "label": "26",
+          "value": 1996.125,
+          "tooltip": "Jeudi 26 novembre : 1 996 kcal",
+          "date": "2026-11-26",
+          "empty": false
+        },
+        {
+          "label": "27",
+          "value": 1948.395,
+          "tooltip": "Vendredi 27 novembre : 1 948 kcal",
+          "date": "2026-11-27",
+          "empty": false
+        },
+        {
+          "label": "28",
+          "value": 0.0,
+          "tooltip": "Samedi 28 novembre : rien",
+          "date": "2026-11-28",
+          "empty": true
+        },
+        {
+          "label": "29",
+          "value": 1689.295,
+          "tooltip": "Dimanche 29 novembre : 1 689 kcal",
+          "date": "2026-11-29",
+          "empty": false
+        },
+        {
+          "label": "30",
+          "value": 0.0,
+          "tooltip": "Lundi 30 novembre : rien",
+          "date": "2026-11-30",
+          "empty": true
+        }
+      ],
+      "goal": 3000.0,
+      "kind": "bars",
+      "kinds": [
+        "bars",
+        "line",
+        "curve",
+        "area"
+      ],
+      "color": 1,
+      "unit": "kcal",
+      "decimals": 0,
+      "average": 1931.6303846153846
+    },
+    {
+      "title": "D'où viennent les calories (moyenne par jour)",
+      "bars": [
+        {
+          "label": "Protéines",
+          "value": 362.92953846153847,
+          "tooltip": "Protéines : 363 kcal, soit 20 %",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "Glucides",
+          "value": 1045.9626153846154,
+          "tooltip": "Glucides : 1 046 kcal, soit 57 %",
+          "date": null,
+          "empty": false
+        },
+        {
+          "label": "Lipides",
+          "value": 438.26365384615383,
+          "tooltip": "Lipides : 438 kcal, soit 24 %",
+          "date": null,
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "pie",
+      "kinds": [
+        "pie",
+        "bars"
+      ],
+      "color": 0,
+      "unit": "kcal",
+      "decimals": 0,
+      "average": null
+    },
+    {
+      "title": "Poids",
+      "bars": [
+        {
+          "label": "4/11",
+          "value": 78.1,
+          "tooltip": "4 novembre : 78,1 kg",
+          "date": "2026-11-04",
+          "empty": false
+        },
+        {
+          "label": "11/11",
+          "value": 78.0,
+          "tooltip": "11 novembre : 78,0 kg",
+          "date": "2026-11-11",
+          "empty": false
+        },
+        {
+          "label": "18/11",
+          "value": 77.9,
+          "tooltip": "18 novembre : 77,9 kg",
+          "date": "2026-11-18",
+          "empty": false
+        },
+        {
+          "label": "25/11",
+          "value": 77.7,
+          "tooltip": "25 novembre : 77,7 kg",
+          "date": "2026-11-25",
+          "empty": false
+        }
+      ],
+      "goal": null,
+      "kind": "curve",
+      "kinds": [
+        "curve",
+        "bars",
+        "line",
+        "area"
+      ],
+      "color": 6,
+      "unit": "kg",
+      "decimals": 1,
+      "average": 77.925
+    }
+  ],
+  "sections": [
+    {
+      "title": "Protéines, glucides, lipides",
+      "subtitle": "moyenne par jour noté, par rapport à l'objectif",
+      "rows": [
+        {
+          "label": "Protéines",
+          "value": "91 / 140 g",
+          "share": 0.64808846,
+          "note": "−6 % vs le mois d'avant",
+          "amount": null
+        },
+        {
+          "label": "Glucides",
+          "value": "261 / 230 g",
+          "share": 1.0,
+          "note": "+1 % vs le mois d'avant",
+          "amount": null
+        },
+        {
+          "label": "Lipides",
+          "value": "49 / 74 g",
+          "share": 0.6580535,
+          "note": "−14 % vs le mois d'avant",
+          "amount": null
+        }
+      ],
+      "color": 0,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Repères",
+      "subtitle": "ANSES, OMS",
+      "rows": [
+        {
+          "label": "Fibres",
+          "value": "29 g",
+          "share": null,
+          "note": "au moins 30 g · presque",
+          "amount": null
+        },
+        {
+          "label": "Sucres",
+          "value": "135 g",
+          "share": null,
+          "note": "au plus 50 g · trop",
+          "amount": null
+        },
+        {
+          "label": "Graisses saturées",
+          "value": "23 g",
+          "share": null,
+          "note": "au plus 20 g · presque",
+          "amount": null
+        },
+        {
+          "label": "Sel",
+          "value": "4,4 g",
+          "share": null,
+          "note": "au plus 5,0 g · bien",
+          "amount": null
+        }
+      ],
+      "color": 2,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Répartition par repas",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Petit-déjeuner",
+          "value": "801 kcal / jour",
+          "share": 0.41446057,
+          "note": "41 % des calories",
+          "amount": 800.584615384615
+        },
+        {
+          "label": "Déjeuner",
+          "value": "625 kcal / jour",
+          "share": 0.32342526,
+          "note": "32 % des calories",
+          "amount": 624.7380769230768
+        },
+        {
+          "label": "Dîner",
+          "value": "314 kcal / jour",
+          "share": 0.16260874,
+          "note": "16 % des calories",
+          "amount": 314.1
+        },
+        {
+          "label": "Collations",
+          "value": "192 kcal / jour",
+          "share": 0.09950542,
+          "note": "10 % des calories",
+          "amount": 192.20769230769216
+        }
+      ],
+      "color": 0,
+      "pie": true,
+      "other": null
+    },
+    {
+      "title": "Ce que tu manges le plus",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Pomme Chantecler, pulpe, crue",
+          "value": "42 fois",
+          "share": 1.0,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Lait fermenté ou spécialité laitière type yaourt, nature, au bifidus",
+          "value": "24 fois",
+          "share": 0.5714286,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Pain, baguette ou boule, au levain",
+          "value": "24 fois",
+          "share": 0.5714286,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Café au lait ou cappuccino au chocolat, poudre soluble",
+          "value": "23 fois",
+          "share": 0.54761904,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Boeuf aux carottes",
+          "value": "21 fois",
+          "share": 0.5,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Emmental ou emmenthal",
+          "value": "20 fois",
+          "share": 0.47619048,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Pâtes fraîches farcies (ex : raviolis, tortellinis), au fromage et aux légumes, préemballées, cuites",
+          "value": "15 fois",
+          "share": 0.35714287,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Brocoli, bouilli/cuit à l'eau, croquant",
+          "value": "13 fois",
+          "share": 0.30952382,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 5,
+      "pie": false,
+      "other": null
+    },
+    {
+      "title": "Ce qui apporte le plus de calories",
+      "subtitle": null,
+      "rows": [
+        {
+          "label": "Café au lait ou cappuccino au chocolat, poudre soluble",
+          "value": "13 869 kcal",
+          "share": 1.0,
+          "note": null,
+          "amount": 13869.0
+        },
+        {
+          "label": "Pâtes fraîches farcies (ex : raviolis, tortellinis), au fromage et aux légumes, préemballées, cuites",
+          "value": "6 570 kcal",
+          "share": 0.47371837,
+          "note": null,
+          "amount": 6570.0
+        },
+        {
+          "label": "Pain, baguette ou boule, au levain",
+          "value": "5 011 kcal",
+          "share": 0.3613238,
+          "note": null,
+          "amount": 5011.200000000003
+        },
+        {
+          "label": "Pomme Chantecler, pulpe, crue",
+          "value": "3 263 kcal",
+          "share": 0.23530175,
+          "note": null,
+          "amount": 3263.399999999998
+        },
+        {
+          "label": "Riz blanc étuvé, cuit, non salé",
+          "value": "3 212 kcal",
+          "share": 0.23159565,
+          "note": null,
+          "amount": 3212.0
+        },
+        {
+          "label": "Emmental ou emmenthal",
+          "value": "2 238 kcal",
+          "share": 0.16136707,
+          "note": null,
+          "amount": 2238.000000000001
+        }
+      ],
+      "color": 1,
+      "pie": true,
+      "other": 16058.79
+    },
+    {
+      "title": "Nouveaux aliments",
+      "subtitle": "5 jamais notés avant",
+      "rows": [
+        {
+          "label": "DjenKoumé2",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Poulet au gingembre et cardamome",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Foufou sauce claire",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Poulet au riz",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        },
+        {
+          "label": "Pad Thai",
+          "value": "",
+          "share": null,
+          "note": null,
+          "amount": null
+        }
+      ],
+      "color": 4,
+      "pie": false,
+      "other": null
+    }
+  ]
+}

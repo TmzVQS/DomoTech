@@ -51,13 +51,17 @@ class StatsParityTest {
         val zip = MoniVie.decrypt(File(data, "Moni-vie-2026-12-03_08h30.monivie").readBytes(), "motdepasse-test")
         val moni = MoniVie.read(zip, tmp, jdbc, zone)
         val files = refs.listFiles()!!.sortedBy { it.name }
-        assertEquals(48, files.size)
+        assertEquals(54, files.size)
+        // Journées incomplètes : objectif relevé comme dans le test Rust
+        val nutriHigh = nutri.copy(goals = nutri.goals.copy(kcal = 3000.0))
         for (f in files) {
             val (app, period, date) = Regex("""^(\w+)-(\w+)-(\d{4}-\d\d-\d\d)\.json$""").find(f.name)!!.destructured
             val p = Period.byId(period)
             val d = LocalDate.parse(date)
             val mine = when (app) {
                 "nutrifood" -> NutriFood.report(nutri, p, d, today)
+                "nutrifood_partiel" -> NutriFood.report(nutriHigh, p, d, today, keepPartial = false)
+                "nutrifood_garde" -> NutriFood.report(nutriHigh, p, d, today, keepPartial = true)
                 "melodyx" -> MeloDyx.report(melo, p, d, today)
                 else -> MoniVie.report(moni, p, d, today)
             }

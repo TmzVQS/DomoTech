@@ -214,7 +214,7 @@ class Sync(private val context: Context) {
      * Demande des statistiques (JSON brut) au premier ordinateur qui répond. Retrouve son adresse par
      * Bonjour si elle a changé. Les erreurs ont un message en français clair.
      */
-    suspend fun stats(source: String, period: String, date: String): String {
+    suspend fun stats(source: String, period: String, date: String, keepPartial: Boolean = false): String {
         val list = store.computers.value
         if (list.isEmpty()) throw IOException("Aucun ordinateur jumelé.")
         if (!Network.onWifi(context)) throw IOException("Le téléphone n'est pas sur le Wi-Fi de la maison.")
@@ -223,7 +223,7 @@ class Sync(private val context: Context) {
         var best: IOException? = null
         for (c in ordered) {
             try {
-                return statsFrom(c, source, period, date)
+                return statsFrom(c, source, period, date, keepPartial)
             } catch (e: IOException) {
                 // Une réponse de l'ordinateur (pas de sauvegarde, mot de passe…) passe avant « ne répond pas »
                 if (best == null || (best !is ServerError && e is ServerError)) best = e
@@ -232,12 +232,12 @@ class Sync(private val context: Context) {
         throw best ?: IOException("L'ordinateur ne répond pas.")
     }
 
-    private suspend fun statsFrom(c: Computer, source: String, period: String, date: String): String {
+    private suspend fun statsFrom(c: Computer, source: String, period: String, date: String, keepPartial: Boolean): String {
         val unreachable = if (store.computers.value.size > 1) "Aucun ordinateur ne répond : ils sont peut-être éteints ou en veille."
             else "L'ordinateur ne répond pas : il est peut-être éteint ou en veille."
         try {
             val a = api(c)
-            return a.stats(source, period, date).also { contact(c, a) }
+            return a.stats(source, period, date, keepPartial).also { contact(c, a) }
         } catch (e: ServerError) {
             // Ancienne version de l'Entrepôt sur l'ordinateur : pas encore de statistiques à donner
             if (e.code == 404 && e.message == Errors.forCode(404, null))
@@ -249,7 +249,7 @@ class Sync(private val context: Context) {
             if (!discover(c)) throw IOException(unreachable)
             try {
                 val a = api(c)
-                return a.stats(source, period, date).also { contact(c, a) }
+                return a.stats(source, period, date, keepPartial).also { contact(c, a) }
             } catch (e2: ServerError) {
                 throw e2
             } catch (e2: IOException) {

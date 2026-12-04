@@ -149,13 +149,15 @@ fun StatsScreen(app: EntrepotApp, nav: StatsNav = rememberStatsNav(), onBack: ((
     // Dessins choisis (gardés d'une fois sur l'autre)
     val kinds = remember { mutableStateMapOf<String, ChartKind>() }
     val revision by app.store.revision.collectAsStateWithLifecycle()
+    // NutriFood : journées incomplètes comptées dans les moyennes (non par défaut)
+    var keepPartial by remember { mutableStateOf(app.store.keepPartial) }
     val computers by app.store.computers.collectAsStateWithLifecycle()
 
     // Autre appli ou autre période (« Voir le détail ») : retour en haut, pour voir ce qui a changé
     val scroll = rememberScrollState()
     LaunchedEffect(sourceId, periodId, anchorText) { scroll.animateScrollTo(0) }
 
-    LaunchedEffect(sourceId, periodId, anchorText, reload, revision) {
+    LaunchedEffect(sourceId, periodId, anchorText, reload, revision, keepPartial) {
         loading = true
         error = null
         needPassword = null
@@ -164,7 +166,7 @@ fun StatsScreen(app: EntrepotApp, nav: StatsNav = rememberStatsNav(), onBack: ((
         local = hasLocal
         if (hasLocal) {
             try {
-                page = app.localStats.page(source, period, anchor, sessionPassword ?: app.secret.moniviePassword)
+                page = app.localStats.page(source, period, anchor, sessionPassword ?: app.secret.moniviePassword, keepPartial)
             } catch (e: LocalStats.NeedPassword) {
                 page = null
                 needPassword = e.wrong
@@ -175,11 +177,12 @@ fun StatsScreen(app: EntrepotApp, nav: StatsNav = rememberStatsNav(), onBack: ((
             }
         } else if (app.store.computers.value.isNotEmpty()) {
             // Pas de sauvegarde sur le téléphone : on demande à l'ordinateur (copie gardée pour l'hors-ligne)
-            page = cache.load(source.id, period, anchor.toString())
+            val cacheId = source.id + if (keepPartial && source.id == "nutrifood") "-incompletes" else ""
+            page = cache.load(cacheId, period, anchor.toString())
             try {
-                val text = app.sync.stats(source.id, period.id, anchor.toString())
+                val text = app.sync.stats(source.id, period.id, anchor.toString(), keepPartial)
                 page = StatsJson.parse(text, System.currentTimeMillis())
-                cache.save(source.id, period, anchor.toString(), text)
+                cache.save(cacheId, period, anchor.toString(), text)
             } catch (e: IOException) {
                 error = e.message ?: "L'ordinateur ne répond pas."
             } catch (e: org.json.JSONException) {
@@ -241,6 +244,17 @@ fun StatsScreen(app: EntrepotApp, nav: StatsNav = rememberStatsNav(), onBack: ((
             }
             if (to < today) {
                 TextButton(onClick = { anchorText = today.toString() }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Revenir à aujourd'hui") }
+            }
+            if (source.id == "nutrifood" && period != Period.DAY) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { keepPartial = !keepPartial; app.store.keepPartial = keepPartial }
+                    .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(keepPartial, { keepPartial = it; app.store.keepPartial = it })
+                    Column(Modifier.weight(1f)) {
+                        Text("Compter les journées incomplètes", fontSize = 14.sp)
+                        Text("Une journée sous la moitié de l'objectif est sans doute notée à moitié : par défaut, elle n'entre pas dans les moyennes.",
+                            fontSize = 12.sp, color = c.onSurfaceVariant)
+                    }
+                }
             }
 
             error?.let { msg ->

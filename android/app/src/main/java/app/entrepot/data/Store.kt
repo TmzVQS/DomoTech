@@ -125,6 +125,11 @@ class Store(private val context: Context) {
 
     fun setChartKind(title: String, kind: String) = sp.edit().putString("graphe_$title", kind).apply()
 
+    /** NutriFood : compter les journées incomplètes dans les moyennes (non par défaut). */
+    var keepPartial: Boolean
+        get() = sp.getBoolean("journees_incompletes", false)
+        set(v) = sp.edit().putBoolean("journees_incompletes", v).apply()
+
     // ------------------------------------------------------------ dossiers
 
     fun folder(s: Source): Uri? = sp.getString("dossier_${s.id}", null)?.let(Uri::parse)

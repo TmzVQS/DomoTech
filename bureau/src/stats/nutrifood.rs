@@ -118,9 +118,15 @@ struct PeriodNumbers {
     kcal_by_meal: [f64; 4],
     distinct: usize,
     recipes: usize,
+    /// Journées incomplètes (moins de la moitié de l'objectif, aujourd'hui exclu : il n'est pas fini)
+    partial: Vec<NaiveDate>,
 }
 
-fn numbers(d: &Data, from: NaiveDate, to: NaiveDate, today: NaiveDate) -> PeriodNumbers {
+/// Une journée sous la moitié de l'objectif de calories est sans doute notée à moitié (repas oublié).
+pub const PARTIAL_SHARE: f64 = 0.5;
+
+/// [skip_partial] : les journées incomplètes ne comptent pas dans les moyennes (sauf si toutes le sont).
+fn numbers(d: &Data, from: NaiveDate, to: NaiveDate, today: NaiveDate, skip_partial: bool) -> PeriodNumbers {
     let end = to.min(today);
     let mut by_day: BTreeMap<NaiveDate, Nutrients> = BTreeMap::new();
     let mut kcal_by_meal = [0.0; 4];
@@ -136,6 +142,11 @@ fn numbers(d: &Data, from: NaiveDate, to: NaiveDate, today: NaiveDate) -> Period
         }
     }
     by_day.retain(|_, n| n.kcal.unwrap_or(0.0) > 0.0);
+    let logged = by_day.len();
+    let partial: Vec<NaiveDate> = by_day.iter().filter(|(day, n)| **day < today && n.kcal.unwrap_or(0.0) < d.goals.kcal * PARTIAL_SHARE).map(|(day, _)| *day).collect();
+    if skip_partial && partial.len() < logged {
+        by_day.retain(|day, _| !partial.contains(day));
+    }
     let n = by_day.len();
     let avg_of = |sel: fn(&Nutrients) -> Option<f64>| -> Option<f64> {
         if n == 0 || by_day.values().all(|x| sel(x).is_none()) { None } else { Some(by_day.values().map(|x| sel(x).unwrap_or(0.0)).sum::<f64>() / n as f64) }
@@ -151,14 +162,16 @@ fn numbers(d: &Data, from: NaiveDate, to: NaiveDate, today: NaiveDate) -> Period
         salt: avg_of(|x| x.salt),
     };
     let days = if end < from { 0 } else { (end - from).num_days() as usize + 1 };
-    PeriodNumbers { logged: n, days, avg, by_day, kcal_by_meal, distinct: names.len(), recipes }
+    PeriodNumbers { logged, days, avg, by_day, kcal_by_meal, distinct: names.len(), recipes, partial }
 }
 
-pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate) -> Report {
+/// [keep_partial] : compter aussi les journées incomplètes dans les moyennes (réglage).
+pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate, keep_partial: bool) -> Report {
     let (from, to) = period.range(anchor);
     let (pf, pt) = period.range(period.shift(anchor, -1));
-    let cur = numbers(d, from, to, today);
-    let prev = numbers(d, pf, pt, today);
+    let skip = !keep_partial && period != Period::Day;
+    let cur = numbers(d, from, to, today, skip);
+    let prev = numbers(d, pf, pt, today, skip);
     let g = &d.goals;
     let per_day = if period == Period::Day { "" } else { " / jour" };
     let mut r = Report::default();
@@ -180,6 +193,16 @@ pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate) -> 
     // Récapitulatif
     if period != Period::Day {
         r.recap.push(format!("Noté {} jour{} sur {} ({} %).", cur.logged, if cur.logged > 1 { "s" } else { "" }, cur.days, (100 * cur.logged) / cur.days.max(1)));
+        let p = cur.partial.len();
+        if p > 0 {
+            let s = if p > 1 { "s" } else { "" };
+            let mut days: Vec<String> = cur.partial.iter().take(5).map(|d| format!("{} {}", d.day(), month_short(d.month()))).collect();
+            if p > 5 {
+                days.push("…".into());
+            }
+            let counted = if !skip || p == cur.logged { format!("comptée{s} quand même dans les moyennes") } else { format!("pas comptée{s} dans les moyennes") };
+            r.recap.push(format!("{p} journée{s} incomplète{s}, sous la moitié de l'objectif ({}) : {counted}.", days.join(", ")));
+        }
     }
     if let Some(k) = cur.avg.kcal {
         let ch = change(cur.avg.kcal, prev.avg.kcal).filter(|c| c.abs() >= 0.03);
@@ -220,7 +243,7 @@ pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate) -> 
 
     // Graphique des calories
     if period != Period::Day {
-        let all = numbers(d, from, to, today);
+        let all = numbers(d, from, to, today, false);
         r.charts.push(
             Chart::series(
                 if period == Period::Year { "Calories : moyenne par jour, mois par mois" } else { "Calories jour par jour" },
@@ -358,17 +381,17 @@ mod tests {
         assert_eq!(d.goals.kcal, 2210.0);
         assert!(!d.weights.is_empty());
         let today = NaiveDate::from_ymd_opt(2026, 12, 3).unwrap();
-        let r = report(&d, Period::Month, NaiveDate::from_ymd_opt(2026, 11, 15).unwrap(), today);
+        let r = report(&d, Period::Month, NaiveDate::from_ymd_opt(2026, 11, 15).unwrap(), today, false);
         assert_eq!(r.charts[0].bars.len(), 30);
         assert!(r.recap[0].starts_with("Noté 2"), "{:?}", r.recap);
         assert!(r.kpis[0].delta.is_some());
-        let y = report(&d, Period::Year, today, today);
+        let y = report(&d, Period::Year, today, today, false);
         assert_eq!(y.charts[0].bars.len(), 12);
         assert!(y.charts[0].bars[11].value > 0.0 && y.charts[0].bars[0].empty);
         assert!(parse(r#"{"type":"autre"}"#).is_err());
         assert_eq!(food_name("Tajine (×1,5)"), "Tajine");
         // Rien noté : un seul message
-        let empty = report(&d, Period::Week, NaiveDate::from_ymd_opt(2026, 1, 5).unwrap(), today);
+        let empty = report(&d, Period::Week, NaiveDate::from_ymd_opt(2026, 1, 5).unwrap(), today, false);
         assert_eq!(empty.recap, vec!["Rien de noté sur cette période.".to_string()]);
     }
 }

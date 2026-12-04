@@ -47,12 +47,12 @@ class LocalStats(private val context: Context, private val store: Store) {
     }
 
     /** Rapport de [s] pour la période qui contient [anchor]. */
-    suspend fun page(s: Source, period: Period, anchor: LocalDate, password: String?): StatsPage = withContext(Dispatchers.Default) {
+    suspend fun page(s: Source, period: Period, anchor: LocalDate, password: String?, keepPartial: Boolean = false): StatsPage = withContext(Dispatchers.Default) {
         val f = latest(s) ?: throw NoBackup()
         val data = load(s, f, password)
         val today = LocalDate.now()
         val report: Report = when (data) {
-            is NutriFood.Data -> NutriFood.report(data, period, anchor, today)
+            is NutriFood.Data -> NutriFood.report(data, period, anchor, today, keepPartial)
             is MeloDyx.Data -> MeloDyx.report(data, period, anchor, today)
             is MoniVie.Data -> MoniVie.report(data, period, anchor, today)
             else -> error("données inconnues")

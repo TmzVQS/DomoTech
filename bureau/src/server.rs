@@ -84,6 +84,8 @@ struct StatsQuery {
     periode: Option<String>,
     /// AAAA-MM-JJ : un jour de la période voulue (aujourd'hui par défaut)
     date: Option<String>,
+    /// NutriFood : « oui » pour compter les journées incomplètes dans les moyennes
+    incompletes: Option<String>,
 }
 
 /// Statistiques d'une appli pour une période, calculées comme dans la fenêtre de l'ordinateur.
@@ -93,8 +95,9 @@ async fn stats(State(ctx): State<Ctx>, Path(source): Path<String>, Query(q): Que
     let today = chrono::Local::now().date_naive();
     let period = q.periode.as_deref().and_then(Period::from_id).unwrap_or(Period::Week);
     let anchor = q.date.as_deref().and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()).unwrap_or(today).min(today);
+    let keep_partial = q.incompletes.as_deref() == Some("oui");
     let store = ctx.store.clone();
-    let result = tokio::task::spawn_blocking(move || crate::datasets::latest(&store, src).map(|(data, file)| (crate::datasets::report(&data, period, anchor, today), file))).await;
+    let result = tokio::task::spawn_blocking(move || crate::datasets::latest(&store, src).map(|(data, file)| (crate::datasets::report(&data, period, anchor, today, keep_partial), file))).await;
     match result {
         Ok(Ok((report, file))) => {
             let (from, to) = period.range(anchor);

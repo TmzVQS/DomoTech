@@ -70,9 +70,13 @@ object NutriFood {
     }
 
     private class Numbers(val logged: Int, val days: Int, val avg: Nutrients, val byDay: TreeMap<LocalDate, Nutrients>,
-        val kcalByMeal: DoubleArray, val distinct: Int, val recipes: Int)
+        val kcalByMeal: DoubleArray, val distinct: Int, val recipes: Int, val partial: List<LocalDate>)
 
-    private fun numbers(d: Data, from: LocalDate, to: LocalDate, today: LocalDate): Numbers {
+    /** Une journée sous la moitié de l'objectif de calories est sans doute notée à moitié (repas oublié). */
+    const val PARTIAL_SHARE = 0.5
+
+    /** [skipPartial] : les journées incomplètes ne comptent pas dans les moyennes (sauf si toutes le sont). */
+    private fun numbers(d: Data, from: LocalDate, to: LocalDate, today: LocalDate, skipPartial: Boolean): Numbers {
         val end = minOf(to, today)
         val byDay = TreeMap<LocalDate, Nutrients>()
         val kcalByMeal = DoubleArray(4)
@@ -86,19 +90,24 @@ object NutriFood {
             if (e.recipe) recipes++
         }
         byDay.entries.removeIf { (it.value.kcal ?: 0.0) <= 0.0 }
+        val logged = byDay.size
+        val partial = byDay.filter { (day, n) -> day.isBefore(today) && (n.kcal ?: 0.0) < d.goals.kcal * PARTIAL_SHARE }.keys.toList()
+        if (skipPartial && partial.size < logged) partial.forEach { byDay.remove(it) }
         val n = byDay.size
         fun avgOf(sel: (Nutrients) -> Double?): Double? =
             if (n == 0 || byDay.values.all { sel(it) == null }) null else byDay.values.sumOf { sel(it) ?: 0.0 } / n
         val avg = Nutrients(avgOf { it.kcal }, avgOf { it.proteins }, avgOf { it.carbs }, avgOf { it.sugars }, avgOf { it.fat },
             avgOf { it.saturated }, avgOf { it.fiber }, avgOf { it.salt })
-        return Numbers(n, daysBetween(from, end), avg, byDay, kcalByMeal, names.size, recipes)
+        return Numbers(logged, daysBetween(from, end), avg, byDay, kcalByMeal, names.size, recipes, partial)
     }
 
-    fun report(d: Data, period: Period, anchor: LocalDate, today: LocalDate): Report {
+    /** [keepPartial] : compter aussi les journées incomplètes dans les moyennes (réglage). */
+    fun report(d: Data, period: Period, anchor: LocalDate, today: LocalDate, keepPartial: Boolean = false): Report {
         val (from, to) = period.range(anchor)
         val (pf, pt) = period.range(period.shift(anchor, -1))
-        val cur = numbers(d, from, to, today)
-        val prev = numbers(d, pf, pt, today)
+        val skip = !keepPartial && period != Period.DAY
+        val cur = numbers(d, from, to, today, skip)
+        val prev = numbers(d, pf, pt, today, skip)
         val g = d.goals
         val perDay = if (period == Period.DAY) "" else " / jour"
         val recap = ArrayList<String>()
@@ -117,6 +126,14 @@ object NutriFood {
 
         if (period != Period.DAY) {
             recap += "Noté ${cur.logged} jour${plural(cur.logged)} sur ${cur.days} (${(100 * cur.logged) / maxOf(cur.days, 1)} %)."
+            val p = cur.partial.size
+            if (p > 0) {
+                val s = plural(p)
+                val days = cur.partial.take(5).map { "${it.dayOfMonth} ${monthShort(it.monthValue)}" }.toMutableList()
+                if (p > 5) days += "…"
+                val counted = if (!skip || p == cur.logged) "comptée$s quand même dans les moyennes" else "pas comptée$s dans les moyennes"
+                recap += "$p journée$s incomplète$s, sous la moitié de l'objectif (${days.joinToString(", ")}) : $counted."
+            }
         }
         cur.avg.kcal?.let { k ->
             val ch = change(cur.avg.kcal, prev.avg.kcal)?.takeIf { abs(it) >= 0.03 }
@@ -148,7 +165,7 @@ object NutriFood {
         }
 
         if (period != Period.DAY) {
-            val all = numbers(d, from, to, today)
+            val all = numbers(d, from, to, today, false)
             charts += series(if (period == Period.YEAR) "Calories : moyenne par jour, mois par mois" else "Calories jour par jour",
                 dayBars(period, from, to, today, { all.byDay[it]?.kcal }, "kcal", 0), ChartKind.BARS, Color.ORANGE, "kcal", 0).copy(goal = g.kcal)
         }

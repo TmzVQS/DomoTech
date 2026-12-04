@@ -63,6 +63,8 @@ struct StatsView {
 }
 
 pub struct EntrepotApp {
+    /// NutriFood : compter les journées incomplètes dans les moyennes (non par défaut)
+    keep_partial: bool,
     page: Page,
     store: Store,
     shared: Arc<Shared>,
@@ -179,7 +181,9 @@ impl EntrepotApp {
                 let period = match p.as_str() { "jour" => Period::Day, "mois" => Period::Month, "annee" => Period::Year, _ => Period::Week };
                 views.values_mut().for_each(|v| v.period = period);
             }
+        let keep_partial = cc.storage.and_then(|st| st.get_string(PARTIAL_KEY)).is_some_and(|v| v == "oui");
         let mut app = EntrepotApp {
+            keep_partial,
             page: start.unwrap_or(if never { Page::Pair } else { Page::Home }),
             store,
             shared,
@@ -504,12 +508,18 @@ impl EntrepotApp {
                 look::subtitle(ui, &format!("D'après la dernière sauvegarde reçue : {file}"));
                 ui.add_space(16.0);
                 self.period_bar(ui, src);
+                if src == Source::NutriFood {
+                    ui.add_space(8.0);
+                    ui.checkbox(&mut self.keep_partial, "Compter les journées incomplètes dans les moyennes")
+                        .on_hover_text("Une journée sous la moitié de l'objectif de calories est sans doute notée à moitié (repas oublié). Par défaut, elle n'est pas comptée dans les moyennes, pour qu'elles restent justes.");
+                }
                 ui.add_space(16.0);
                 let today = Local::now().date_naive();
+                let keep_partial = self.keep_partial;
                 let view = self.views.get_mut(&src).unwrap();
-                let key = (view.period, view.anchor, file.clone());
+                let key = (view.period, view.anchor, format!("{file}|{keep_partial}"));
                 if view.cached.as_ref().map(|c| &c.0) != Some(&key) {
-                    let report = crate::datasets::report(&data, view.period, view.anchor, today);
+                    let report = crate::datasets::report(&data, view.period, view.anchor, today, keep_partial);
                     view.cached = Some((key, report));
                 }
                 let report = view.cached.as_ref().unwrap().1.clone();
@@ -889,6 +899,7 @@ impl EntrepotApp {
 }
 
 const KINDS_KEY: &str = "dessins-graphiques";
+const PARTIAL_KEY: &str = "journees-incompletes";
 
 impl eframe::App for EntrepotApp {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
@@ -896,6 +907,7 @@ impl eframe::App for EntrepotApp {
         if let Ok(t) = serde_json::to_string(&all) {
             storage.set_string(KINDS_KEY, t);
         }
+        storage.set_string(PARTIAL_KEY, if self.keep_partial { "oui" } else { "non" }.into());
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
