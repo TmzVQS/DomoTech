@@ -968,7 +968,7 @@ pub fn open_path(p: &std::path::Path) {
     let _ = std::process::Command::new(cmd).arg(p).spawn();
 }
 
-/// Icône de la barre de menus : une boîte avec une flèche (en noir, « modèle » sur Mac).
+/// Icône de la barre de menus : un entrepôt (en noir, « modèle » sur Mac).
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 fn tray_image() -> tray_icon::Icon {
     let n = 36usize;
@@ -990,12 +990,15 @@ fn tray_image() -> tray_icon::Icon {
             }
         }
     };
-    line(6.0, 17.0, 6.0, 26.0);
-    line(6.0, 26.0, 26.0, 26.0);
-    line(26.0, 26.0, 26.0, 17.0);
-    line(16.0, 4.0, 16.0, 20.0);
-    line(10.0, 14.0, 16.0, 20.0);
-    line(22.0, 14.0, 16.0, 20.0);
+    line(3.0, 13.0, 16.0, 6.0); // toit
+    line(16.0, 6.0, 29.0, 13.0);
+    line(6.0, 12.0, 6.0, 27.0); // murs
+    line(6.0, 27.0, 26.0, 27.0);
+    line(26.0, 27.0, 26.0, 12.0);
+    line(11.0, 27.0, 11.0, 18.0); // porte à rideau
+    line(11.0, 18.0, 21.0, 18.0);
+    line(21.0, 18.0, 21.0, 27.0);
+    line(11.0, 22.5, 21.0, 22.5);
     tray_icon::Icon::from_rgba(px, n as u32, n as u32).expect("icône")
 }
 
