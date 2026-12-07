@@ -126,6 +126,20 @@ class Api(private val context: Context, private val computer: Computer, private 
         }
     }
 
+    /** Une sauvegarde gardée sur l'ordinateur (`GET /v1/fichier/{source}/{nom}`), vérifiée (SHA-256). */
+    suspend fun download(source: String, name: String): ByteArray = withContext(Dispatchers.IO) {
+        anyHost { h ->
+            val path = "/v1/fichier/$source/" + java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+            http.newCall(request(h, path).build()).execute().use { r ->
+                if (!r.isSuccessful) throw ServerError(r.code, Errors.forCode(r.code, message(r.body.string())))
+                val data = r.body.bytes()
+                val sha = java.security.MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+                if (r.header("x-sha256")?.lowercase()?.let { it != sha } == true) throw IOException("Fichier abîmé pendant le transfert")
+                data
+            }
+        }
+    }
+
     /** Statistiques d'une appli pour une période (`GET /v1/stats/{source}`), en JSON brut. */
     suspend fun stats(source: String, period: String, date: String, keepPartial: Boolean = false): String = withContext(Dispatchers.IO) {
         anyHost { h ->

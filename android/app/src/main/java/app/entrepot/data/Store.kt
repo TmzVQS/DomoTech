@@ -16,7 +16,7 @@ class Store(private val context: Context) {
     private val _revision = MutableStateFlow(0)
     /** Change à chaque modification (les écrans relisent). */
     val revision: StateFlow<Int> = _revision.asStateFlow()
-    private fun changed() { _revision.value++ }
+    fun changed() { _revision.value++ }
 
     init { migrateSingleComputer() }
 

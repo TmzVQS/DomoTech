@@ -12,6 +12,9 @@ enum class Source(val id: String, val label: String, val example: String, val wh
     NUTRIFOOD("nutrifood", "NutriFood", "Nutrifood-2026-12-03.json", "NutriFood › Plus › Sauvegarde",
         Regex("""^Nutrifood-.*\.json$""", RegexOption.IGNORE_CASE));
 
+    /** Nombre de sauvegardes que l'appli garde elle-même dans son dossier (les plus anciennes sont effacées). */
+    val keeps: Int get() = if (this == NUTRIFOOD) 14 else 7
+
     /** Ce fichier est-il une sauvegarde de cette appli ? (les fichiers en cours d'écriture sont ignorés) */
     fun accepts(name: String): Boolean = pattern.matches(name) && !name.startsWith(".")
 

@@ -67,6 +67,19 @@ object Tidy {
         return listOf(String.format(Locale.ROOT, "%04d", d.year), String.format(Locale.ROOT, "%02d - %s", d.monthValue, MONTHS[d.monthValue - 1]), week)
     }
 
+    /**
+     * Écrit une sauvegarde (renvoyée par l'ordinateur) dans le dossier choisi, rangée dans la semaine de sa date.
+     * Faux si le dossier n'est pas modifiable.
+     */
+    fun place(context: Context, folder: Uri, name: String, data: ByteArray): Boolean = runCatching {
+        val t = Tree(context, folder)
+        val dir = t.dirFor(dateIn(name) ?: LocalDate.now())
+        val mime = if (name.endsWith(".json", true)) "application/json" else "application/octet-stream"
+        val dest = DocumentsContract.createDocument(t.r, t.doc(dir), mime, name) ?: return false
+        t.r.openOutputStream(dest, "w")!!.use { it.write(data) }
+        true
+    }.getOrDefault(false)
+
     fun dateIn(name: String): LocalDate? = Regex("""\d{4}-\d{2}-\d{2}""").find(name)?.value?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
 
     /** Range ce qui peut l'être ; renvoie le nombre de fichiers déplacés. */

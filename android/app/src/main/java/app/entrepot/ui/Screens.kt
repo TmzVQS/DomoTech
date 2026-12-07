@@ -478,6 +478,25 @@ internal fun FolderRow(app: EntrepotApp, s: Source) {
             else -> "${files.size} sauvegarde${if (files.size > 1) "s" else ""} trouvée${if (files.size > 1) "s" else ""}" to good()
         }
         Text(text, fontSize = 13.5.sp, color = color, modifier = Modifier.padding(start = 50.dp, top = 6.dp))
+        val computers by store.computers.collectAsStateWithLifecycle()
+        val writable = remember(revision, folder) { folder != null && store.canTidy(s) }
+        if (folder != null && files != null && writable && computers.isNotEmpty()) {
+            val scope = rememberCoroutineScope()
+            var busy by remember { mutableStateOf(false) }
+            var result by remember { mutableStateOf<String?>(null) }
+            TextButton(enabled = !busy, modifier = Modifier.padding(start = 38.dp), onClick = {
+                busy = true; result = null
+                scope.launch {
+                    result = try {
+                        val n = app.sync.recover(s)
+                        if (n == 0) "Rien ne manque : les sauvegardes récentes sont déjà sur le téléphone."
+                        else "$n sauvegarde${if (n > 1) "s" else ""} récupérée${if (n > 1) "s" else ""} depuis l'ordinateur."
+                    } catch (e: java.io.IOException) { e.message ?: "L'ordinateur ne répond pas." }
+                    busy = false
+                }
+            }) { Text(if (busy) "Récupération…" else "Récupérer depuis l'ordinateur") }
+            result?.let { Text(it, fontSize = 12.5.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 50.dp)) }
+        }
         if (folder != null && files != null && !remember(revision, folder) { store.canTidy(s) })
             Text("Touche « Changer » et choisis à nouveau ce dossier : Entrepôt pourra alors ranger les sauvegardes égarées (par année, mois et semaine).",
                 fontSize = 12.5.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 50.dp, top = 4.dp))

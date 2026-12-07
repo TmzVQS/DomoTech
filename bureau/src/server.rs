@@ -31,6 +31,7 @@ pub fn router(ctx: Ctx) -> Router {
     Router::new()
         .route("/v1/etat", get(etat))
         .route("/v1/inventaire/{source}", get(inventaire))
+        .route("/v1/fichier/{source}/{nom}", get(fichier))
         .route("/v1/stats/{source}", get(stats))
         .route("/v1/depot/{source}/{nom}", put(depot))
         .route_layer(middleware::from_fn_with_state(ctx.clone(), auth))
@@ -76,6 +77,25 @@ async fn inventaire(State(ctx): State<Ctx>, Path(source): Path<String>) -> Respo
     let store = ctx.store.clone();
     let inv = tokio::task::spawn_blocking(move || store.inventory(s)).await.unwrap_or_default();
     Json(inv).into_response()
+}
+
+/// Une sauvegarde gardée sur l'ordinateur, renvoyée au téléphone (s'il l'a perdue).
+async fn fichier(State(ctx): State<Ctx>, Path((source, nom)): Path<(String, String)>) -> Response {
+    let Some(s) = Source::from_id(&source) else { return err(StatusCode::NOT_FOUND, "Appli inconnue") };
+    let Some(name) = safe_name(&nom) else { return err(StatusCode::BAD_REQUEST, "Nom de fichier refusé") };
+    let store = ctx.store.clone();
+    let found = tokio::task::spawn_blocking(move || {
+        let p = store.files(s).into_iter().find(|p| p.file_name().is_some_and(|f| f.to_string_lossy() == name))?;
+        let data = std::fs::read(&p).ok()?;
+        Some((sha256_hex(&data), data))
+    }).await.ok().flatten();
+    match found {
+        Some((sha, data)) => {
+            ctx.shared.log(format!("{} : sauvegarde renvoyée au téléphone ({nom})", s.label()));
+            ([("content-type", "application/octet-stream".to_string()), ("x-sha256", sha)], data).into_response()
+        }
+        None => err(StatusCode::NOT_FOUND, "Cette sauvegarde n'est pas sur l'ordinateur"),
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -327,6 +347,27 @@ mod tests {
         assert!(v["derniersDepots"]["nutrifood"]["nom"].is_string());
         assert!(c.shared.state.lock().unwrap().journal.len() >= 3);
         assert!(c.shared.state.lock().unwrap().phone_seen.is_some());
+    }
+
+    #[tokio::test]
+    async fn sends_back_a_backup() {
+        let tmp = tempfile::tempdir().unwrap();
+        let c = ctx(tmp.path());
+        let app = router(c.clone());
+        c.store.put_bytes(Source::NutriFood, "Nutrifood-2026-12-01.json", b"{\"type\":\"nutrifood-sauvegarde\"}", None).unwrap();
+        let get = |path: &str, token: &str| Request::get(path).header("authorization", format!("Bearer {token}")).body(Body::empty()).unwrap();
+        assert_eq!(app.clone().oneshot(get("/v1/fichier/nutrifood/Nutrifood-2026-12-01.json", "faux")).await.unwrap().status(), StatusCode::UNAUTHORIZED);
+        let res = app.clone().oneshot(get("/v1/fichier/nutrifood/Nutrifood-2026-12-01.json", "secret")).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let sha = res.headers()["x-sha256"].to_str().unwrap().to_string();
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        assert_eq!(sha, sha256_hex(&body));
+        assert!(body.starts_with(b"{\"type\""));
+        // Absent, ou nom dangereux : refusé
+        let (code, _) = call(&app, get("/v1/fichier/nutrifood/Nutrifood-2020-01-01.json", "secret")).await;
+        assert_eq!(code, StatusCode::NOT_FOUND);
+        let (code, _) = call(&app, get("/v1/fichier/nutrifood/..%2F..%2Fsecret", "secret")).await;
+        assert!(code == StatusCode::BAD_REQUEST || code == StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]

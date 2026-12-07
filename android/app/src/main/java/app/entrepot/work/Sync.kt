@@ -14,6 +14,8 @@ import app.entrepot.net.Api
 import app.entrepot.net.Discovery
 import app.entrepot.net.Network
 import app.entrepot.net.ServerError
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -256,5 +258,39 @@ class Sync(private val context: Context) {
                 throw IOException(unreachable)
             }
         }
+    }
+
+    /**
+     * Renvoie sur le téléphone les sauvegardes récentes de [s] qui y manquent (téléphone changé, fichiers
+     * effacés…), parmi les [Source.keeps] plus récentes de l'ordinateur : l'appli effacerait les plus
+     * anciennes de toute façon. Renvoie le nombre de fichiers récupérés.
+     */
+    suspend fun recover(s: Source): Int = withContext(Dispatchers.IO) {
+        val folder = store.folder(s) ?: throw IOException("Choisis d'abord le dossier de ${s.label}.")
+        val here = store.files(s)?.map { it.name.lowercase() }?.toSet() ?: throw IOException("Dossier inaccessible : choisis-le à nouveau.")
+        val list = store.computers.value
+        if (list.isEmpty()) throw IOException("Aucun ordinateur jumelé.")
+        if (!Network.onWifi(context)) throw IOException("Le téléphone n'est pas sur le Wi-Fi de la maison.")
+        var last: IOException? = null
+        for (c in list.sortedByDescending { store.auto(it.fingerprint) }) {
+            try {
+                var a = api(c)
+                val remote = try { a.inventory(s.id) } catch (e: IOException) {
+                    if (e is ServerError || !discover(c)) throw e
+                    a = api(c); a.inventory(s.id)
+                }
+                val recent = remote.filter { s.accepts(it.name) }.sortedByDescending { Tidy.dateIn(it.name) ?: java.time.LocalDate.MIN }.take(s.keeps)
+                var n = 0
+                for (f in recent.filter { it.name.lowercase() !in here }) {
+                    val data = a.download(s.id, f.name)
+                    if (!Tidy.place(context, folder, f.name, data)) throw IOException("Entrepôt ne peut pas écrire dans ce dossier : touche « Changer » et choisis-le à nouveau.")
+                    n++
+                }
+                contact(c, a)
+                if (n > 0) { store.log("${s.label} : $n sauvegarde${if (n > 1) "s" else ""} récupérée${if (n > 1) "s" else ""} depuis ${c.name}"); store.changed() }
+                return@withContext n
+            } catch (e: IOException) { last = e }
+        }
+        throw last ?: IOException("L'ordinateur ne répond pas.")
     }
 }
