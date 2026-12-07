@@ -28,11 +28,10 @@ pub fn friendly_name() -> String {
         }
     }
     #[cfg(target_os = "windows")]
-    if let Ok(n) = std::env::var("COMPUTERNAME") {
-        if !n.is_empty() {
+    if let Ok(n) = std::env::var("COMPUTERNAME")
+        && !n.is_empty() {
             return n;
         }
-    }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         // Linux : le « joli nom » choisi pour la machine (/etc/machine-info), s'il y en a un
@@ -216,7 +215,7 @@ pub fn keep_awake_after_wake(wake: Arc<RwLock<Option<String>>>, shared: Arc<Shar
             let on = wake.read().unwrap().is_some() && crate::system::in_wake_window(chrono::Local::now().time());
             match (on, guard.is_some()) {
                 (true, false) => {
-                    guard = keepawake::Builder::default().idle(true).reason("Réveil programmé : réception des sauvegardes").app_name("Entrepôt MacDroid").create().ok();
+                    guard = keepawake::Builder::default().idle(true).reason("Réveil programmé : réception des sauvegardes").app_name("DomoTech").create().ok();
                     shared.log("Réveil de la nuit : l'ordinateur reste éveillé quelques minutes pour recevoir");
                 }
                 (false, true) => guard = None,

@@ -1,8 +1,11 @@
-# Entrepôt MacDroid : notes pour Claude
+# DomoTech (anciennement Entrepôt MacDroid) : notes pour Claude
 
 - Lire d'abord `docs/CONCEPTION.md` : c'est la référence. Les décisions qu'il
   contient ont été validées par l'utilisateur et ne sont pas à rediscuter.
-- Dépôt **public** TmzVQS/EntrepotMacDroid (étiquette `android` pour Dépôt). Conception
+- Depuis 1.0.13 (2026-12-07) l'appli s'appelle **DomoTech** et réunit Dépôt (onglet Apps, code dans
+  `android/.../apps/`, copié de TmzVQS/Depot). Identifiants internes inchangés (applicationId `app.entrepot`,
+  dossiers de config, trousseau, dossier `Entrepôt MacDroid` des sauvegardes) pour ne rien perdre.
+- Dépôt **public** TmzVQS/DomoTech (renommé depuis EntrepotMacDroid ; GitHub redirige l'ancienne adresse) (étiquette `android` pour Dépôt). Conception
   le 2026-12-03 sur le PC Bazzite, v1.0 développée sur le Mac (clé de signature Android
   `android/entrepot-release.jks` sur le Mac seulement).
 - Publication : `scripts/release.sh x.y.z "notes"` (même version téléphone et ordinateur).

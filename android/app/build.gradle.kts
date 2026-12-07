@@ -30,6 +30,8 @@ android {
         // Dépôt GitHub public dont les releases servent de source de mises à jour
         val updateRepo = (findProperty("entrepotUpdateRepo") as String?).orEmpty()
         buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
+        // Compte GitHub suivi par défaut dans l'onglet Apps (anciennement Dépôt)
+        buildConfigField("String", "DEFAULT_OWNER", "\"TmzVQS\"")
     }
 
     signingConfigs {

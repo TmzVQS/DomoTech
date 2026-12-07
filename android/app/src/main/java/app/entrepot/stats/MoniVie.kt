@@ -99,7 +99,7 @@ object MoniVie {
             }
         } catch (e: Exception) { throw Problem.Damaged(e.message ?: "zip") }
         val info = files["info.json"]?.let { runCatching { JSONObject(String(it)) }.getOrNull() } ?: throw Problem.Damaged("info.json")
-        if (info.optLong("format", 1) > 1) throw Problem.Damaged("sauvegarde d'une version plus récente de Moni-vie : mets l'Entrepôt à jour")
+        if (info.optLong("format", 1) > 1) throw Problem.Damaged("sauvegarde d'une version plus récente de Moni-vie : mets DomoTech à jour")
         val prefs = files["prefs.json"]?.let { runCatching { JSONObject(String(it)) }.getOrNull() }
         val order = prefs?.optJSONObject("source_order")?.optString("v")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() } ?: DEFAULT_ORDER
         val bytes = files["monivie.db"] ?: throw Problem.Damaged("monivie.db")

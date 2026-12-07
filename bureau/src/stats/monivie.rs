@@ -78,7 +78,7 @@ pub fn read(zip_bytes: &[u8]) -> Result<Data, Error> {
     };
     let info: serde_json::Value = get("info.json").and_then(|b| serde_json::from_slice(&b).ok()).ok_or(Error::Damaged("info.json".into()))?;
     if info["format"].as_i64().unwrap_or(1) > 1 {
-        return Err(Error::Damaged("sauvegarde d'une version plus récente de Moni-vie : mets l'Entrepôt à jour".into()));
+        return Err(Error::Damaged("sauvegarde d'une version plus récente de Moni-vie : mets DomoTech à jour".into()));
     }
     let prefs: serde_json::Value = get("prefs.json").and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let order: Vec<String> = prefs["source_order"]["v"]

@@ -304,7 +304,7 @@ class InstallReceiver : BroadcastReceiver() {
 /** Message compréhensible pour une vérification ou un téléchargement qui échoue. */
 internal fun friendly(t: Throwable): String = when (t) {
     is java.net.UnknownHostException, is java.net.ConnectException, is java.net.NoRouteToHostException ->
-        "Pas d'accès à Internet. Vérifie ta connexion, ou l'autorisation « Réseau » d'Entrepôt dans les réglages d'Android."
+        "Pas d'accès à Internet. Vérifie ta connexion, ou l'autorisation « Réseau » de DomoTech dans les réglages d'Android."
     is java.net.SocketTimeoutException -> "La connexion est trop lente ou a été coupée. Réessaie un peu plus tard."
     else -> t.message ?: t.javaClass.simpleName
 }

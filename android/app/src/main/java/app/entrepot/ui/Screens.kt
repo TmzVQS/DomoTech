@@ -1,5 +1,8 @@
 package app.entrepot.ui
 
+import app.entrepot.apps.ui.AppsScreen
+import app.entrepot.apps.ui.AppsSettings
+import app.entrepot.apps.ui.MainViewModel as AppsViewModel
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -64,6 +67,11 @@ import androidx.compose.material3.Text
 import app.entrepot.data.Schedule
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.MedicalServices
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.Switch
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
@@ -122,6 +130,8 @@ internal fun Source.icon(): ImageVector = when (this) {
     Source.MONIVIE -> Icons.Rounded.MonitorHeart
     Source.MELODYX -> Icons.Rounded.MusicNote
     Source.NUTRIFOOD -> Icons.Rounded.Restaurant
+    Source.MEDIFICHE -> Icons.Rounded.MedicalServices
+    Source.CALENDRIMOI -> Icons.Rounded.CalendarMonth
 }
 
 /** Icône, couleur, titre et explication d'un état de l'ordinateur. */
@@ -146,7 +156,7 @@ private fun look(s: ComputerState, name: String, lastContact: Long): Look {
 @Composable
 private fun rememberScanner(onResult: (String?) -> Unit) = rememberLauncherForActivityResult(ScanContract()) { r -> onResult(r.contents) }
 
-private fun scanOptions() = ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Vise le QR code affiché par l'Entrepôt sur l'ordinateur")
+private fun scanOptions() = ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Vise le QR code affiché par DomoTech sur l'ordinateur")
     .setBeepEnabled(false).setOrientationLocked(false)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -205,7 +215,7 @@ fun HomeScreen(app: EntrepotApp, onSettings: () -> Unit, onJournal: () -> Unit) 
     LaunchedEffect(Unit) { if (app.updater.enabled) app.updater.check() }
     if (computers.isEmpty()) return
     Column(Modifier.fillMaxSize()) {
-        Bar("Entrepôt") {
+        Bar("DomoTech") {
             IconButton(onClick = onJournal) { Icon(Icons.AutoMirrored.Rounded.ReceiptLong, "Journal") }
             IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, "Réglages") }
         }
@@ -289,6 +299,8 @@ fun HomeScreen(app: EntrepotApp, onSettings: () -> Unit, onJournal: () -> Unit) 
                     }
                 }
             }
+            SectionTitle("Photos et vidéos")
+            PhotosStatusCard(app, onSettings)
             Text(when (store.schedule.mode) {
                 Schedule.Mode.ASAP -> "Les envois se font tout seuls sur le Wi-Fi, au plus tard dans l'heure qui suit une sauvegarde."
                 Schedule.Mode.MANUAL -> "Les envois se font seulement quand tu appuies sur « Envoyer maintenant »."
@@ -342,8 +354,8 @@ fun Onboarding(app: EntrepotApp, onDone: () -> Unit) {
         if (text == null) return
         val pc = Computer.parse(text)
         if (pc == null) {
-            problem = (if (pasted) "Ce lien n'est pas celui de l'Entrepôt : il commence par « entrepot://jumeler ». " else "Ce QR code n'est pas celui de l'Entrepôt. ") +
-                "Ouvre l'Entrepôt sur l'ordinateur, page « Jumeler un téléphone »."
+            problem = (if (pasted) "Ce lien n'est pas celui de DomoTech : il commence par « entrepot://jumeler ». " else "Ce QR code n'est pas celui de DomoTech. ") +
+                "Ouvre DomoTech sur l'ordinateur, page « Jumeler un téléphone »."
             return
         }
         problem = null
@@ -357,7 +369,7 @@ fun Onboarding(app: EntrepotApp, onDone: () -> Unit) {
                 is ComputerState.Online, ComputerState.Asleep -> { store.log("Jumelé avec ${pc.name}"); step = 2 }
                 ComputerState.NoWifi -> problem = "Le téléphone n'est pas sur le Wi-Fi. Connecte-le au même Wi-Fi que l'ordinateur, puis réessaie."
                 is ComputerState.Error -> problem = s.message
-                else -> problem = "L'ordinateur ne répond pas. Vérifie que l'Entrepôt y est ouvert et que les deux sont sur le même Wi-Fi."
+                else -> problem = "L'ordinateur ne répond pas. Vérifie que DomoTech y est ouvert et que les deux sont sur le même Wi-Fi."
             }
         }
     }
@@ -365,13 +377,13 @@ fun Onboarding(app: EntrepotApp, onDone: () -> Unit) {
     val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { finish(app, onDone) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp)) {
-        Text("Entrepôt", fontSize = 34.sp, fontWeight = FontWeight.Bold)
+        Text("DomoTech", fontSize = 34.sp, fontWeight = FontWeight.Bold)
         Text("Les sauvegardes de Moni-vie, MeloDyx et NutriFood partent toutes seules vers ton ordinateur, par le Wi-Fi de la maison.",
             fontSize = 15.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 22.dp))
         Card {
             StepTitle(1, "Jumeler l'ordinateur", done = step > 1)
             if (step <= 1) {
-                Text("Sur l'ordinateur, ouvre l'Entrepôt (Mac, Linux ou Windows), page « Jumeler un téléphone » : un QR code s'affiche.", fontSize = 15.sp)
+                Text("Sur l'ordinateur, ouvre DomoTech (Mac, Linux ou Windows), page « Jumeler un téléphone » : un QR code s'affiche.", fontSize = 15.sp)
                 Button(onClick = { scanner.launch(scanOptions()) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(54.dp)) {
                     Icon(Icons.Rounded.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text("Scanner le QR code", fontSize = 16.sp)
                 }
@@ -390,7 +402,7 @@ fun Onboarding(app: EntrepotApp, onDone: () -> Unit) {
         Spacer(Modifier.height(14.dp))
         Card {
             StepTitle(2, "Choisir les dossiers", done = false)
-            Text("Indique où chaque appli range ses sauvegardes. Entrepôt les lit seulement, il ne les modifie jamais." +
+            Text("Indique où chaque appli range ses sauvegardes. DomoTech les lit seulement, il ne les modifie jamais." +
                 if (step < 2) " Pas encore d'ordinateur ? Tu peux déjà le faire : l'onglet Statistiques marche sans lui." else "",
                 fontSize = 15.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
             Source.entries.forEachIndexed { i, s ->
@@ -480,7 +492,7 @@ internal fun FolderRow(app: EntrepotApp, s: Source) {
         Text(text, fontSize = 13.5.sp, color = color, modifier = Modifier.padding(start = 50.dp, top = 6.dp))
         val computers by store.computers.collectAsStateWithLifecycle()
         val writable = remember(revision, folder) { folder != null && store.canTidy(s) }
-        if (folder != null && files != null && writable && computers.isNotEmpty()) {
+        if (folder != null && files != null && writable && computers.isNotEmpty() && s.dated) {
             val scope = rememberCoroutineScope()
             var busy by remember { mutableStateOf(false) }
             var result by remember { mutableStateOf<String?>(null) }
@@ -498,7 +510,7 @@ internal fun FolderRow(app: EntrepotApp, s: Source) {
             result?.let { Text(it, fontSize = 12.5.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 50.dp)) }
         }
         if (folder != null && files != null && !remember(revision, folder) { store.canTidy(s) })
-            Text("Touche « Changer » et choisis à nouveau ce dossier : Entrepôt pourra alors ranger les sauvegardes égarées (par année, mois et semaine).",
+            Text("Touche « Changer » et choisis à nouveau ce dossier : DomoTech pourra alors ranger les sauvegardes égarées (par année, mois et semaine).",
                 fontSize = 12.5.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 50.dp, top = 4.dp))
     }
 }
@@ -520,7 +532,7 @@ fun SettingsScreen(app: EntrepotApp, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     fun add(text: String?, pasted: Boolean = false) {
         val pc = text?.let { Computer.parse(it) }
-        if (text != null && pc == null) message = if (pasted) "Ce lien n'est pas celui de l'Entrepôt (il commence par « entrepot://jumeler »)." else "Ce QR code n'est pas celui de l'Entrepôt."
+        if (text != null && pc == null) message = if (pasted) "Ce lien n'est pas celui de DomoTech (il commence par « entrepot://jumeler »)." else "Ce QR code n'est pas celui de DomoTech."
         if (pc != null) {
             val known = store.byFingerprint(pc.fingerprint) != null
             store.addComputer(pc)
@@ -533,11 +545,34 @@ fun SettingsScreen(app: EntrepotApp, onBack: () -> Unit) {
     }
     val scanner = rememberScanner { add(it) }
     @Suppress("UNUSED_EXPRESSION") revision
+    // Réglages en sous-menus : une liste courte, chaque partie sur son propre écran (moins de défilement)
+    var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    androidx.activity.compose.BackHandler(section != null) { section = null }
+    if (section == "applis") {
+        AppsSettings(androidx.lifecycle.viewmodel.compose.viewModel<AppsViewModel>()) { section = null }
+        return
+    }
+    val titles = mapOf("ordis" to if (computers.size > 1) "Ordinateurs" else "Ordinateur", "quand" to "Quand envoyer",
+        "dossiers" to "Dossiers des sauvegardes", "photos" to "Photos et vidéos", "majs" to "Mises à jour de DomoTech", "apropos" to "À propos")
     Column(Modifier.fillMaxSize()) {
-        Bar("Réglages", onBack)
+        Bar(section?.let { titles[it] } ?: "Réglages", { if (section != null) section = null else onBack() })
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            SectionTitle(if (computers.size > 1) "Ordinateurs" else "Ordinateur")
-            Card {
+            if (section == null) {
+                Spacer(Modifier.height(8.dp))
+                Card {
+                    SettingsEntry(Icons.Rounded.Computer, titles.getValue("ordis"), computers.joinToString(", ") { it.name }.ifBlank { "Aucun jumelé" }) { section = "ordis" }
+                    SettingsEntry(Icons.Rounded.Schedule, "Quand envoyer", store.schedule.label()) { section = "quand" }
+                    SettingsEntry(Icons.Rounded.Folder, "Dossiers des sauvegardes", "Où DomoTech trouve les sauvegardes de chaque appli") { section = "dossiers" }
+                    SettingsEntry(Icons.Rounded.PhotoLibrary, "Photos et vidéos", if (store.photosOn) "Envoyées, chiffrées" else "Pas envoyées") { section = "photos" }
+                }
+                Spacer(Modifier.height(12.dp))
+                Card {
+                    SettingsEntry(Icons.Rounded.Apps, "Applis", "Comptes suivis, mises à jour automatiques") { section = "applis" }
+                    SettingsEntry(Icons.Rounded.SystemUpdate, "Mises à jour de DomoTech", "Version ${BuildConfig.VERSION_NAME}") { section = "majs" }
+                    SettingsEntry(Icons.Rounded.Info, "À propos", null) { section = "apropos" }
+                }
+            }
+            if (section == "ordis") Card {
                 computers.forEachIndexed { i, pc ->
                     val fp = pc.fingerprint
                     if (i > 0) HorizontalDivider(Modifier.padding(vertical = 14.dp), color = c.outlineVariant)
@@ -576,29 +611,25 @@ fun SettingsScreen(app: EntrepotApp, onBack: () -> Unit) {
                     Icon(Icons.Rounded.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text("Ajouter un ordinateur")
                 }
                 TextButton(onClick = { paste = true }) { Text("Pas de caméra ? Coller le lien") }
-                Text("Un autre Mac, un PC… Ouvre l'Entrepôt dessus, page « Jumeler un téléphone », et scanne son QR code. " +
+                Text("Un autre Mac, un PC… Ouvre DomoTech dessus, page « Jumeler un téléphone », et scanne son QR code. " +
                     "Un PC qui démarre sous Windows et sous Linux compte pour deux : jumelle chacun des deux.",
                     fontSize = 13.sp, color = c.onSurfaceVariant)
                 message?.let { Text(it, color = c.primary, modifier = Modifier.padding(top = 6.dp)) }
             }
-            SectionTitle("Quand envoyer")
-            ScheduleCard(app)
-            SectionTitle("Dossiers des sauvegardes")
-            Card {
+            if (section == "quand") ScheduleCard(app)
+            if (section == "dossiers") Card {
                 Source.entries.forEachIndexed { i, s ->
                     if (i > 0) HorizontalDivider(color = c.outlineVariant)
                     FolderRow(app, s)
                 }
             }
-            SectionTitle("Photos et vidéos")
-            PhotosCard(app)
-            SectionTitle("Mises à jour")
-            Card {
+            if (section == "photos") PhotosCard(app)
+            if (section == "majs") Card {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Version ${BuildConfig.VERSION_NAME}", fontWeight = FontWeight.Medium)
                         Text(when (val u = update) {
-                            Updater.State.UpToDate -> "Entrepôt est à jour."
+                            Updater.State.UpToDate -> "DomoTech est à jour."
                             Updater.State.Checking -> "Recherche…"
                             is Updater.State.Error -> "Vérification impossible : ${u.message}"
                             is Updater.State.Available -> u.note ?: "Version ${u.release.version} disponible"
@@ -620,10 +651,9 @@ fun SettingsScreen(app: EntrepotApp, onBack: () -> Unit) {
                     Text(readableNotes(it), fontSize = 14.sp)
                 }
             }
-            SectionTitle("À propos")
-            Card {
+            if (section == "apropos") Card {
                 Text("Rien ne sort de la maison : les fichiers vont directement du téléphone à l'ordinateur jumelé, chiffrés, sans compte ni cloud. " +
-                    "Entrepôt lit les sauvegardes, il ne les modifie jamais ; il range seulement celles qui sont égarées (par appli, année, mois et semaine).", fontSize = 14.sp)
+                    "DomoTech lit les sauvegardes, il ne les modifie jamais ; il range seulement celles qui sont égarées (par appli, année, mois et semaine).", fontSize = 14.sp)
             }
             Spacer(Modifier.height(28.dp))
         }
@@ -747,4 +777,20 @@ internal fun readableNotes(notes: String): String {
     }.trim()
     val more = versions.size - 4
     return if (more > 0) "$kept\n\n… et $more version${if (more > 1) "s" else ""} plus ancienne${if (more > 1) "s" else ""}." else kept
+}
+
+/** Une entrée du menu des réglages : icône, titre, résumé, flèche. */
+@Composable
+private fun SettingsEntry(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, summary: String?, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        IconBadge(icon, c.primary, 38)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            if (summary != null) Text(summary, fontSize = 13.sp, color = c.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.onSurfaceVariant)
+    }
 }

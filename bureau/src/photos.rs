@@ -30,7 +30,7 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::NotEncrypted => write!(f, "ce n'est pas une photo chiffrée par l'Entrepôt"),
+            Error::NotEncrypted => write!(f, "ce n'est pas une photo chiffrée par DomoTech"),
             Error::WrongPassword => write!(f, "mot de passe incorrect"),
             Error::Damaged(w) => write!(f, "fichier abîmé ({w})"),
             Error::Io(e) => write!(f, "{e}"),

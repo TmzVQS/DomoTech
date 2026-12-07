@@ -107,7 +107,7 @@ class Sync(private val context: Context) {
                 ComputerState.Error(e.message ?: "Erreur", repair = e.code == 401)
             } catch (e: IOException) {
                 if (e.cause is java.security.cert.CertificateException || e is javax.net.ssl.SSLException)
-                    ComputerState.Error("Un autre appareil répond à la place de cet ordinateur. Rejumelle-le si tu as réinstallé l'Entrepôt.", repair = true)
+                    ComputerState.Error("Un autre appareil répond à la place de cet ordinateur. Rejumelle-le si tu as réinstallé DomoTech.", repair = true)
                 else if (discover(c)) {
                     // Annoncé mais muet : il dort, ou l'IP vient de changer → un dernier essai
                     runCatching { api(c).let { a -> a.status().also { contact(c, a) } } }.fold(
@@ -205,7 +205,7 @@ class Sync(private val context: Context) {
                     val uri = Uri.parse(f.uri)
                     val open = { context.contentResolver.openInputStream(uri) ?: throw IOException("fichier illisible") }
                     val sha = Api.sha256(open)
-                    val stored = api.upload(s.id, f.name, f.size, sha, open) { }
+                    val stored = api.upload(s.id, s.uploadName(f.name, f.modified), f.size, sha, open) { }
                     store.markSent(fp, listOf(f.key))
                     store.setLastSent(s, f.name)
                     store.log("${s.label} : ${f.name} envoyé$to" + if (stored != f.name) " (gardé sous « $stored »)" else "")
@@ -266,7 +266,7 @@ class Sync(private val context: Context) {
         } catch (e: ServerError) {
             // Ancienne version de l'Entrepôt sur l'ordinateur : pas encore de statistiques à donner
             if (e.code == 404 && e.message == Errors.forCode(404, null))
-                throw IOException("Mets à jour l'Entrepôt sur ${c.name} pour voir les statistiques ici.")
+                throw IOException("Mets à jour DomoTech sur ${c.name} pour voir les statistiques ici.")
             throw e
         } catch (e: IOException) {
             if (e.cause is java.security.cert.CertificateException || e is javax.net.ssl.SSLException)
@@ -306,7 +306,7 @@ class Sync(private val context: Context) {
                 var n = 0
                 for (f in recent.filter { it.name.lowercase() !in here }) {
                     val data = a.download(s.id, f.name)
-                    if (!Tidy.place(context, folder, f.name, data)) throw IOException("Entrepôt ne peut pas écrire dans ce dossier : touche « Changer » et choisis-le à nouveau.")
+                    if (!Tidy.place(context, folder, f.name, data)) throw IOException("DomoTech ne peut pas écrire dans ce dossier : touche « Changer » et choisis-le à nouveau.")
                     n++
                 }
                 contact(c, a)
@@ -329,7 +329,7 @@ class Sync(private val context: Context) {
         // Ce que l'ordinateur a déjà (téléphone réinstallé…) : pas renvoyé
         val there = try { api.photoNames() } catch (e: ServerError) {
             if (e.code == 404) {
-                store.log("Photos : mets à jour l'Entrepôt sur ${computer.name} pour qu'il puisse les recevoir", error = true)
+                store.log("Photos : mets à jour DomoTech sur ${computer.name} pour qu'il puisse les recevoir", error = true)
                 return@withContext PhotoRun(0, 0, null, false)
             }
             throw e

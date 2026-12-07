@@ -41,6 +41,7 @@ class LocalStats(private val context: Context, private val store: Store) {
                 val zip = try { MoniVie.decrypt(bytes, pw) } catch (e: MoniVie.Problem.WrongPassword) { throw NeedPassword(true) }
                 MoniVie.read(zip, context.cacheDir)
             }
+            else -> throw NoBackup() // Medifiche, Calendrimoi : chiffrées, sans statistiques
         }
         cache[s] = f.key to data
         return data

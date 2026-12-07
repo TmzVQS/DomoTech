@@ -429,3 +429,19 @@ Demandé le 2026-12-04 : copier les photos du téléphone sur l'ordinateur, chif
   « Déchiffrer vers un dossier… » avec le mot de passe (même rangement, déjà copiées passées).
 - Suivi des envois par ordinateur : `photos-envoyees-<empreinte>.txt` (clé = id:taille:date de modif.,
   une photo modifiée repart).
+
+## DomoTech (1.0.13)
+
+Demandé le 2026-12-07 : fusionner Entrepôt et Dépôt sous le nom **DomoTech** (c'est Entrepôt qui devient DomoTech,
+une simple mise à jour).
+- Téléphone : onglets **Apps** (le code de Dépôt, `apps/`), **Envois**, **Statistiques** ; réglages en sous-menus.
+  « Actualiser » relit toujours les versions (le cache « rien poussé depuis » de Dépôt cachait une version publiée
+  tard). Dépôt 1.0.8 propose d'installer DomoTech puis de se désinstaller.
+- Envois : carte Photos (envoyées / restantes, bouton), envoi en arrière-plan avec notification (service de premier
+  plan `dataSync` de WorkManager). Nouvelles sources **Medifiche** (`Medifiche-*.medifiche`, `MEDIFIC1`) et
+  **Calendrimoi** (un seul fichier `Calendrimoi.sauvegarde`, `CALMOI01`, jamais déplacé ; envoyé sous
+  `Calendrimoi-AAAA-MM-JJ.sauvegarde` pour garder un fichier par jour sur l'ordinateur). Pas de statistiques pour elles.
+- Ordinateur : nom DomoTech, fichiers `DomoTech-Mac.zip`, `DomoTech.exe`, `DomoTech-x86_64.AppImage`. La mise à jour
+  se télécharge et s'installe (AppImage remplacée, .exe renommé puis remplacé, .app remplacée dans son dossier),
+  puis l'appli se relance ; le lancement automatique est repointé à chaque démarrage.
+

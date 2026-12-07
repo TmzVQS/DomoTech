@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Construit « Entrepôt MacDroid.app » (Mac Apple Silicon) et le .zip à distribuer
+# Construit « DomoTech.app » (Mac Apple Silicon) et le .zip à distribuer
 # (un .app est un dossier : il voyage dans un .zip, qui redonne l'appli d'un double-clic).
-#   packaging/macos.sh            → dist/Entrepot-MacDroid-Mac.zip
+#   packaging/macos.sh            → dist/DomoTech-Mac.zip
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-APP="dist/Entrepôt MacDroid.app"
+APP="dist/DomoTech.app"
 
 rustup target add aarch64-apple-darwin >/dev/null
 cargo build --release --target aarch64-apple-darwin
@@ -18,8 +18,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>Entrepôt MacDroid</string>
-    <key>CFBundleDisplayName</key><string>Entrepôt MacDroid</string>
+    <key>CFBundleName</key><string>DomoTech</string>
+    <key>CFBundleDisplayName</key><string>DomoTech</string>
     <key>CFBundleIdentifier</key><string>app.entrepot.bureau</string>
     <key>CFBundleExecutable</key><string>entrepot</string>
     <key>CFBundleIconFile</key><string>icon.icns</string>
@@ -31,7 +31,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>NSHighResolutionCapable</key><true/>
     <!-- Appli de barre de menus : pas d'icône dans le Dock -->
     <key>LSUIElement</key><true/>
-    <key>NSLocalNetworkUsageDescription</key><string>L'Entrepôt reçoit les sauvegardes de ton téléphone sur le Wi-Fi de la maison.</string>
+    <key>NSLocalNetworkUsageDescription</key><string>DomoTech reçoit les sauvegardes de ton téléphone sur le Wi-Fi de la maison.</string>
     <key>NSBonjourServices</key><array><string>_entrepot._tcp</string></array>
 </dict>
 </plist>
@@ -40,5 +40,5 @@ PLIST
 codesign --force --deep --sign - "$APP"
 
 # .zip qui garde la signature et les attributs (ditto, comme le Finder)
-ditto -c -k --sequesterRsrc --keepParent "$APP" "dist/Entrepot-MacDroid-Mac.zip"
-echo "dist/Entrepot-MacDroid-Mac.zip ($(du -h dist/Entrepot-MacDroid-Mac.zip | cut -f1))"
+ditto -c -k --sequesterRsrc --keepParent "$APP" "dist/DomoTech-Mac.zip"
+echo "dist/DomoTech-Mac.zip ($(du -h dist/DomoTech-Mac.zip | cut -f1))"

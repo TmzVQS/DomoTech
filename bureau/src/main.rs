@@ -9,6 +9,11 @@ use entrepot::store::Store;
 use std::sync::Arc;
 
 fn main() -> eframe::Result {
+    // Après une mise à jour : ancienne version effacée (Windows), lancement automatique pointé vers la nouvelle
+    entrepot::system::clean_after_update();
+    if entrepot::system::autostart_enabled() {
+        let _ = entrepot::system::set_autostart(true);
+    }
     let dirs = directories::ProjectDirs::from("app", "entrepot", "Entrepot MacDroid");
     let config = dirs.as_ref().map(|d| d.config_dir().join("entrepot.json")).unwrap_or_else(|| default_root().join(".entrepot.json"));
     let mut identity = Identity::load_or_create(&config, &services::friendly_name(), &format!("{}.local", services::host_name())).expect("identité");
@@ -43,22 +48,22 @@ fn main() -> eframe::Result {
     if running.port != identity.port {
         identity.port = running.port;
         let _ = identity.save(&config);
-        shared.log(format!("Port {} déjà pris : l'Entrepôt écoute sur le port {}", identity.port, running.port));
+        shared.log(format!("Port {} déjà pris : DomoTech écoute sur le port {}", identity.port, running.port));
     }
     let watcher = services::watch_inbox(store.clone(), shared.clone());
     services::keep_awake_after_wake(wake.clone(), shared.clone());
     // Lancé à l'ouverture de session : directement dans la barre de menus, sans fenêtre
     let hidden = std::env::args().any(|a| a == "--cache");
-    shared.log("Entrepôt démarré, prêt à recevoir");
+    shared.log("DomoTech démarré, prêt à recevoir");
 
     let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default().with_title("Entrepôt MacDroid").with_inner_size([1080.0, 760.0]).with_min_inner_size([640.0, 480.0])
+        viewport: eframe::egui::ViewportBuilder::default().with_title("DomoTech").with_inner_size([1080.0, 760.0]).with_min_inner_size([640.0, 480.0])
             .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon-256.png")).unwrap_or_default()),
         ..Default::default()
     };
     let keep = Keep { runtime, running, watcher };
     eframe::run_native(
-        "Entrepôt MacDroid",
+        "DomoTech",
         options,
         Box::new(move |cc| Ok(Box::new(EntrepotApp::new(cc, store, shared, identity, config, token, wake, keep, hidden)))),
     )

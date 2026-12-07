@@ -161,7 +161,7 @@ async fn photo_put(State(ctx): State<Ctx>, Path(nom): Path<String>, Query(q): Qu
         return fail(StatusCode::BAD_REQUEST, "fichier abîmé pendant l'envoi (empreinte différente) : il sera renvoyé");
     }
     if crate::photos::header(&head).is_err() {
-        return fail(StatusCode::UNPROCESSABLE_ENTITY, "photo non chiffrée : refusée (mets à jour l'Entrepôt sur le téléphone)");
+        return fail(StatusCode::UNPROCESSABLE_ENTITY, "photo non chiffrée : refusée (mets à jour DomoTech sur le téléphone)");
     }
     if let Err(e) = std::fs::rename(&part, &target) {
         return fail(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
@@ -241,7 +241,7 @@ async fn depot(State(ctx): State<Ctx>, Path((source, nom)): Path<(String, String
         }
 
     // L'ordinateur ne s'endort pas pendant la réception
-    let _awake = keepawake::Builder::default().idle(true).reason("Réception d'une sauvegarde").app_name("Entrepôt MacDroid").create().ok();
+    let _awake = keepawake::Builder::default().idle(true).reason("Réception d'une sauvegarde").app_name("DomoTech").create().ok();
     ctx.shared.update(|s| s.receiving = Some(format!("{} : {name}", src.label())));
     let result = receive(&ctx, src, &name, &dir, &expected, body).await;
     ctx.shared.update(|s| s.receiving = None);

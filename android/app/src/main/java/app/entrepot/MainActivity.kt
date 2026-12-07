@@ -1,5 +1,8 @@
 package app.entrepot
 
+import app.entrepot.apps.ui.AppsScreen
+import app.entrepot.apps.ui.AppsSettings
+import app.entrepot.apps.ui.MainViewModel as AppsViewModel
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -20,6 +23,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.Column
@@ -79,16 +83,19 @@ class MainActivity : ComponentActivity() {
                         val revision by app.store.revision.collectAsStateWithLifecycle()
                         val computer by app.store.computer.collectAsStateWithLifecycle()
                         var screen by rememberSaveable { mutableStateOf("accueil") }
-                        var tab by rememberSaveable { mutableStateOf("envois") }
+                        var tab by rememberSaveable { mutableStateOf("apps") }
                         val statsNav = rememberStatsNav()
                         @Suppress("UNUSED_EXPRESSION") revision
-                        BackHandler(enabled = screen != "accueil" || tab != "envois") { if (screen != "accueil") screen = "accueil" else tab = "envois" }
+                        BackHandler(enabled = screen != "accueil" || tab != "apps") { if (screen != "accueil") screen = "accueil" else tab = "apps" }
+                        val appsVm: AppsViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
                         when (screen) {
                             "reglages" -> SettingsScreen(app, onBack = { screen = "accueil" })
+                            "reglages-applis" -> AppsSettings(appsVm) { screen = "accueil" }
                             "journal" -> JournalScreen(app, onBack = { screen = "accueil" })
                             else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                                 val content: @Composable () -> Unit = {
-                                    if (tab == "stats") StatsScreen(app, statsNav)
+                                    if (tab == "apps") AppsScreen(appsVm, onSettings = { screen = "reglages-applis" })
+                                    else if (tab == "stats") StatsScreen(app, statsNav)
                                     else if (computer == null || !app.store.onboarded) Onboarding(app) { screen = "accueil" }
                                     else HomeScreen(app, onSettings = { screen = "reglages" }, onJournal = { screen = "journal" })
                                 }
@@ -96,6 +103,8 @@ class MainActivity : ComponentActivity() {
                                     // À l'horizontale : onglets sur le côté, toute la hauteur pour le contenu
                                     Row(Modifier.fillMaxSize()) {
                                         NavigationRail(containerColor = scheme.surfaceContainer, windowInsets = WindowInsets(0)) {
+                                            NavigationRailItem(selected = tab == "apps", onClick = { tab = "apps" },
+                                                icon = { Icon(Icons.Rounded.Apps, null) }, label = { Text("Apps") })
                                             NavigationRailItem(selected = tab == "envois", onClick = { tab = "envois" },
                                                 icon = { Icon(Icons.Rounded.CloudSync, null) }, label = { Text("Envois") })
                                             NavigationRailItem(selected = tab == "stats", onClick = { tab = "stats" },
@@ -106,7 +115,9 @@ class MainActivity : ComponentActivity() {
                                 } else Column(Modifier.fillMaxSize()) {
                                     Box(Modifier.weight(1f)) { content() }
                                     NavigationBar(containerColor = scheme.surfaceContainer, windowInsets = WindowInsets(0)) {
-                                        NavigationBarItem(selected = tab == "envois", onClick = { tab = "envois" },
+                                        NavigationBarItem(selected = tab == "apps", onClick = { tab = "apps" },
+                                                icon = { Icon(Icons.Rounded.Apps, null) }, label = { Text("Apps") })
+                                            NavigationBarItem(selected = tab == "envois", onClick = { tab = "envois" },
                                             icon = { Icon(Icons.Rounded.CloudSync, null) }, label = { Text("Envois") })
                                         NavigationBarItem(selected = tab == "stats", onClick = { tab = "stats" },
                                             icon = { Icon(Icons.Rounded.Insights, null) }, label = { Text("Statistiques") })

@@ -41,7 +41,7 @@ sed -i '' -E "1,/^version = /s/^version = \".*\"/version = \"$VERSION\"/" bureau
 
 mkdir -p release
 rm -f release/*.apk
-cp android/app/build/outputs/apk/release/app-release.apk "release/Entrepot-$VERSION.apk"
+cp android/app/build/outputs/apk/release/app-release.apk "release/DomoTech-$VERSION.apk"
 
 if ! git diff --quiet; then
   git add android/gradle.properties bureau/Cargo.toml bureau/Cargo.lock
@@ -57,9 +57,9 @@ fi
 
 git push --quiet origin HEAD "v$VERSION"
 if gh release view "v$VERSION" >/dev/null 2>&1; then
-  gh release upload "v$VERSION" "release/Entrepot-$VERSION.apk" --clobber
-  gh release edit "v$VERSION" --title "Entrepôt MacDroid $VERSION" --notes "${NOTES:-Entrepôt MacDroid $VERSION}"
+  gh release upload "v$VERSION" "release/DomoTech-$VERSION.apk" --clobber
+  gh release edit "v$VERSION" --title "DomoTech $VERSION" --notes "${NOTES:-DomoTech $VERSION}"
 else
-  gh release create "v$VERSION" "release/Entrepot-$VERSION.apk" --title "Entrepôt MacDroid $VERSION" --notes "${NOTES:-Entrepôt MacDroid $VERSION}"
+  gh release create "v$VERSION" "release/DomoTech-$VERSION.apk" --title "DomoTech $VERSION" --notes "${NOTES:-DomoTech $VERSION}"
 fi
 echo "Release v$VERSION publiée. Les paquets de l'ordinateur arrivent dans quelques minutes (action GitHub « Appli bureau »)."

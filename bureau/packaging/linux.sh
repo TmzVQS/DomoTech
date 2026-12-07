@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Construit l'AppImage (et son .zsync pour les mises à jour) : à lancer sur Linux x86_64.
-#   packaging/linux.sh            → dist/Entrepot-MacDroid-x86_64.AppImage (+ .zsync)
+#   packaging/linux.sh            → dist/DomoTech-x86_64.AppImage (+ .zsync)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cargo build --release
@@ -12,7 +12,7 @@ cp assets/icon-256.png "$APPDIR/usr/share/icons/hicolor/256x256/apps/entrepot-ma
 cat > "$APPDIR/entrepot-macdroid.desktop" <<DESK
 [Desktop Entry]
 Type=Application
-Name=Entrepôt MacDroid
+Name=DomoTech
 Comment=Reçoit les sauvegardes du téléphone par le Wi-Fi
 Exec=entrepot
 Icon=entrepot-macdroid
@@ -29,6 +29,6 @@ TOOL=dist/appimagetool
 curl -fsSL -o "$TOOL" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
 chmod +x "$TOOL"
 cd dist
-ARCH=x86_64 ./appimagetool --appimage-extract-and-run -u "gh-releases-zsync|TmzVQS|EntrepotMacDroid|latest|Entrepot-MacDroid-x86_64.AppImage.zsync" \
-  AppDir Entrepot-MacDroid-x86_64.AppImage
-ls -la Entrepot-MacDroid-x86_64.AppImage*
+ARCH=x86_64 ./appimagetool --appimage-extract-and-run -u "gh-releases-zsync|TmzVQS|DomoTech|latest|DomoTech-x86_64.AppImage.zsync" \
+  AppDir DomoTech-x86_64.AppImage
+ls -la DomoTech-x86_64.AppImage*

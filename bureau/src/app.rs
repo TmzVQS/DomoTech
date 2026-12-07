@@ -63,6 +63,9 @@ struct StatsView {
     cached: Option<((Period, NaiveDate, String), Report)>,
 }
 
+/// Installation d'une mise à jour : (octets reçus, total), ou le message d'échec.
+type InstallState = Result<(u64, u64), String>;
+
 /// Déchiffrement des photos en cours (fil à part) : (fait, total), puis le résultat.
 #[derive(Default)]
 struct PhotoJob {
@@ -97,6 +100,8 @@ pub struct EntrepotApp {
     autostart: bool,
     message: Option<(String, bool)>,
     update: Arc<Mutex<Option<system::Update>>>,
+    /// Installation de la mise à jour en cours : (reçu, total), ou le message d'échec
+    installing: Arc<Mutex<Option<InstallState>>>,
     /// Déplacement du dossier en cours (résultat quand il est fini).
     moving: Option<MoveSlot>,
     _keep: Keep,
@@ -149,7 +154,7 @@ impl EntrepotApp {
             identity.demarrage_regle = true;
             let _ = identity.save(&identity_file);
             if ok {
-                shared.log("L'Entrepôt se lancera à chaque ouverture de session (réglable dans Réglages)");
+                shared.log("DomoTech se lancera à chaque ouverture de session (réglable dans Réglages)");
             }
         }
         // Mise à jour disponible ?
@@ -197,6 +202,7 @@ impl EntrepotApp {
             }
         let keep_partial = cc.storage.and_then(|st| st.get_string(PARTIAL_KEY)).is_some_and(|v| v == "oui");
         let mut app = EntrepotApp {
+            installing: Arc::new(Mutex::new(None)),
             photo_password: String::new(),
             photo_job: Arc::new(Mutex::new(PhotoJob::default())),
             photo_summary: None,
@@ -352,7 +358,7 @@ impl EntrepotApp {
         ui.add_space(20.0);
         ui.horizontal(|ui| {
             ui.add_space(8.0);
-            ui.label(RichText::new("Entrepôt").size(21.0).strong());
+            ui.label(RichText::new("DomoTech").size(21.0).strong());
         });
         let (color, text, _) = self.status(ui.visuals().dark_mode);
         ui.horizontal(|ui| {
@@ -403,12 +409,36 @@ impl EntrepotApp {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(format!("Version {} disponible", u.version)).strong());
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if look::primary(ui, "Télécharger").clicked() {
-                            system::open_url(&u.url);
+                    let state = self.installing.lock().unwrap().clone();
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match &state {
+                        Some(Ok((done, total))) => {
+                            let f = if *total > 0 { *done as f32 / *total as f32 } else { 0.0 };
+                            ui.add(egui::ProgressBar::new(f).desired_width(220.0).text(format!("Téléchargement {} %", (f * 100.0) as u32)));
+                            ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+                        }
+                        _ => {
+                            if look::primary(ui, "Installer la mise à jour").clicked() {
+                                let job = self.installing.clone();
+                                let up = u.clone();
+                                let ctx = ui.ctx().clone();
+                                *job.lock().unwrap() = Some(Ok((0, 0)));
+                                std::thread::spawn(move || {
+                                    let j2 = job.clone();
+                                    // Ne revient pas si tout va bien : l'appli redémarre dans sa nouvelle version
+                                    let r = system::install_update(&up, |d, t| { *j2.lock().unwrap() = Some(Ok((d, t))); ctx.request_repaint(); });
+                                    *job.lock().unwrap() = Some(Err(r.err().map(|e| e.to_string()).unwrap_or_default()));
+                                    ctx.request_repaint();
+                                });
+                            }
                         }
                     });
                 });
+                if let Some(Err(e)) = self.installing.lock().unwrap().clone() {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.colored_label(p.bad, format!("Installation impossible : {e}."));
+                        if ui.link("Télécharger depuis la page de la version").clicked() { system::open_url(&u.url); }
+                    });
+                }
             });
             ui.add_space(12.0);
         }
@@ -447,7 +477,7 @@ impl EntrepotApp {
         let gap = 12.0;
         let cols = if ui.available_width() > 700.0 { 3 } else { 1 };
         let w = (ui.available_width() - gap * (cols as f32 - 1.0)) / cols as f32;
-        const ORDER: [Source; 3] = [Source::NutriFood, Source::MeloDyx, Source::MoniVie];
+        const ORDER: [Source; 5] = [Source::NutriFood, Source::MeloDyx, Source::MoniVie, Source::Medifiche, Source::Calendrimoi];
         for chunk in ORDER.chunks(cols) {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
@@ -472,8 +502,12 @@ impl EntrepotApp {
                             }
                             ui.label(RichText::new(format!("{n} sauvegarde{} gardée{}", if n > 1 { "s" } else { "" }, if n > 1 { "s" } else { "" })).size(12.5).color(p.weak));
                             ui.add_space(8.0);
-                            if ui.add_enabled(latest.is_some(), egui::Button::new("Voir les statistiques")).clicked() {
-                                self.page = Page::Stats(*s);
+                            if s.has_stats() {
+                                if ui.add_enabled(latest.is_some(), egui::Button::new("Voir les statistiques")).clicked() {
+                                    self.page = Page::Stats(*s);
+                                }
+                            } else {
+                                ui.label(RichText::new("Chiffrée : gardée telle quelle").size(12.5).color(p.weak));
                             }
                         });
                     });
@@ -483,7 +517,7 @@ impl EntrepotApp {
         }
         ui.add_space(2.0);
         ui.horizontal(|ui| {
-            if ui.button("Ouvrir le dossier de l'Entrepôt").clicked() {
+            if ui.button("Ouvrir le dossier de DomoTech").clicked() {
                 open_path(&self.store.root());
             }
             if ui.button("Ouvrir « À ranger »").on_hover_text("Une sauvegarde déposée ici (clé USB, cloud…) est reconnue et rangée toute seule.").clicked() {
@@ -682,7 +716,7 @@ impl EntrepotApp {
         let uri = self.uri();
         let steps = |ui: &mut egui::Ui, copied: &mut bool| {
             for (n, t) in [
-                (1, "Installe « Entrepôt » sur ton téléphone Android (avec Dépôt ou depuis GitHub) et ouvre-le."),
+                (1, "Installe « DomoTech » sur ton téléphone Android (depuis GitHub) et ouvre-le."),
                 (2, "Touche « Scanner le QR code de l'ordinateur » et vise ce code."),
                 (3, "Choisis les dossiers où Moni-vie, MeloDyx et NutriFood rangent leurs sauvegardes."),
             ] {
@@ -721,7 +755,7 @@ impl EntrepotApp {
             }
         });
         if copied {
-            self.message = Some(("Lien copié : colle-le dans Entrepôt sur le téléphone.".into(), false));
+            self.message = Some(("Lien copié : colle-le dans DomoTech sur le téléphone.".into(), false));
         }
         if let Some((m, _)) = &self.message
             && m.starts_with("Lien copié") {
@@ -754,7 +788,7 @@ impl EntrepotApp {
     fn choose_folder(&mut self, ctx: &egui::Context) {
         let current = self.store.root();
         let start = current.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| current.clone());
-        let Some(chosen) = rfd::FileDialog::new().set_title("Où ranger l'Entrepôt ?").set_directory(&start).pick_folder() else { return };
+        let Some(chosen) = rfd::FileDialog::new().set_title("Où ranger le dossier de DomoTech ?").set_directory(&start).pick_folder() else { return };
         self.move_store(crate::store::target_in(&chosen), ctx);
     }
 
@@ -766,7 +800,7 @@ impl EntrepotApp {
         let slot = Arc::new(Mutex::new(None));
         self.moving = Some(slot.clone());
         let (store, ctx) = (self.store.clone(), ctx.clone());
-        self.shared.log(format!("Déplacement de l'Entrepôt vers {}…", target.display()));
+        self.shared.log(format!("Déplacement du dossier de DomoTech vers {}…", target.display()));
         std::thread::spawn(move || {
             let r = store.move_to(&target).map(|_| target).map_err(|e| e.to_string());
             *slot.lock().unwrap() = Some(r);
@@ -789,8 +823,8 @@ impl EntrepotApp {
                 self.identity.dossier = Some(new.clone());
                 self.save_identity();
                 self.loads.lock().unwrap().clear();
-                self.shared.log(format!("L'Entrepôt est maintenant dans {}", new.display()));
-                self.message = Some((format!("Entrepôt déplacé dans {}", new.display()), false));
+                self.shared.log(format!("Le dossier de DomoTech est maintenant dans {}", new.display()));
+                self.message = Some((format!("Dossier de DomoTech déplacé dans {}", new.display()), false));
             }
             Err(e) => {
                 self.shared.log(format!("Déplacement impossible : {e}"));
@@ -816,7 +850,7 @@ impl EntrepotApp {
             if count == 0 {
                 ui.label("Aucune photo pour l'instant.");
                 ui.add_space(6.0);
-                ui.label(RichText::new("Sur le téléphone : Entrepôt › Réglages › Photos et vidéos. Choisis un mot de passe, puis active l'envoi : les photos arrivent ici par le Wi-Fi, chiffrées.").color(p.weak));
+                ui.label(RichText::new("Sur le téléphone : DomoTech › Réglages › Photos et vidéos. Choisis un mot de passe, puis active l'envoi : les photos arrivent ici par le Wi-Fi, chiffrées.").color(p.weak));
             } else {
                 ui.label(RichText::new(format!("{count} photo{} et vidéo{} · {}", if count > 1 { "s" } else { "" }, if count > 1 { "s" } else { "" }, size_text(bytes))).size(18.0).strong());
                 if let Some(t) = last {
@@ -928,7 +962,7 @@ impl EntrepotApp {
         card(ui, |ui| {
             card_title(ui, "Démarrage", None);
             let mut on = self.autostart;
-            if ui.checkbox(&mut on, "Lancer l'Entrepôt à l'ouverture de session").changed() {
+            if ui.checkbox(&mut on, "Lancer DomoTech à l'ouverture de session").changed() {
                 match system::set_autostart(on) {
                     Ok(()) => self.autostart = on,
                     Err(e) => self.message = Some((format!("Démarrage non modifié : {e}"), true)),
@@ -964,7 +998,7 @@ impl EntrepotApp {
         });
         ui.add_space(12.0);
         card(ui, |ui| {
-            card_title(ui, "Dossier de l'Entrepôt", None);
+            card_title(ui, "Dossier de DomoTech", None);
             ui.label(self.store.root().display().to_string());
             ui.horizontal(|ui| {
                 if ui.button("Ouvrir").clicked() {
@@ -995,13 +1029,13 @@ impl EntrepotApp {
         ui.add_space(12.0);
         card(ui, |ui| {
             card_title(ui, "À propos", None);
-            ui.label(format!("Entrepôt MacDroid {} · {} · port {}", env!("CARGO_PKG_VERSION"), self.identity.nom, self.port));
+            ui.label(format!("DomoTech {} · {} · port {}", env!("CARGO_PKG_VERSION"), self.identity.nom, self.port));
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 if ui.button("Page du projet").clicked() {
                     system::open_url(&format!("https://github.com/{}", system::REPO));
                 }
-                if ui.button(RichText::new("Quitter l'Entrepôt").color(p.bad)).on_hover_text("Le téléphone ne pourra plus envoyer tant que l'Entrepôt n'est pas relancé.").clicked() {
+                if ui.button(RichText::new("Quitter DomoTech").color(p.bad)).on_hover_text("Le téléphone ne pourra plus envoyer tant que DomoTech n'est pas relancé.").clicked() {
                     self.quitting = true;
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                 }
@@ -1172,7 +1206,7 @@ fn tray_image() -> tray_icon::Icon {
 fn make_tray(ctx: &egui::Context) -> Option<Tray> {
     use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
     let status = MenuItem::new("Prêt à recevoir", false, None);
-    let open = MenuItem::new("Ouvrir l'Entrepôt", true, None);
+    let open = MenuItem::new("Ouvrir DomoTech", true, None);
     let pair = MenuItem::new("Jumeler un téléphone…", true, None);
     let quit = MenuItem::new("Quitter", true, None);
     let menu = Menu::new();
@@ -1199,7 +1233,7 @@ fn make_tray(ctx: &egui::Context) -> Option<Tray> {
     let builder = tray_icon::TrayIconBuilder::new().with_icon_templated(tray_image());
     #[cfg(not(target_os = "macos"))]
     let builder = tray_icon::TrayIconBuilder::new().with_icon(tray_image());
-    let icon = builder.with_menu(Box::new(menu)).with_tooltip("Entrepôt MacDroid").build().ok()?;
+    let icon = builder.with_menu(Box::new(menu)).with_tooltip("DomoTech").build().ok()?;
     Some(Tray { _icon: icon, status, last_status: String::new() })
 }
 

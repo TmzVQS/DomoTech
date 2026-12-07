@@ -47,6 +47,7 @@ pub fn read(src: Source, bytes: &[u8], password: Option<&str>) -> Result<Loaded,
             })?;
             Loaded::MoniVie(Arc::new(monivie::read(&zip).map_err(|e| failed(e.to_string()))?))
         }
+        Source::Medifiche | Source::Calendrimoi => return Err(failed(format!("pas de statistiques pour {}", src.label()))),
     })
 }
 
@@ -77,7 +78,7 @@ impl Unavailable {
     pub fn message(&self, src: Source) -> String {
         match self {
             Unavailable::NoBackup => format!("Aucune sauvegarde {} n'est encore arrivée sur l'ordinateur.", src.label()),
-            Unavailable::NeedPassword => "Les sauvegardes Moni-vie sont chiffrées : sur l'ordinateur, ouvre Moni-vie dans l'Entrepôt, entre le mot de passe de sauvegarde et coche « Le retenir ».".into(),
+            Unavailable::NeedPassword => "Les sauvegardes Moni-vie sont chiffrées : sur l'ordinateur, ouvre Moni-vie dans DomoTech, entre le mot de passe de sauvegarde et coche « Le retenir ».".into(),
             Unavailable::Failed(e) => format!("La dernière sauvegarde n'a pas pu être lue : {e}"),
         }
     }

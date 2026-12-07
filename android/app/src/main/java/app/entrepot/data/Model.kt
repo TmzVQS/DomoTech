@@ -10,10 +10,25 @@ enum class Source(val id: String, val label: String, val example: String, val wh
     MELODYX("melodyx", "MeloDyx", "MeloDyx-auto-2026-12-01.json", "MeloDyx › Réglages › Sauvegarde automatique",
         Regex("""^MeloDyx-.*\.json$""", RegexOption.IGNORE_CASE)),
     NUTRIFOOD("nutrifood", "NutriFood", "Nutrifood-2026-12-03.json", "NutriFood › Plus › Sauvegarde",
-        Regex("""^Nutrifood-.*\.json$""", RegexOption.IGNORE_CASE));
+        Regex("""^Nutrifood-.*\.json$""", RegexOption.IGNORE_CASE)),
+    MEDIFICHE("medifiche", "Medifiche", "Medifiche-2026-12-07_09h30.medifiche", "Medifiche › Réglages › Sauvegarde",
+        Regex("""^Medifiche-.*\.medifiche$""", RegexOption.IGNORE_CASE)),
+    /** Un seul fichier, réécrit à chaque changement (pas de date dans le nom) : jamais déplacé. */
+    CALENDRIMOI("calendrimoi", "Calendrimoi", "Calendrimoi.sauvegarde", "Téléchargements › Calendrimoi",
+        Regex("""^Calendrimoi.*\.sauvegarde$""", RegexOption.IGNORE_CASE));
 
     /** Nombre de sauvegardes que l'appli garde elle-même dans son dossier (les plus anciennes sont effacées). */
-    val keeps: Int get() = if (this == NUTRIFOOD) 14 else 7
+    val keeps: Int get() = when (this) { NUTRIFOOD -> 14; CALENDRIMOI -> 1; else -> 7 }
+
+    /** Sauvegardes datées, une par jour (toutes sauf Calendrimoi, qui réécrit toujours le même fichier). */
+    val dated: Boolean get() = this != CALENDRIMOI
+
+    /**
+     * Nom sous lequel l'ordinateur garde le fichier. Calendrimoi : le jour de sa dernière modification est
+     * ajouté (« Calendrimoi-2026-12-07.sauvegarde »), pour garder un historique d'un fichier par jour.
+     */
+    fun uploadName(name: String, modified: Long): String = if (this != CALENDRIMOI) name else
+        "Calendrimoi-" + java.time.Instant.ofEpochMilli(modified).atZone(java.time.ZoneId.systemDefault()).toLocalDate() + ".sauvegarde"
 
     /** Ce fichier est-il une sauvegarde de cette appli ? (les fichiers en cours d'écriture sont ignorés) */
     fun accepts(name: String): Boolean = pattern.matches(name) && !name.startsWith(".")
@@ -125,6 +140,14 @@ data class Schedule(val mode: Mode, val everyHours: Int = 3, val fromHour: Int =
         companion object {
             fun byId(id: String?) = entries.firstOrNull { it.id == id } ?: ASAP
         }
+    }
+
+    /** Résumé court (menu des réglages). */
+    fun label(): String = when (mode) {
+        Mode.ASAP -> "Dès qu'une sauvegarde est prête"
+        Mode.EVERY -> "Toutes les $everyHours h"
+        Mode.DAILY -> "Une fois par jour, à partir de $fromHour h"
+        Mode.MANUAL -> "Seulement à la main"
     }
 
     /** Un envoi automatique peut-il partir à [now], le dernier ayant joint un ordinateur à [lastRun] ? */

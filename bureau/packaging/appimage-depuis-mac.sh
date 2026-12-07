@@ -14,7 +14,7 @@ cp /src/bureau/assets/icon-256.png $APPDIR/usr/share/icons/hicolor/256x256/apps/
 cat > $APPDIR/entrepot-macdroid.desktop <<DESK
 [Desktop Entry]
 Type=Application
-Name=Entrepôt MacDroid
+Name=DomoTech
 Comment=Reçoit les sauvegardes du téléphone par le Wi-Fi
 Exec=entrepot
 Icon=entrepot-macdroid
@@ -31,7 +31,7 @@ curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/dow
 curl -fsSL -o runtime-x86_64 https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
 chmod +x appimagetool
 ARCH=x86_64 ./appimagetool --appimage-extract-and-run --runtime-file runtime-x86_64 \
-  -u "gh-releases-zsync|TmzVQS|EntrepotMacDroid|latest|Entrepot-MacDroid-x86_64.AppImage.zsync" \
-  $APPDIR Entrepot-MacDroid-x86_64.AppImage
-mkdir -p /src/bureau/dist-linux && cp Entrepot-MacDroid-x86_64.AppImage* /src/bureau/dist-linux/
-file /src/bureau/dist-linux/Entrepot-MacDroid-x86_64.AppImage
+  -u "gh-releases-zsync|TmzVQS|DomoTech|latest|DomoTech-x86_64.AppImage.zsync" \
+  $APPDIR DomoTech-x86_64.AppImage
+mkdir -p /src/bureau/dist-linux && cp DomoTech-x86_64.AppImage* /src/bureau/dist-linux/
+file /src/bureau/dist-linux/DomoTech-x86_64.AppImage

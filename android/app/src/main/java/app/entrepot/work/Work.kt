@@ -26,14 +26,26 @@ import app.entrepot.MainActivity
 import app.entrepot.R
 import app.entrepot.data.Schedule
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.launch
 
 /** Envoi en arrière-plan : seulement sur un réseau non facturé (Wi-Fi). */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as EntrepotApp
+        // Des photos à envoyer : notification de progression, pour qu'Android ne coupe pas un long envoi
+        val progress = if (app.store.photosOn && app.sync.photosLeft() > 0) runCatching {
+            setForeground(foreground("Envoi des photos et vidéos…"))
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+                while (true) {
+                    kotlinx.coroutines.delay(2000)
+                    val what = app.sync.states.value.values.filterIsInstance<app.entrepot.data.ComputerState.Sending>().firstOrNull()?.what ?: continue
+                    runCatching { setForeground(foreground("Envoi : $what")) }
+                }
+            }
+        }.getOrNull() else null
         // Nouvelle photo (envoi immédiat demandé) : sans attendre le réglage « quand envoyer »
         // Sinon, envoi automatique selon ce réglage (dès que possible, toutes les X h…)
-        val r = if (tags.contains(PHOTO_TAG)) app.sync.run() else app.sync.runAuto()
+        val r = try { if (tags.contains(PHOTO_TAG)) app.sync.run() else app.sync.runAuto() } finally { progress?.cancel() }
         Alerts.checkSilence(applicationContext)
         // Après le réveil de la nuit : on prévoit déjà celui du lendemain
         if (tags.contains(WAKE_TAG)) scheduleWakes(applicationContext)
@@ -43,7 +55,19 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         return if (retry) Result.retry() else Result.success()
     }
 
+    private fun foreground(text: String): androidx.work.ForegroundInfo {
+        val nm = applicationContext.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_SENDING, "Envois en cours", NotificationManager.IMPORTANCE_LOW))
+        val n = NotificationCompat.Builder(applicationContext, CHANNEL_SENDING).setSmallIcon(R.drawable.ic_notif)
+            .setContentTitle("DomoTech").setContentText(text).setOngoing(true).setSilent(true)
+            .setContentIntent(PendingIntent.getActivity(applicationContext, 0, Intent(applicationContext, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            .build()
+        return if (android.os.Build.VERSION.SDK_INT >= 29) androidx.work.ForegroundInfo(42, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        else androidx.work.ForegroundInfo(42, n)
+    }
+
     companion object {
+        private const val CHANNEL_SENDING = "envois"
         private const val PERIODIC = "envoi-horaire"
         const val NOW = "envoi-maintenant"
         private val wifi = Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()
@@ -87,6 +111,13 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
 
         const val PHOTO_TAG = "nouvelle-photo"
+
+        /** Bouton « Envoyer les photos maintenant » : tout de suite (sur le Wi-Fi), même appli fermée ensuite. */
+        fun photosNow(context: Context) {
+            WorkManager.getInstance(context).enqueueUniqueWork("envoi-photos", ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(wifi).addTag(PHOTO_TAG)
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.MINUTES).build())
+        }
 
         /** Nouvelle photo : envoi dès que possible sur le Wi-Fi (après 2 min, pour grouper une rafale). */
         fun photos(context: Context) {

@@ -12,10 +12,17 @@ pub enum Source {
     MoniVie,
     MeloDyx,
     NutriFood,
+    Medifiche,
+    Calendrimoi,
 }
 
 impl Source {
-    pub const ALL: [Source; 3] = [Source::MoniVie, Source::MeloDyx, Source::NutriFood];
+    pub const ALL: [Source; 5] = [Source::MoniVie, Source::MeloDyx, Source::NutriFood, Source::Medifiche, Source::Calendrimoi];
+
+    /// Applis dont l'ordinateur sait calculer les statistiques (les autres sont seulement gardées).
+    pub fn has_stats(self) -> bool {
+        matches!(self, Source::MoniVie | Source::MeloDyx | Source::NutriFood)
+    }
 
     /// Identifiant dans les adresses (`/v1/depot/monivie/…`).
     pub fn id(self) -> &'static str {
@@ -23,6 +30,8 @@ impl Source {
             Source::MoniVie => "monivie",
             Source::MeloDyx => "melodyx",
             Source::NutriFood => "nutrifood",
+            Source::Medifiche => "medifiche",
+            Source::Calendrimoi => "calendrimoi",
         }
     }
 
@@ -32,6 +41,8 @@ impl Source {
             Source::MoniVie => "Moni-vie",
             Source::MeloDyx => "MeloDyx",
             Source::NutriFood => "NutriFood",
+            Source::Medifiche => "Medifiche",
+            Source::Calendrimoi => "Calendrimoi",
         }
     }
 
@@ -43,6 +54,12 @@ impl Source {
     pub fn detect(name: &str, head: &[u8]) -> Option<Source> {
         if head.starts_with(b"MONIVIE1") {
             return Some(Source::MoniVie);
+        }
+        if head.starts_with(b"MEDIFIC1") {
+            return Some(Source::Medifiche);
+        }
+        if head.starts_with(b"CALMOI01") {
+            return Some(Source::Calendrimoi);
         }
         let text = String::from_utf8_lossy(&head[..head.len().min(4096)]);
         let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
@@ -59,6 +76,10 @@ impl Source {
             Some(Source::MeloDyx)
         } else if lower.starts_with("nutrifood") && lower.ends_with(".json") {
             Some(Source::NutriFood)
+        } else if lower.starts_with("medifiche") && lower.ends_with(".medifiche") {
+            Some(Source::Medifiche)
+        } else if lower.starts_with("calendrimoi") && lower.ends_with(".sauvegarde") {
+            Some(Source::Calendrimoi)
         } else {
             None
         }

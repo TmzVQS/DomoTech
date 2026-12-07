@@ -1,6 +1,14 @@
-# Entrepôt MacDroid
+# DomoTech
 
-Les sauvegardes de **Moni-vie**, **MeloDyx** et **NutriFood** partent toutes seules
+> **Entrepôt MacDroid s'appelle maintenant DomoTech**, et il réunit aussi **Dépôt** : un onglet **Apps** installe et
+> met à jour les applis Android de [TmzVQS](https://github.com/TmzVQS). Si tu avais Entrepôt, il suffit de le mettre à
+> jour (tes réglages et ton jumelage sont gardés) ; tu peux ensuite désinstaller Dépôt. Sur l'ordinateur, télécharge
+> DomoTech une fois depuis la [dernière version](../../releases/latest) : il se mettra ensuite à jour tout seul.
+
+Trois onglets sur le téléphone : **Apps** (installer et mettre à jour les applis), **Envois** (sauvegardes et photos
+vers l'ordinateur) et **Statistiques**.
+
+Les sauvegardes de **Moni-vie**, **MeloDyx**, **NutriFood**, **Medifiche** et **Calendrimoi** partent toutes seules
 du téléphone Android vers ton ordinateur (Mac, Linux ou Windows), par le **Wi-Fi de
 la maison**. L'ordinateur garde tout l'historique et affiche les **statistiques** de
 chaque appli en grand.

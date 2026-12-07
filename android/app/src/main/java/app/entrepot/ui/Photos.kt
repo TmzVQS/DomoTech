@@ -1,5 +1,6 @@
 package app.entrepot.ui
 
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -83,7 +84,7 @@ fun PhotosCard(app: EntrepotApp) {
             Text("Copie chiffrée sur l'ordinateur", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
         }
         Text("Les photos et vidéos de la galerie sont chiffrées ici, sur le téléphone, avec ton mot de passe, puis envoyées par le Wi-Fi. " +
-            "Sur l'ordinateur, personne ne peut les voir sans ce mot de passe. L'Entrepôt de l'ordinateur les déchiffre quand tu le lui demandes (page « Photos »).",
+            "Sur l'ordinateur, personne ne peut les voir sans ce mot de passe. DomoTech sur l'ordinateur les déchiffre quand tu le lui demandes (page « Photos »).",
             fontSize = 13.5.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
 
         // 1. Mot de passe
@@ -118,7 +119,7 @@ fun PhotosCard(app: EntrepotApp) {
         // 2. Accès à la galerie
         if (!canRead) {
             Text(if (partial) "Seules les photos que tu as choisies sont envoyées" else "2. Autorise l'accès aux photos", fontWeight = FontWeight.Medium)
-            Text(if (partial) "Pour tout envoyer, autorise l'accès à « toutes les photos »." else "Entrepôt lit les photos et vidéos pour les envoyer. Il ne les modifie ni ne les efface jamais.",
+            Text(if (partial) "Pour tout envoyer, autorise l'accès à « toutes les photos »." else "DomoTech lit les photos et vidéos pour les envoyer. Il ne les modifie ni ne les efface jamais.",
                 fontSize = 12.5.sp, color = c.onSurfaceVariant)
             OutlinedButton(onClick = { ask.launch(PhotoLibrary.permissions()) }, shape = RoundedCornerShape(12.dp), modifier = Modifier.padding(top = 6.dp)) {
                 Text(if (partial) "Autoriser toutes les photos" else "Autoriser l'accès aux photos")
@@ -160,5 +161,51 @@ fun PhotosCard(app: EntrepotApp) {
                 fontSize = 12.5.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         }
         if (hasKey && !editing) TextButton(onClick = { editing = true }) { Text("Changer le mot de passe des photos") }
+    }
+}
+
+/** Page Envois : où en sont les photos (envoyées, restantes) et un bouton pour les envoyer tout de suite. */
+@Composable
+fun PhotosStatusCard(app: EntrepotApp, onSettings: () -> Unit) {
+    val store = app.store
+    val c = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val revision by store.revision.collectAsStateWithLifecycle()
+    val states by app.sync.states.collectAsStateWithLifecycle()
+    var total by remember { mutableStateOf<Int?>(null) }
+    var left by remember { mutableStateOf<Int?>(null) }
+    // Relu régulièrement pendant un envoi (le nombre restant descend)
+    val sending = states.values.any { it is app.entrepot.data.ComputerState.Sending && it.what.startsWith("Photos") }
+    LaunchedEffect(revision, sending, store.photosOn) {
+        while (true) {
+            withContext(Dispatchers.IO) { total = PhotoLibrary.list(context).size; left = app.sync.photosLeft() }
+            if (!sending) break
+            kotlinx.coroutines.delay(3000)
+        }
+    }
+    Card {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Lock, null, tint = c.primary)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Photos et vidéos", fontWeight = FontWeight.Medium, fontSize = 16.sp)
+                val t = total; val l = left
+                Text(when {
+                    !store.photosOn -> "Pas envoyées : à activer dans Réglages"
+                    t == null || l == null -> "…"
+                    l == 0 -> "Toutes envoyées ($t), chiffrées"
+                    else -> "${t - l} envoyée${if (t - l > 1) "s" else ""} sur $t · $l à envoyer"
+                }, fontSize = 13.5.sp, color = c.onSurfaceVariant)
+            }
+            if (!store.photosOn) TextButton(onClick = onSettings) { Text("Activer") }
+        }
+        val t = total; val l = left
+        if (store.photosOn && t != null && l != null && t > 0) {
+            LinearProgressIndicator({ (t - l) / t.toFloat() }, Modifier.fillMaxWidth().padding(top = 10.dp))
+            if (l > 0) Button(onClick = { SyncWorker.photosNow(context) }, enabled = !sending, shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                Text(if (sending) "Envoi en cours… (continue même appli fermée)" else "Envoyer les photos maintenant")
+            }
+        }
     }
 }

@@ -186,7 +186,7 @@ fun StatsScreen(app: EntrepotApp, nav: StatsNav = rememberStatsNav(), onBack: ((
             } catch (e: IOException) {
                 error = e.message ?: "L'ordinateur ne répond pas."
             } catch (e: org.json.JSONException) {
-                error = "Réponse illisible : mets à jour l'Entrepôt sur l'ordinateur."
+                error = "Réponse illisible : mets à jour DomoTech sur l'ordinateur."
             }
         } else {
             page = null
@@ -281,7 +281,7 @@ fun StatsScreen(app: EntrepotApp, nav: StatsNav = rememberStatsNav(), onBack: ((
             if (nothing) {
                 Card {
                     Text("Aucune sauvegarde ${source.label} sur ce téléphone", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Indique le dossier où ${source.label} range ses sauvegardes (${source.where}). Entrepôt les lit sans les modifier." +
+                    Text("Indique le dossier où ${source.label} range ses sauvegardes (${source.where}). DomoTech les lit sans les modifier." +
                         if (!local && computers.isNotEmpty()) " En attendant, les statistiques viennent de l'ordinateur." else "",
                         fontSize = 14.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                     FolderRow(app, source)
