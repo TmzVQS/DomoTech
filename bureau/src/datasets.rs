@@ -86,6 +86,13 @@ impl Unavailable {
 
 /// Dernière sauvegarde de l'appli, lue (une seule fois tant qu'elle ne change pas).
 pub fn latest(store: &Store, src: Source) -> Result<(Loaded, String), Unavailable> {
+    // MeloDyx : la dernière sauvegarde de chaque appareil (iPhone, Android…), fusionnées
+    if src == Source::MeloDyx {
+        let paths = store.latest_per_device(src);
+        if paths.len() > 1 {
+            return latest_merged(src, &paths);
+        }
+    }
     let path = store.latest(src).ok_or(Unavailable::NoBackup)?;
     let stamp = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
     let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -100,6 +107,26 @@ pub fn latest(store: &Store, src: Source) -> Result<(Loaded, String), Unavailabl
     let data = read(src, &bytes, password.as_deref()).map_err(|e| match e {
         ReadError::WrongPassword(_) => Unavailable::NeedPassword,
         ReadError::Failed(e) => Unavailable::Failed(e),
+    })?;
+    cache().lock().unwrap().insert(src, (file.clone(), stamp, data.clone()));
+    Ok((data, file))
+}
+
+/// Plusieurs sauvegardes MeloDyx (une par appareil) réunies sans rien perdre.
+fn latest_merged(src: Source, paths: &[std::path::PathBuf]) -> Result<(Loaded, String), Unavailable> {
+    let names: Vec<String> = paths.iter().map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).collect();
+    let file = names.join(" + ");
+    let stamp = paths.iter().filter_map(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok()).max();
+    if let Some((f, st, data)) = cache().lock().unwrap().get(&src)
+        && *f == file
+        && *st == stamp
+    {
+        return Ok((data.clone(), file));
+    }
+    let texts: Vec<String> = paths.iter().filter_map(|p| std::fs::read(p).ok()).map(|b| String::from_utf8_lossy(&b).into_owned()).collect();
+    let merged = melodyx::merge_texts(&texts).map_err(|e| Unavailable::Failed(e.to_string()))?;
+    let data = read(src, merged.as_bytes(), None).map_err(|e| match e {
+        ReadError::WrongPassword(e) | ReadError::Failed(e) => Unavailable::Failed(e),
     })?;
     cache().lock().unwrap().insert(src, (file.clone(), stamp, data.clone()));
     Ok((data, file))

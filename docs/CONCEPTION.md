@@ -445,3 +445,11 @@ une simple mise à jour).
   se télécharge et s'installe (AppImage remplacée, .exe renommé puis remplacé, .app remplacée dans son dossier),
   puis l'appli se relance ; le lancement automatique est repointé à chaque démarrage.
 
+
+## MeloDyx sur iPhone (2026-12-07)
+
+MeloDyx pour iPhone envoie lui-même sa sauvegarde à l'ordinateur (pas de DomoTech sur iPhone) : il scanne le QR
+« Jumeler un téléphone », épingle le certificat et appelle `PUT /v1/depot/melodyx/MeloDyx-iPhone-AAAA-MM-JJ.json`.
+L'ordinateur garde une sauvegarde par jour **et par appareil** (`store::device_of` : le nom avant la date) et, pour
+les statistiques, fusionne la plus récente de chaque appareil (`melodyx::merge_texts`, mêmes règles que
+`docs/SYNCHRO.md` de MeloDyx : écoutes réunies par date + titre, totaux au plus grand, playlists réunies).

@@ -321,6 +321,21 @@ impl Store {
         out
     }
 
+    /// La plus récente sauvegarde de chaque appareil (MeloDyx Android et iPhone envoient chacun la leur :
+    /// `MeloDyx-auto-AAAA-MM-JJ.json`, `MeloDyx-iPhone-AAAA-MM-JJ.json`).
+    pub fn latest_per_device(&self, s: Source) -> Vec<PathBuf> {
+        let mut best: std::collections::BTreeMap<String, (String, Option<std::time::SystemTime>, PathBuf)> = Default::default();
+        for p in self.files(s) {
+            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let key = (name_stamp(&name), fs::metadata(&p).and_then(|m| m.modified()).ok());
+            let dev = device_of(&name);
+            if best.get(&dev).is_none_or(|b| (b.0.clone(), b.1) < key) {
+                best.insert(dev, (key.0, key.1, p));
+            }
+        }
+        best.into_values().map(|b| b.2).collect()
+    }
+
     /// Ce que l'ordinateur a déjà (pour que le téléphone n'envoie que ce qui manque).
     pub fn inventory(&self, s: Source) -> Vec<Stored> {
         self.files(s)
@@ -386,7 +401,8 @@ impl Store {
             if n == name || n.ends_with(".part") || n.contains(" (") || Source::detect(&n, &[]) != Some(s) {
                 continue;
             }
-            if day_of(&n) == day && name_stamp(&n) < stamp {
+            // Seulement les sauvegardes du même appareil (celle de l'iPhone ne remplace pas celle d'Android)
+            if day_of(&n) == day && name_stamp(&n) < stamp && device_of(&n) == device_of(name) {
                 let _ = fs::remove_file(&p);
             }
         }
@@ -494,6 +510,20 @@ pub fn move_root(old: &Path, new: &Path) -> io::Result<()> {
 }
 
 /// Clé de tri chronologique tirée du nom (« 2026-12-03 », « 08h30 »).
+/// L'appareil d'une sauvegarde : le nom avant la date (« melodyx-auto- », « melodyx-iphone- »).
+pub fn device_of(name: &str) -> String {
+    let lower = name.to_lowercase();
+    let b = lower.as_bytes();
+    for i in 0..b.len().saturating_sub(9) {
+        if let Some(s) = lower.get(i..i + 10)
+            && chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").is_ok()
+        {
+            return lower[..i].to_string();
+        }
+    }
+    lower
+}
+
 fn name_stamp(name: &str) -> String {
     let digits: String = name.chars().filter(|c| c.is_ascii_digit()).collect();
     digits
@@ -632,6 +662,20 @@ mod tests {
         fs::write(&unknown, b"bonjour").unwrap();
         assert!(store.sort_inbox_file(&unknown).unwrap().is_none());
         assert!(unknown.exists());
+    }
+
+    #[test]
+    fn one_backup_per_device_and_day() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::new(tmp.path().to_path_buf());
+        assert_eq!(device_of("MeloDyx-iPhone-2026-12-07.json"), "melodyx-iphone-");
+        assert_eq!(device_of("MeloDyx-auto-2026-12-07.json"), "melodyx-auto-");
+        store.put_bytes(Source::MeloDyx, "MeloDyx-auto-2026-12-07.json", br#"{"format":"melodyx-backup","n":1}"#, None).unwrap();
+        store.put_bytes(Source::MeloDyx, "MeloDyx-iPhone-2026-12-07.json", br#"{"format":"melodyx-backup","n":2}"#, None).unwrap();
+        store.put_bytes(Source::MeloDyx, "MeloDyx-auto-2026-12-06.json", br#"{"format":"melodyx-backup","n":3}"#, None).unwrap();
+        let latest: Vec<String> = store.latest_per_device(Source::MeloDyx).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(latest, vec!["MeloDyx-auto-2026-12-07.json", "MeloDyx-iPhone-2026-12-07.json"]);
+        assert_eq!(store.files(Source::MeloDyx).len(), 3);
     }
 
     #[test]

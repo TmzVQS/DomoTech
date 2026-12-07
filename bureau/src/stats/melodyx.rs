@@ -123,6 +123,88 @@ pub fn parse(text: &str) -> anyhow::Result<Data> {
     Ok(Data { listens, playlists })
 }
 
+/// Réunit plusieurs sauvegardes `melodyx-backup` (iPhone + Android…), mêmes règles que MeloDyx
+/// (docs/SYNCHRO.md de MeloDyx) : écoutes réunies (une écoute = date + titre), totaux par titre au plus
+/// grand (plus les écoutes que seul l'autre connaît), playlists réunies (la version la plus récente).
+pub fn merge_texts(texts: &[String]) -> anyhow::Result<String> {
+    use serde_json::{json, Value};
+    let docs: Vec<Value> = texts.iter().filter_map(|t| serde_json::from_str::<Value>(t).ok())
+        .filter(|v| v.get("format").and_then(|f| f.as_str()) == Some("melodyx-backup")).collect();
+    anyhow::ensure!(!docs.is_empty(), "Aucune sauvegarde MeloDyx lisible.");
+    // Écoutes
+    let mut seen = HashSet::new();
+    let mut listens: Vec<Value> = Vec::new();
+    let mut per_doc_keys: Vec<HashSet<(i64, String)>> = Vec::new();
+    for d in &docs {
+        let mut keys = HashSet::new();
+        for l in d["listens"].as_array().into_iter().flatten() {
+            let (Some(at), Some(id)) = (l.get(0).and_then(|x| x.as_i64()), l.get(1).and_then(|x| x.as_str())) else { continue };
+            keys.insert((at, id.to_string()));
+            if seen.insert((at, id.to_string())) { listens.push(l.clone()); }
+        }
+        per_doc_keys.push(keys);
+    }
+    listens.sort_by_key(|l| l.get(0).and_then(|x| x.as_i64()).unwrap_or(0));
+    // Totaux par titre
+    let mut history: HashMap<String, Value> = HashMap::new();
+    let mut order: Vec<String> = Vec::new();
+    for (i, d) in docs.iter().enumerate() {
+        // Écoutes datées connues des autres sauvegardes seulement
+        let others: HashSet<&(i64, String)> = per_doc_keys.iter().enumerate().filter(|(j, _)| *j != i).flat_map(|(_, k)| k.iter()).collect();
+        let _ = others;
+        for h in d["history"].as_array().into_iter().flatten() {
+            let Some(id) = h["id"].as_str().filter(|s| !s.is_empty()) else { continue };
+            match history.get_mut(id) {
+                None => { order.push(id.to_string()); history.insert(id.to_string(), h.clone()); }
+                Some(cur) => {
+                    // Écoutes datées de ce titre que la sauvegarde courante n'avait pas
+                    let only_here = per_doc_keys[i].iter().filter(|k| k.1 == id).filter(|k| !per_doc_keys.iter().take(i).any(|p| p.contains(*k))).count() as i64;
+                    let n = (cur["n"].as_i64().unwrap_or(1) + only_here).max(h["n"].as_i64().unwrap_or(1));
+                    let first = [cur["first"].as_i64().unwrap_or(0), h["first"].as_i64().unwrap_or(0)].into_iter().filter(|x| *x > 0).min().unwrap_or(0);
+                    let last = cur["last"].as_i64().unwrap_or(0).max(h["last"].as_i64().unwrap_or(0));
+                    cur["n"] = json!(n); cur["first"] = json!(first); cur["last"] = json!(last);
+                }
+            }
+        }
+    }
+    // Au moins le nombre d'écoutes datées réunies
+    let mut counted: HashMap<String, i64> = HashMap::new();
+    for l in &listens { if let Some(id) = l.get(1).and_then(|x| x.as_str()) { *counted.entry(id.to_string()).or_default() += 1; } }
+    for (id, n) in counted {
+        if let Some(h) = history.get_mut(&id) { if h["n"].as_i64().unwrap_or(0) < n { h["n"] = json!(n); } }
+    }
+    // Playlists : la version modifiée en dernier, titres réunis
+    let mut playlists: HashMap<String, Value> = HashMap::new();
+    let mut porder: Vec<String> = Vec::new();
+    for d in &docs {
+        for p in d["playlists"].as_array().into_iter().flatten() {
+            let Some(id) = p["id"].as_str() else { continue };
+            match playlists.get_mut(id) {
+                None => { porder.push(id.to_string()); playlists.insert(id.to_string(), p.clone()); }
+                Some(cur) => {
+                    let (newer, older) = if p["updated"].as_i64().unwrap_or(0) > cur["updated"].as_i64().unwrap_or(0) { (p.clone(), cur.clone()) } else { (cur.clone(), p.clone()) };
+                    let removed: HashSet<String> = newer["removed"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect();
+                    let mut ids: HashSet<String> = HashSet::new();
+                    let mut entries: Vec<Value> = Vec::new();
+                    for e in newer["entries"].as_array().into_iter().flatten().chain(older["entries"].as_array().into_iter().flatten()) {
+                        let Some(eid) = e["id"].as_str() else { continue };
+                        if removed.contains(eid) || !ids.insert(eid.to_string()) { continue }
+                        entries.push(e.clone());
+                    }
+                    let mut m = newer;
+                    m["entries"] = Value::Array(entries);
+                    *cur = m;
+                }
+            }
+        }
+    }
+    let mut out = docs[0].clone();
+    out["listens"] = Value::Array(listens);
+    out["history"] = Value::Array(order.into_iter().filter_map(|id| history.remove(&id)).collect());
+    out["playlists"] = Value::Array(porder.into_iter().filter_map(|id| playlists.remove(&id)).collect());
+    Ok(serde_json::to_string(&out)?)
+}
+
 /// « 3 h 20 », « 45 min »
 pub fn duration(seconds: f64) -> String {
     let m = (seconds / 60.0).round() as i64;
@@ -308,6 +390,22 @@ fn playlists(d: &Data) -> Vec<Section> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn merges_iphone_and_android() {
+        let android = r#"{"format":"melodyx-backup","listens":[[1764500000000,"a","A","X",200],[1764600000000,"b","B","Y",200]],
+            "history":[{"id":"a","n":5,"first":1764000000000,"last":1764500000000,"dur":200,"title":"A","artist":"X"}],
+            "playlists":[{"id":"p","name":"Rock","updated":10,"removed":[],"entries":[{"id":"a","title":"A","artist":"X","dur":200}]}]}"#;
+        let iphone = r#"{"format":"melodyx-backup","listens":[[1764600000000,"b","B","Y",200],[1764700000000,"c","C","Z",200]],
+            "history":[],"playlists":[{"id":"p","name":"Rock","updated":20,"removed":[],"entries":[{"id":"c","title":"C","artist":"Z","dur":200}]}]}"#;
+        let merged = merge_texts(&[android.to_string(), iphone.to_string()]).unwrap();
+        let d = parse(&merged).unwrap();
+        // 3 écoutes datées distinctes + 4 anciennes de « a » (5 au total, 1 datée)
+        assert_eq!(d.listens.iter().filter(|l| l.exact).count() >= 3, true);
+        assert_eq!(d.listens.len(), 7);
+        assert_eq!(d.playlists.len(), 1);
+        assert_eq!(d.playlists[0].tracks, 2);
+    }
 
     #[test]
     fn reads_and_computes() {
