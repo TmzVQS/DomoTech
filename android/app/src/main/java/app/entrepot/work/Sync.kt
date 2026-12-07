@@ -7,6 +7,9 @@ import app.entrepot.data.Computer
 import app.entrepot.data.ComputerState
 import app.entrepot.data.Errors
 import app.entrepot.data.LocalFile
+import app.entrepot.data.Photo
+import app.entrepot.data.PhotoCrypto
+import app.entrepot.data.PhotoLibrary
 import app.entrepot.data.Plan
 import app.entrepot.data.Source
 import app.entrepot.data.Tidy
@@ -46,6 +49,21 @@ class Sync(private val context: Context) {
         val targets = only?.let { listOfNotNull(store.byFingerprint(it)) } ?: store.autoComputers()
         val files = Source.entries.flatMap { store.files(it).orEmpty() }
         return files.filter { f -> targets.any { f.key !in store.sent(it.fingerprint) } }
+    }
+
+    /** Photos pas encore envoyées à [fp] (vide si l'envoi des photos est arrêté ou sans mot de passe). */
+    fun pendingPhotos(fp: String, all: List<Photo>? = null): List<Photo> {
+        if (!store.photosOn || app.secret.photoKey == null) return emptyList()
+        val sent = PhotoLibrary.sent(context, fp)
+        return (all ?: PhotoLibrary.list(context)).filter { it.key !in sent }
+    }
+
+    /** Nombre de photos qui restent à envoyer (au plus grand retard parmi les ordinateurs). */
+    fun photosLeft(only: String? = null): Int {
+        if (!store.photosOn) return 0
+        val all = PhotoLibrary.list(context)
+        val targets = only?.let { listOfNotNull(store.byFingerprint(it)) } ?: store.autoComputers()
+        return targets.maxOfOrNull { pendingPhotos(it.fingerprint, all).size } ?: 0
     }
 
     private fun api(c: Computer) = Api(context, c, store.lastIp(c.fingerprint))
@@ -133,7 +151,7 @@ class Sync(private val context: Context) {
         Source.entries.filter { store.folder(it) != null && store.files(it) == null }.forEach {
             store.log("${it.label} : le dossier n'est plus accessible, choisis-le à nouveau dans Réglages", error = true)
         }
-        if (!force && pending(only).isEmpty()) return SyncResult(0, 0, false)
+        if (!force && pending(only).isEmpty() && photosLeft(only) == 0) return SyncResult(0, 0, false)
         if (!Network.onWifi(context)) {
             targets.forEach { setState(it.fingerprint, ComputerState.NoWifi) }
             return SyncResult(0, 0, false, "Pas sur le Wi-Fi")
@@ -149,7 +167,7 @@ class Sync(private val context: Context) {
 
     private suspend fun runOne(computer: Computer, force: Boolean): SyncResult {
         val fp = computer.fingerprint
-        if (!force && pending(fp).isEmpty()) return SyncResult(0, 0, false)
+        if (!force && pending(fp).isEmpty() && pendingPhotos(fp).isEmpty()) return SyncResult(0, 0, false)
         var api = api(computer)
         try {
             api.status()
@@ -207,6 +225,11 @@ class Sync(private val context: Context) {
                 }
             }
         }
+        // Photos et vidéos : chiffrées ici, puis envoyées (les plus récentes d'abord)
+        val p = sendPhotos(computer, api, to)
+        sent += p.sent; failed += p.failed
+        if (p.error != null) error = p.error
+        if (p.stop) return SyncResult(sent, failed, true, error)
         store.setLastContact(fp, System.currentTimeMillis())
         setState(fp, runCatching { api.status() }.fold({ ComputerState.Online(it.freeBytes, it.version) }, { ComputerState.Online(null, null) }))
         return SyncResult(sent, failed, true, error)
@@ -292,5 +315,66 @@ class Sync(private val context: Context) {
             } catch (e: IOException) { last = e }
         }
         throw last ?: IOException("L'ordinateur ne répond pas.")
+    }
+
+    private class PhotoRun(val sent: Int, val failed: Int, val error: String?, val stop: Boolean)
+
+    private suspend fun sendPhotos(computer: Computer, api: Api, to: String): PhotoRun = withContext(Dispatchers.IO) {
+        val fp = computer.fingerprint
+        val key = app.secret.photoKey ?: return@withContext PhotoRun(0, 0, null, false)
+        val all = PhotoLibrary.list(context)
+        var todo = pendingPhotos(fp, all)
+        if (todo.isEmpty()) return@withContext PhotoRun(0, 0, null, false)
+        val names = PhotoLibrary.uploadNames(all)
+        // Ce que l'ordinateur a déjà (téléphone réinstallé…) : pas renvoyé
+        val there = try { api.photoNames() } catch (e: ServerError) {
+            if (e.code == 404) {
+                store.log("Photos : mets à jour l'Entrepôt sur ${computer.name} pour qu'il puisse les recevoir", error = true)
+                return@withContext PhotoRun(0, 0, null, false)
+            }
+            throw e
+        } catch (e: IOException) { return@withContext PhotoRun(0, 0, "Photos : ${e.message}", false) }
+        val known = todo.filter { (names[it.id] ?: it.name).lowercase() in there }
+        PhotoLibrary.markSent(context, fp, known.map { it.key })
+        todo = todo - known.toSet()
+        var sent = 0; var failed = 0
+        todo.forEachIndexed { i, ph ->
+            setState(fp, ComputerState.Sending("Photos ${i + 1}/${todo.size}"))
+            val name = names[ph.id] ?: ph.name
+            try {
+                val uri = PhotoLibrary.openUri(context, ph)
+                val prefix = PhotoCrypto.newPrefix()
+                // La taille lue peut différer de celle annoncée par la galerie : on lit la vraie
+                val length = context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length.takeIf { l -> l >= 0 } } ?: ph.size
+                fun write(out: java.io.OutputStream) {
+                    (context.contentResolver.openInputStream(uri) ?: throw IOException("photo illisible")).use { input ->
+                        PhotoCrypto.encrypt(input.buffered(1 shl 16), length, out, key, prefix)
+                    }
+                }
+                val md = java.security.MessageDigest.getInstance("SHA-256")
+                java.security.DigestOutputStream(object : java.io.OutputStream() { override fun write(b: Int) {}; override fun write(b: ByteArray, off: Int, len: Int) {} }, md).use { write(it) }
+                val sha = md.digest().joinToString("") { "%02x".format(it) }
+                api.uploadPhoto(name, ph.day, PhotoCrypto.encryptedSize(length), sha) { write(it) }
+                PhotoLibrary.markSent(context, fp, listOf(ph.key))
+                sent++
+            } catch (e: ServerError) {
+                failed++
+                store.log("Photos : $name refusée$to : ${e.message}", error = true)
+                if (e.code == 401 || e.code == 507) {
+                    setState(fp, ComputerState.Error(e.message ?: "Erreur", repair = e.code == 401))
+                    return@withContext PhotoRun(sent, failed, e.message, true)
+                }
+            } catch (e: SecurityException) {
+                failed++ // photo d'une autre appli devenue inaccessible : passée
+            } catch (e: IOException) {
+                failed++
+                if (sent > 0) store.log("Photos : $sent envoyée${if (sent > 1) "s" else ""}$to")
+                store.log("Photos : envoi interrompu$to, la suite plus tard", error = true)
+                setState(fp, ComputerState.Unreachable(store.lastContact(fp)))
+                return@withContext PhotoRun(sent, failed, "Envoi des photos interrompu (${e.message})", true)
+            }
+        }
+        if (sent > 0) store.log("Photos : $sent envoyée${if (sent > 1) "s" else ""}, chiffrée${if (sent > 1) "s" else ""}$to")
+        PhotoRun(sent, failed, null, false)
     }
 }

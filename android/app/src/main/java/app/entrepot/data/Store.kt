@@ -81,6 +81,7 @@ class Store(private val context: Context) {
 
     fun removeComputer(fp: String) {
         sp.edit().remove("envoyes_$fp").remove("ip_$fp").remove("contact_$fp").remove("reveil_$fp").remove("auto_$fp").remove("nom_perso_$fp").apply()
+        PhotoLibrary.forget(context, fp)
         writeComputers(_computers.value.filter { it.fingerprint != fp })
     }
 
@@ -124,6 +125,16 @@ class Store(private val context: Context) {
     fun chartKind(title: String): String? = sp.getString("graphe_$title", null)
 
     fun setChartKind(title: String, kind: String) = sp.edit().putString("graphe_$title", kind).apply()
+
+    /** Photos et vidéos envoyées (chiffrées) aux ordinateurs. */
+    var photosOn: Boolean
+        get() = sp.getBoolean("photos", false)
+        set(v) { sp.edit().putBoolean("photos", v).apply(); changed() }
+
+    /** Photos envoyées dès qu'elles sont prises (sur le Wi-Fi), sans attendre le réglage « quand envoyer ». */
+    var photosInstant: Boolean
+        get() = sp.getBoolean("photos_tout_de_suite", true)
+        set(v) { sp.edit().putBoolean("photos_tout_de_suite", v).apply(); changed() }
 
     /** NutriFood : compter les journées incomplètes dans les moyennes (non par défaut). */
     var keepPartial: Boolean

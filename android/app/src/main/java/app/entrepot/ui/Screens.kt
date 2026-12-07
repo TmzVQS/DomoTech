@@ -590,6 +590,8 @@ fun SettingsScreen(app: EntrepotApp, onBack: () -> Unit) {
                     FolderRow(app, s)
                 }
             }
+            SectionTitle("Photos et vidéos")
+            PhotosCard(app)
             SectionTitle("Mises à jour")
             Card {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -615,7 +617,7 @@ fun SettingsScreen(app: EntrepotApp, onBack: () -> Unit) {
                 (update as? Updater.State.Downloading)?.let { d -> LinearProgressIndicator({ d.progress }, Modifier.fillMaxWidth().padding(top = 10.dp)) }
                 (update as? Updater.State.Available)?.release?.notes?.takeIf { it.isNotBlank() }?.let {
                     Text("Ce qu'apporte la mise à jour", fontSize = 13.sp, color = c.primary, modifier = Modifier.padding(top = 10.dp))
-                    Text(it.replace(Regex("(?m)^- "), "• "), fontSize = 14.sp)
+                    Text(readableNotes(it), fontSize = 14.sp)
                 }
             }
             SectionTitle("À propos")
@@ -732,4 +734,17 @@ fun JournalScreen(app: EntrepotApp, onBack: () -> Unit) {
             }
         }
     }
+}
+
+/**
+ * Notes de version lisibles sur le téléphone : sans la liste des fichiers à télécharger (pour
+ * l'ordinateur), sans les « ** » du format GitHub, et seulement les 4 dernières versions.
+ */
+internal fun readableNotes(notes: String): String {
+    val versions = notes.split(Regex("(?m)^(?=Version \\d)")).filter { it.isNotBlank() }
+    val kept = versions.take(4).joinToString("\n") { v ->
+        v.substringBefore("**À télécharger**").replace("**", "").replace(Regex("(?m)^- "), "• ").trim() + "\n"
+    }.trim()
+    val more = versions.size - 4
+    return if (more > 0) "$kept\n\n… et $more version${if (more > 1) "s" else ""} plus ancienne${if (more > 1) "s" else ""}." else kept
 }

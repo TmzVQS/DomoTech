@@ -410,3 +410,22 @@ mettre les sauvegardes dans ce dossier pour les consulter.
 - Les 3 applis : une sauvegarde **par jour** (vérifiée toutes les 6 h, faite si celle du jour manque),
   rangée dans sa semaine ; MeloDyx ≥ 1.4.5, NutriFood ≥ 1.1.7, Moni-vie ≥ 1.3.3.
 
+
+## Photos et vidéos (1.0.11)
+
+Demandé le 2026-12-04 : copier les photos du téléphone sur l'ordinateur, chiffrées « au cas où ».
+
+- **Envoyées par l'Entrepôt** (pas par Pellicule) : même jumelage, mêmes ordinateurs, Wi-Fi seulement.
+  Lecture par MediaStore (photos et vidéos, avec `ACCESS_MEDIA_LOCATION` pour garder le lieu de prise
+  de vue). Rien n'est jamais effacé du téléphone.
+- **Chiffrées sur le téléphone avant l'envoi** (`data/PhotoCrypto.kt`) : l'ordinateur ne les voit jamais
+  en clair. Mot de passe choisi sur le téléphone ; seule la clé dérivée y est gardée (chiffrée par le
+  Keystore). Format `ENTPHOT1` | itérations | sel | taille de bloc | préfixe de nonce, puis blocs
+  AES-256-GCM de 1 Mo (détail dans `bureau/src/photos.rs`). PBKDF2-SHA256, 210 000 itérations.
+- **Quand** : dès qu'une photo est prise (surveillance de la galerie par WorkManager, envoi 2 min après
+  pour grouper une rafale), ou avec les sauvegardes selon « Quand envoyer ».
+- **Ordinateur** : `Photos/AAAA/MM - Mois/<nom>.chiffre`, `GET /v1/photos` (noms déjà reçus),
+  `PUT /v1/photos/{nom}?date=` (refusé si non chiffré). Page « Photos » : nombre, taille, et
+  « Déchiffrer vers un dossier… » avec le mot de passe (même rangement, déjà copiées passées).
+- Suivi des envois par ordinateur : `photos-envoyees-<empreinte>.txt` (clé = id:taille:date de modif.,
+  une photo modifiée repart).

@@ -31,8 +31,9 @@ import java.util.concurrent.TimeUnit
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as EntrepotApp
-        // Envoi automatique : selon le réglage « quand envoyer » (dès que possible, toutes les X h…)
-        val r = app.sync.runAuto()
+        // Nouvelle photo (envoi immédiat demandé) : sans attendre le réglage « quand envoyer »
+        // Sinon, envoi automatique selon ce réglage (dès que possible, toutes les X h…)
+        val r = if (tags.contains(PHOTO_TAG)) app.sync.run() else app.sync.runAuto()
         Alerts.checkSilence(applicationContext)
         // Après le réveil de la nuit : on prévoit déjà celui du lendemain
         if (tags.contains(WAKE_TAG)) scheduleWakes(applicationContext)
@@ -83,6 +84,15 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(wifi).addTag(WAKE_TAG)
                         .setInitialDelay(delay, TimeUnit.MILLISECONDS).build())
             }
+        }
+
+        const val PHOTO_TAG = "nouvelle-photo"
+
+        /** Nouvelle photo : envoi dès que possible sur le Wi-Fi (après 2 min, pour grouper une rafale). */
+        fun photos(context: Context) {
+            WorkManager.getInstance(context).enqueueUniqueWork("envoi-photos", ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(wifi).addTag(PHOTO_TAG).setInitialDelay(2, TimeUnit.MINUTES)
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.MINUTES).build())
         }
 
         /** Envoi dès que possible (signal d'une appli, retour sur le Wi-Fi). */
@@ -148,5 +158,36 @@ object Alerts {
             .setContentIntent(open).setAutoCancel(true).build()
         NotificationManagerCompat.from(context).notify(1, n)
         sp.edit().putLong("derniere", now).apply()
+    }
+}
+
+/**
+ * Surveille la galerie : Android le réveille quand une photo ou une vidéo est ajoutée, même appli
+ * fermée (sans rien faire tourner en attendant). Il programme alors l'envoi des photos.
+ */
+class PhotoWatch(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val store = (applicationContext as EntrepotApp).store
+        if (store.photosOn && store.photosInstant && triggeredContentUris.isNotEmpty()) SyncWorker.photos(applicationContext)
+        watch(applicationContext) // la surveillance ne sert qu'une fois : on la relance
+        return Result.success()
+    }
+
+    companion object {
+        private const val NAME = "galerie"
+
+        /** (Re)lance la surveillance, ou l'arrête si l'envoi immédiat des photos est coupé. */
+        fun watch(context: Context) {
+            val store = (context.applicationContext as EntrepotApp).store
+            val wm = WorkManager.getInstance(context)
+            if (!store.photosOn || !store.photosInstant) { wm.cancelUniqueWork(NAME); return }
+            val c = Constraints.Builder()
+                .addContentUriTrigger(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true)
+                .addContentUriTrigger(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true)
+                .setTriggerContentUpdateDelay(java.time.Duration.ofSeconds(30))
+                .setTriggerContentMaxDelay(java.time.Duration.ofMinutes(2))
+                .build()
+            wm.enqueueUniqueWork(NAME, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<PhotoWatch>().setConstraints(c).build())
+        }
     }
 }

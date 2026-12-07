@@ -32,6 +32,8 @@ pub fn router(ctx: Ctx) -> Router {
         .route("/v1/etat", get(etat))
         .route("/v1/inventaire/{source}", get(inventaire))
         .route("/v1/fichier/{source}/{nom}", get(fichier))
+        .route("/v1/photos", get(photos_list))
+        .route("/v1/photos/{nom}", put(photo_put))
         .route("/v1/stats/{source}", get(stats))
         .route("/v1/depot/{source}/{nom}", put(depot))
         .route_layer(middleware::from_fn_with_state(ctx.clone(), auth))
@@ -96,6 +98,76 @@ async fn fichier(State(ctx): State<Ctx>, Path((source, nom)): Path<(String, Stri
         }
         None => err(StatusCode::NOT_FOUND, "Cette sauvegarde n'est pas sur l'ordinateur"),
     }
+}
+
+/// Les photos déjà reçues (noms d'origine), pour que le téléphone n'envoie que les nouvelles.
+async fn photos_list(State(ctx): State<Ctx>) -> Response {
+    let dir = ctx.store.photos_dir();
+    let list = tokio::task::spawn_blocking(move || crate::photos::list(&dir)).await.unwrap_or_default();
+    Json(list).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct PhotoQuery {
+    /// AAAA-MM-JJ : jour de la prise de vue (pour le rangement)
+    date: Option<String>,
+}
+
+/// Une photo (ou vidéo) chiffrée par le téléphone. Refusée si elle n'est pas chiffrée.
+async fn photo_put(State(ctx): State<Ctx>, Path(nom): Path<String>, Query(q): Query<PhotoQuery>, headers: HeaderMap, body: Body) -> Response {
+    let Some(name) = safe_name(&nom) else { return err(StatusCode::BAD_REQUEST, "Nom de fichier refusé") };
+    let Some(expected) = headers.get("x-sha256").and_then(|v| v.to_str().ok()).map(str::to_lowercase) else {
+        return err(StatusCode::BAD_REQUEST, "Empreinte manquante");
+    };
+    let day = q.date.as_deref().and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()).unwrap_or_else(|| chrono::Local::now().date_naive());
+    let dir = ctx.store.photos_dir().join(crate::photos::month_dir(day));
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
+    }
+    let stored = format!("{name}{}", crate::photos::SUFFIX);
+    let target = dir.join(&stored);
+    if target.exists() {
+        // Déjà reçue (le téléphone a été réinstallé) : rien à faire
+        drop(body);
+        return (StatusCode::OK, Json(json!({ "nom": name, "resultat": "déjà présent" }))).into_response();
+    }
+    let part = dir.join(format!(".{stored}.part"));
+    let mut file = match std::fs::File::create(&part) {
+        Ok(f) => f,
+        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+    };
+    let mut hasher = Sha256::new();
+    let mut head: Vec<u8> = Vec::new();
+    let mut stream = body.into_data_stream();
+    let fail = |code: StatusCode, msg: &str| {
+        let _ = std::fs::remove_file(&part);
+        err(code, msg)
+    };
+    while let Some(chunk) = stream.next().await {
+        let Ok(chunk) = chunk else { return fail(StatusCode::BAD_REQUEST, "envoi interrompu") };
+        if head.len() < crate::photos::HEADER {
+            head.extend_from_slice(&chunk[..chunk.len().min(crate::photos::HEADER - head.len())]);
+        }
+        hasher.update(&chunk);
+        if let Err(e) = file.write_all(&chunk) {
+            return if is_disk_full(&e) { fail(StatusCode::INSUFFICIENT_STORAGE, "Disque de l'ordinateur plein") } else { fail(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()) };
+        }
+    }
+    if let Err(e) = file.sync_all() {
+        return fail(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
+    }
+    drop(file);
+    if hex::encode(hasher.finalize()) != expected {
+        return fail(StatusCode::BAD_REQUEST, "fichier abîmé pendant l'envoi (empreinte différente) : il sera renvoyé");
+    }
+    if crate::photos::header(&head).is_err() {
+        return fail(StatusCode::UNPROCESSABLE_ENTITY, "photo non chiffrée : refusée (mets à jour l'Entrepôt sur le téléphone)");
+    }
+    if let Err(e) = std::fs::rename(&part, &target) {
+        return fail(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
+    }
+    ctx.shared.photo_received();
+    (StatusCode::CREATED, Json(json!({ "nom": name, "resultat": "reçu" }))).into_response()
 }
 
 #[derive(serde::Deserialize)]
@@ -347,6 +419,32 @@ mod tests {
         assert!(v["derniersDepots"]["nutrifood"]["nom"].is_string());
         assert!(c.shared.state.lock().unwrap().journal.len() >= 3);
         assert!(c.shared.state.lock().unwrap().phone_seen.is_some());
+    }
+
+    #[tokio::test]
+    async fn receives_encrypted_photos_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        let c = ctx(tmp.path());
+        let app = router(c.clone());
+        let send = |name: &str, data: Vec<u8>, token: &str| {
+            let sha = sha256_hex(&data);
+            Request::put(format!("/v1/photos/{name}?date=2026-12-04")).header("authorization", format!("Bearer {token}")).header("x-sha256", sha).body(Body::from(data)).unwrap()
+        };
+        let (code, _) = call(&app, send("IMG_1.jpg", b"JFIF en clair, pas chiffree du tout..............".to_vec(), "secret")).await;
+        assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+        let enc = crate::photos::tests::encrypt(b"une photo", "pw", 1024);
+        let (code, _) = call(&app, send("IMG_1.jpg", enc.clone(), "faux")).await;
+        assert_eq!(code, StatusCode::UNAUTHORIZED);
+        let (code, _) = call(&app, send("IMG_1.jpg", enc.clone(), "secret")).await;
+        assert_eq!(code, StatusCode::CREATED);
+        assert!(tmp.path().join("Photos/2026/12 - Décembre/IMG_1.jpg.chiffre").exists());
+        let (code, v) = call(&app, send("IMG_1.jpg", enc, "secret")).await;
+        assert_eq!(code, StatusCode::OK);
+        assert_eq!(v["resultat"], "déjà présent");
+        let (_, v) = call(&app, Request::get("/v1/photos").header("authorization", "Bearer secret").body(Body::empty()).unwrap()).await;
+        assert_eq!(v[0]["nom"], "IMG_1.jpg");
+        assert!(store_has_no_part(tmp.path()));
+        assert!(c.shared.state.lock().unwrap().journal.front().unwrap().1.starts_with("Photos : 1 reçue"));
     }
 
     #[tokio::test]

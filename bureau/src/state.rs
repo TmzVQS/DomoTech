@@ -21,6 +21,10 @@ pub struct State {
     pub problem: Option<String>,
     /// Adresse locale annoncée.
     pub address: Option<String>,
+    /// Envoi de photos en cours : début, nombre reçu (une seule ligne de journal par envoi).
+    pub photos_batch: Option<(DateTime<Local>, usize)>,
+    /// Dernière photo reçue.
+    pub last_photo: Option<DateTime<Local>>,
 }
 
 pub struct Shared {
@@ -68,6 +72,29 @@ impl Shared {
             s.journal.push_front((now, msg));
             s.journal.truncate(200);
         });
+    }
+
+    /// Une photo reçue : la ligne « Photos : N reçues » du journal est mise à jour au lieu d'en ajouter une par photo.
+    pub fn photo_received(&self) {
+        let now = Local::now();
+        let (n, new_line) = {
+            let mut s = self.state.lock().unwrap();
+            s.last_photo = Some(now);
+            let fresh = s.photos_batch.is_none_or(|(t, _)| (now - t).num_minutes() >= 30);
+            let n = if fresh { 1 } else { s.photos_batch.map(|b| b.1).unwrap_or(0) + 1 };
+            s.photos_batch = Some((if fresh { now } else { s.photos_batch.unwrap().0 }, n));
+            (n, fresh || !s.journal.front().is_some_and(|(_, m)| m.starts_with("Photos : ")))
+        };
+        let msg = format!("Photos : {n} {} (chiffrée{})", if n > 1 { "reçues" } else { "reçue" }, if n > 1 { "s" } else { "" });
+        if new_line {
+            self.log(msg);
+        } else {
+            self.update(|s| {
+                if let Some(f) = s.journal.front_mut() {
+                    *f = (now, msg);
+                }
+            });
+        }
     }
 
     pub fn received(&self, src: Source, name: &str) {

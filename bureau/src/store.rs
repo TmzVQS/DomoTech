@@ -206,6 +206,11 @@ impl Store {
         self.root().join("À ranger")
     }
 
+    /// Photos et vidéos du téléphone, chiffrées (rangées par année / mois).
+    pub fn photos_dir(&self) -> PathBuf {
+        self.root().join("Photos")
+    }
+
     pub fn source_dir(&self, s: Source) -> PathBuf {
         self.root().join(s.label())
     }

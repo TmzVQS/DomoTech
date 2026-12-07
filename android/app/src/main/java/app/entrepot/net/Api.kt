@@ -126,6 +126,35 @@ class Api(private val context: Context, private val computer: Computer, private 
         }
     }
 
+    /** Noms des photos que l'ordinateur a déjà (`GET /v1/photos`). */
+    suspend fun photoNames(): Set<String> = withContext(Dispatchers.IO) {
+        anyHost { h ->
+            http.newCall(request(h, "/v1/photos").build()).execute().use { r ->
+                val body = r.body.string()
+                if (!r.isSuccessful) throw ServerError(r.code, Errors.forCode(r.code, message(body)))
+                val a = JSONArray(body)
+                (0 until a.length()).map { a.getJSONObject(it).getString("nom").lowercase() }.toHashSet()
+            }
+        }
+    }
+
+    /** Envoie une photo chiffrée (`PUT /v1/photos/{nom}?date=`) ; [write] écrit le contenu chiffré ([size] octets). */
+    suspend fun uploadPhoto(name: String, day: java.time.LocalDate, size: Long, sha256: String, write: (java.io.OutputStream) -> Unit) = withContext(Dispatchers.IO) {
+        val body = object : RequestBody() {
+            override fun contentType() = "application/octet-stream".toMediaType()
+            override fun contentLength() = size
+            override fun writeTo(sink: BufferedSink) { write(sink.outputStream()) }
+        }
+        val encoded = java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+        val longHttp = http.newBuilder().readTimeout(10, TimeUnit.MINUTES).writeTimeout(10, TimeUnit.MINUTES).build()
+        anyHost { h ->
+            longHttp.newCall(request(h, "/v1/photos/$encoded?date=$day").header("X-SHA256", sha256).put(body).build()).execute().use { r ->
+                val text = r.body.string()
+                if (r.code !in listOf(200, 201)) throw ServerError(r.code, Errors.forCode(r.code, message(text)))
+            }
+        }
+    }
+
     /** Une sauvegarde gardée sur l'ordinateur (`GET /v1/fichier/{source}/{nom}`), vérifiée (SHA-256). */
     suspend fun download(source: String, name: String): ByteArray = withContext(Dispatchers.IO) {
         anyHost { h ->

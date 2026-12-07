@@ -17,5 +17,6 @@ class EntrepotApp : Application() {
         super.onCreate()
         Alerts.createChannel(this)
         if (store.computer.value != null) SyncWorker.schedule(this)
+        app.entrepot.work.PhotoWatch.watch(this)
     }
 }

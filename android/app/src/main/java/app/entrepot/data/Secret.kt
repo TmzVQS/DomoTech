@@ -40,4 +40,33 @@ class Secret(context: Context) {
             c.init(Cipher.ENCRYPT_MODE, key())
             sp.edit().putString("mdp", Base64.encodeToString(c.iv + c.doFinal(v.toByteArray()), Base64.NO_WRAP)).apply()
         }
+
+    private fun seal(v: ByteArray): String {
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.ENCRYPT_MODE, key())
+        return Base64.encodeToString(c.iv + c.doFinal(v), Base64.NO_WRAP)
+    }
+
+    private fun open(s: String): ByteArray {
+        val blob = Base64.decode(s, Base64.NO_WRAP)
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, blob.copyOfRange(0, 12)))
+        return c.doFinal(blob, 12, blob.size - 12)
+    }
+
+    /**
+     * Clé des photos, tirée du mot de passe choisi (le mot de passe lui-même n'est pas gardé). Chiffrée
+     * par la clé du Keystore, comme le mot de passe Moni-vie.
+     */
+    var photoKey: PhotoCrypto.Key?
+        get() = runCatching {
+            val b = java.nio.ByteBuffer.wrap(open(sp.getString("photos", null) ?: return null))
+            val salt = ByteArray(16).also { a -> b.get(a) }
+            val it = b.int
+            PhotoCrypto.Key(salt, it, ByteArray(32).also { a -> b.get(a) })
+        }.getOrNull()
+        set(v) {
+            if (v == null) { sp.edit().remove("photos").apply(); return }
+            sp.edit().putString("photos", seal(java.nio.ByteBuffer.allocate(52).put(v.salt).putInt(v.iterations).put(v.bytes).array())).apply()
+        }
 }
