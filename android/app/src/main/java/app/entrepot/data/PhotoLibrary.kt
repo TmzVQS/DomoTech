@@ -90,4 +90,22 @@ object PhotoLibrary {
     }
 
     fun forget(context: Context, fp: String) { sentFile(context, fp).delete() }
+
+    /** Ne plus compter ces photos comme envoyées à [fp] : elles repartiront au prochain envoi. */
+    @Synchronized
+    fun unmark(context: Context, fp: String, keys: Set<String>) {
+        if (keys.isEmpty()) return
+        val keep = sent(context, fp) - keys
+        runCatching { sentFile(context, fp).writeText(if (keep.isEmpty()) "" else keep.joinToString("\n", postfix = "\n")) }
+    }
+
+    private fun recheckFile(context: Context, fp: String) = File(context.filesDir, "photos-a-verifier-${fp.take(16)}")
+
+    /**
+     * Au prochain envoi, demander à l'ordinateur quelles photos il a vraiment, et renvoyer celles qui
+     * y manquent (effacées sur l'ordinateur, disque changé…).
+     */
+    fun requestRecheck(context: Context, fps: Collection<String>) = fps.forEach { runCatching { recheckFile(context, it).writeText("1") } }
+    fun needsRecheck(context: Context, fp: String) = recheckFile(context, fp).exists()
+    fun doneRecheck(context: Context, fp: String) { recheckFile(context, fp).delete() }
 }

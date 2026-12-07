@@ -58,6 +58,9 @@ class Sync(private val context: Context) {
         return (all ?: PhotoLibrary.list(context)).filter { it.key !in sent }
     }
 
+    /** Vérification demandée (bouton « Renvoyer celles qui manquent ») et possible. */
+    private fun recheck(fp: String) = store.photosOn && app.secret.photoKey != null && PhotoLibrary.needsRecheck(context, fp)
+
     /** Nombre de photos qui restent à envoyer (au plus grand retard parmi les ordinateurs). */
     fun photosLeft(only: String? = null): Int {
         if (!store.photosOn) return 0
@@ -151,7 +154,7 @@ class Sync(private val context: Context) {
         Source.entries.filter { store.folder(it) != null && store.files(it) == null }.forEach {
             store.log("${it.label} : le dossier n'est plus accessible, choisis-le à nouveau dans Réglages", error = true)
         }
-        if (!force && pending(only).isEmpty() && photosLeft(only) == 0) return SyncResult(0, 0, false)
+        if (!force && pending(only).isEmpty() && photosLeft(only) == 0 && targets.none { recheck(it.fingerprint) }) return SyncResult(0, 0, false)
         if (!Network.onWifi(context)) {
             targets.forEach { setState(it.fingerprint, ComputerState.NoWifi) }
             return SyncResult(0, 0, false, "Pas sur le Wi-Fi")
@@ -167,7 +170,7 @@ class Sync(private val context: Context) {
 
     private suspend fun runOne(computer: Computer, force: Boolean): SyncResult {
         val fp = computer.fingerprint
-        if (!force && pending(fp).isEmpty() && pendingPhotos(fp).isEmpty()) return SyncResult(0, 0, false)
+        if (!force && pending(fp).isEmpty() && pendingPhotos(fp).isEmpty() && !recheck(fp)) return SyncResult(0, 0, false)
         var api = api(computer)
         try {
             api.status()
@@ -324,7 +327,8 @@ class Sync(private val context: Context) {
         val key = app.secret.photoKey ?: return@withContext PhotoRun(0, 0, null, false)
         val all = PhotoLibrary.list(context)
         var todo = pendingPhotos(fp, all)
-        if (todo.isEmpty()) return@withContext PhotoRun(0, 0, null, false)
+        val recheck = recheck(fp)
+        if (todo.isEmpty() && !recheck) return@withContext PhotoRun(0, 0, null, false)
         val names = PhotoLibrary.uploadNames(all)
         // Ce que l'ordinateur a déjà (téléphone réinstallé…) : pas renvoyé
         val there = try { api.photoNames() } catch (e: ServerError) {
@@ -334,6 +338,15 @@ class Sync(private val context: Context) {
             }
             throw e
         } catch (e: IOException) { return@withContext PhotoRun(0, 0, "Photos : ${e.message}", false) }
+        if (recheck) {
+            // Photos comptées comme envoyées mais absentes de l'ordinateur (effacées là-bas) : renvoyées
+            val sentKeys = PhotoLibrary.sent(context, fp)
+            val missing = all.filter { it.key in sentKeys && (names[it.id] ?: it.name).lowercase() !in there }
+            PhotoLibrary.unmark(context, fp, missing.map { it.key }.toSet())
+            PhotoLibrary.doneRecheck(context, fp)
+            store.log(if (missing.isEmpty()) "Photos : rien ne manque$to" else "Photos : ${missing.size} absente${if (missing.size > 1) "s" else ""} de l'ordinateur, renvoyée${if (missing.size > 1) "s" else ""}$to")
+            todo = pendingPhotos(fp, all)
+        }
         val known = todo.filter { (names[it.id] ?: it.name).lowercase() in there }
         PhotoLibrary.markSent(context, fp, known.map { it.key })
         todo = todo - known.toSet()

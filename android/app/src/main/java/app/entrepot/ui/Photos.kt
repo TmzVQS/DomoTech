@@ -206,6 +206,12 @@ fun PhotosStatusCard(app: EntrepotApp, onSettings: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
                 Text(if (sending) "Envoi en cours… (continue même appli fermée)" else "Envoyer les photos maintenant")
             }
+            // Photos effacées sur l'ordinateur : l'ordinateur dit ce qu'il a, le téléphone renvoie le reste
+            if (app.secret.photoKey != null) TextButton(enabled = !sending, modifier = Modifier.padding(top = 4.dp), onClick = {
+                PhotoLibrary.requestRecheck(context, store.computers.value.map { it.fingerprint })
+                SyncWorker.photosNow(context)
+                android.widget.Toast.makeText(context, "L'ordinateur va dire quelles photos il n'a plus ; elles seront renvoyées.", android.widget.Toast.LENGTH_LONG).show()
+            }) { Text("Renvoyer celles effacées de l'ordinateur") }
         }
     }
 }
