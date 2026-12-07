@@ -1,5 +1,6 @@
 package app.entrepot
 
+import androidx.lifecycle.repeatOnLifecycle
 import app.entrepot.apps.ui.AppsScreen
 import app.entrepot.apps.ui.AppsSettings
 import app.entrepot.apps.ui.MainViewModel as AppsViewModel
@@ -50,7 +51,15 @@ import app.entrepot.ui.rememberStatsNav
 
 class MainActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); (application as EntrepotApp).updater.onAppVisible() }
-    override fun onStop() { super.onStop(); (application as EntrepotApp).updater.onAppHidden() }
+    override fun onStop() { super.onStop(); (application as EntrepotApp).updater.onAppHidden(); wasStopped = true }
+
+    private var wasStopped = false
+
+    override fun onResume() {
+        super.onResume()
+        // Retour dans l'appli (écran rallumé) : la demande d'installation d'Android restée en attente est réaffichée
+        if (wasStopped) { wasStopped = false; (application as EntrepotApp).installer.resumePending() }
+    }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
@@ -74,6 +83,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val app = application as EntrepotApp
         handleLink(intent)
+        // Écran allumé tant qu'une appli se télécharge ou s'installe (comme un GPS), puis libre de s'éteindre :
+        // s'il s'éteignait, Android ne pourrait pas afficher la demande d'installation.
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                kotlinx.coroutines.flow.combine(app.installer.tasks, app.prefs.keepScreenOn) { t, keep -> keep && t.isNotEmpty() }.collect { on ->
+                    if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
+        }
         setContent {
             val dark = isSystemInDarkTheme()
             val scheme = if (dark) DarkColors else LightColors
