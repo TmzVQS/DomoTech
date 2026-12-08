@@ -138,8 +138,11 @@ class Api(private val context: Context, private val computer: Computer, private 
         }
     }
 
-    /** Envoie une photo chiffrée (`PUT /v1/photos/{nom}?date=`) ; [write] écrit le contenu chiffré ([size] octets). */
-    suspend fun uploadPhoto(name: String, day: java.time.LocalDate, size: Long, sha256: String, write: (java.io.OutputStream) -> Unit) = withContext(Dispatchers.IO) {
+    /**
+     * Envoie une photo chiffrée (`PUT /v1/photos/{nom}?date=`) ; [write] écrit le contenu chiffré ([size] octets).
+     * [replace] : renvoi demandé, remplace la copie de l'ordinateur (sinon une photo déjà là est passée).
+     */
+    suspend fun uploadPhoto(name: String, day: java.time.LocalDate, size: Long, sha256: String, replace: Boolean = false, write: (java.io.OutputStream) -> Unit) = withContext(Dispatchers.IO) {
         val body = object : RequestBody() {
             override fun contentType() = "application/octet-stream".toMediaType()
             override fun contentLength() = size
@@ -148,7 +151,7 @@ class Api(private val context: Context, private val computer: Computer, private 
         val encoded = java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
         val longHttp = http.newBuilder().readTimeout(10, TimeUnit.MINUTES).writeTimeout(10, TimeUnit.MINUTES).build()
         anyHost { h ->
-            longHttp.newCall(request(h, "/v1/photos/$encoded?date=$day").header("X-SHA256", sha256).put(body).build()).execute().use { r ->
+            longHttp.newCall(request(h, "/v1/photos/$encoded?date=$day" + if (replace) "&remplacer=1" else "").header("X-SHA256", sha256).put(body).build()).execute().use { r ->
                 val text = r.body.string()
                 if (r.code !in listOf(200, 201)) throw ServerError(r.code, Errors.forCode(r.code, message(text)))
             }

@@ -111,6 +111,8 @@ async fn photos_list(State(ctx): State<Ctx>) -> Response {
 struct PhotoQuery {
     /// AAAA-MM-JJ : jour de la prise de vue (pour le rangement)
     date: Option<String>,
+    /// « 1 » : renvoi demandé sur le téléphone, remplace la copie déjà là
+    remplacer: Option<String>,
 }
 
 /// Une photo (ou vidéo) chiffrée par le téléphone. Refusée si elle n'est pas chiffrée.
@@ -126,7 +128,7 @@ async fn photo_put(State(ctx): State<Ctx>, Path(nom): Path<String>, Query(q): Qu
     }
     let stored = format!("{name}{}", crate::photos::SUFFIX);
     let target = dir.join(&stored);
-    if target.exists() {
+    if target.exists() && q.remplacer.as_deref() != Some("1") {
         // Déjà reçue (le téléphone a été réinstallé) : rien à faire
         drop(body);
         return (StatusCode::OK, Json(json!({ "nom": name, "resultat": "déjà présent" }))).into_response();
@@ -441,10 +443,17 @@ mod tests {
         let (code, v) = call(&app, send("IMG_1.jpg", enc, "secret")).await;
         assert_eq!(code, StatusCode::OK);
         assert_eq!(v["resultat"], "déjà présent");
+        // Renvoi demandé sur le téléphone : la copie est remplacée
+        let enc2 = crate::photos::tests::encrypt(b"la photo recadree", "pw", 1024);
+        let sha = sha256_hex(&enc2);
+        let req = Request::put("/v1/photos/IMG_1.jpg?date=2026-12-04&remplacer=1").header("authorization", "Bearer secret").header("x-sha256", sha).body(Body::from(enc2.clone())).unwrap();
+        let (code, _) = call(&app, req).await;
+        assert_eq!(code, StatusCode::CREATED);
+        assert_eq!(std::fs::read(tmp.path().join("Photos/2026/12 - Décembre/IMG_1.jpg.chiffre")).unwrap(), enc2);
         let (_, v) = call(&app, Request::get("/v1/photos").header("authorization", "Bearer secret").body(Body::empty()).unwrap()).await;
         assert_eq!(v[0]["nom"], "IMG_1.jpg");
         assert!(store_has_no_part(tmp.path()));
-        assert!(c.shared.state.lock().unwrap().journal.front().unwrap().1.starts_with("Photos : 1 reçue"));
+        assert!(c.shared.state.lock().unwrap().journal.front().unwrap().1.starts_with("Photos : 2 reçues"));
     }
 
     #[tokio::test]

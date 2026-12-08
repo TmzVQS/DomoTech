@@ -33,7 +33,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result {
         val app = applicationContext as EntrepotApp
         // Des photos à envoyer : notification de progression, pour qu'Android ne coupe pas un long envoi
-        val progress = if (app.store.photosOn && app.sync.photosLeft() > 0) runCatching {
+        val progress = if (app.sync.photosLeft() > 0) runCatching {
             setForeground(foreground("Envoi des photos et vidéos…"))
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
                 while (true) {

@@ -24,6 +24,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.Icons
@@ -41,6 +42,7 @@ import kotlinx.coroutines.launch
 import app.entrepot.data.Computer
 import app.entrepot.ui.DarkColors
 import app.entrepot.ui.HomeScreen
+import app.entrepot.ui.PhotosScreen
 import app.entrepot.ui.LightColors
 import app.entrepot.work.SyncWorker
 import app.entrepot.ui.JournalScreen
@@ -115,6 +117,7 @@ class MainActivity : ComponentActivity() {
                                 val content: @Composable () -> Unit = {
                                     if (tab == "apps") AppsScreen(appsVm, onSettings = { screen = "reglages-applis" })
                                     else if (tab == "stats") StatsScreen(app, statsNav)
+                                    else if (tab == "photos") PhotosScreen(app, onSettings = { screen = "reglages" })
                                     else if (computer == null || !app.store.onboarded) Onboarding(app) { screen = "accueil" }
                                     else HomeScreen(app, onSettings = { screen = "reglages" }, onJournal = { screen = "journal" })
                                 }
@@ -126,6 +129,8 @@ class MainActivity : ComponentActivity() {
                                                 icon = { Icon(Icons.Rounded.Apps, null) }, label = { Text("Apps") })
                                             NavigationRailItem(selected = tab == "envois", onClick = { tab = "envois" },
                                                 icon = { Icon(Icons.Rounded.CloudSync, null) }, label = { Text("Envois") })
+                                            NavigationRailItem(selected = tab == "photos", onClick = { tab = "photos" },
+                                                icon = { Icon(Icons.Rounded.PhotoLibrary, null) }, label = { Text("Photos") })
                                             NavigationRailItem(selected = tab == "stats", onClick = { tab = "stats" },
                                                 icon = { Icon(Icons.Rounded.Insights, null) }, label = { Text("Statistiques") })
                                         }
@@ -138,6 +143,8 @@ class MainActivity : ComponentActivity() {
                                                 icon = { Icon(Icons.Rounded.Apps, null) }, label = { Text("Apps") })
                                             NavigationBarItem(selected = tab == "envois", onClick = { tab = "envois" },
                                             icon = { Icon(Icons.Rounded.CloudSync, null) }, label = { Text("Envois") })
+                                        NavigationBarItem(selected = tab == "photos", onClick = { tab = "photos" },
+                                            icon = { Icon(Icons.Rounded.PhotoLibrary, null) }, label = { Text("Photos") })
                                         NavigationBarItem(selected = tab == "stats", onClick = { tab = "stats" },
                                             icon = { Icon(Icons.Rounded.Insights, null) }, label = { Text("Statistiques") })
                                     }

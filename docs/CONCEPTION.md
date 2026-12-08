@@ -430,6 +430,25 @@ Demandé le 2026-12-04 : copier les photos du téléphone sur l'ordinateur, chif
 - Suivi des envois par ordinateur : `photos-envoyees-<empreinte>.txt` (clé = id:taille:date de modif.,
   une photo modifiée repart).
 
+### Galerie sur l'ordinateur, onglet Photos sur le téléphone (1.0.20)
+
+Demandé le 2026-12-08 : voir les photos **dans** DomoTech plutôt que tout déchiffrer dans un dossier.
+- **Ordinateur** (`bureau/src/gallery.rs`) : page Photos verrouillée ; le mot de passe (vérifié sur la photo la plus
+  récente) n'est gardé qu'en mémoire. Déverrouillée : Photos / Vidéos, vignettes par mois (déchiffrées et décodées en
+  mémoire par 1 à 5 fils, orientation EXIF appliquée, 500 au plus gardées), photo en grand (← →, Échap), sélection
+  (rond en haut à gauche ou Cmd/Ctrl + clic), « Enregistrer vers… » (copie lisible, « nom (2).jpg » si déjà pris),
+  « Supprimer… » (fichier chiffré effacé, après confirmation). Vidéos et formats inconnus (HEIC) : déchiffrés dans
+  `<temp>/DomoTech-lecture` et ouverts par l'appli de l'ordinateur ; ce dossier est vidé au verrouillage et au
+  démarrage. Fermer la fenêtre reverrouille. L'ancien « Déchiffrer vers un dossier » est remplacé par la sélection.
+- **Téléphone** (`ui/PhotosScreen.kt`) : onglet Photos entre Envois et Statistiques ; Photos / Vidéos (même choix
+  que les applis dans Statistiques), ordinateur (s'il y en a plusieurs), filtre « Pas sur l'ordinateur ». Chaque
+  vignette dit si l'ordinateur l'a **vraiment** (`GET /v1/photos`, sinon d'après le suivi du téléphone) ou si elle
+  attend. Les photos choisies vont dans `photos-choisies-<empreinte>.txt` et partent même si l'envoi automatique
+  est coupé (et vers un ordinateur sans envois automatiques : photos seulement), en arrière-plan sur le Wi-Fi.
+  Déjà sur l'ordinateur : `PUT /v1/photos/{nom}?remplacer=1` remplace la copie.
+- Une photo effacée sur l'ordinateur n'est **pas** renvoyée d'elle-même (sauf « Renvoyer celles effacées » ou un
+  nouveau choix dans l'onglet Photos).
+
 ## DomoTech (1.0.13)
 
 Demandé le 2026-12-07 : fusionner Entrepôt et Dépôt sous le nom **DomoTech** (c'est Entrepôt qui devient DomoTech,

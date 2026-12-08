@@ -89,7 +89,7 @@ object PhotoLibrary {
         runCatching { sentFile(context, fp).appendText(keys.joinToString("\n", postfix = "\n")) }
     }
 
-    fun forget(context: Context, fp: String) { sentFile(context, fp).delete() }
+    fun forget(context: Context, fp: String) { sentFile(context, fp).delete(); chosenFile(context, fp).delete() }
 
     /** Ne plus compter ces photos comme envoyées à [fp] : elles repartiront au prochain envoi. */
     @Synchronized
@@ -97,6 +97,27 @@ object PhotoLibrary {
         if (keys.isEmpty()) return
         val keep = sent(context, fp) - keys
         runCatching { sentFile(context, fp).writeText(if (keep.isEmpty()) "" else keep.joinToString("\n", postfix = "\n")) }
+    }
+
+    private fun chosenFile(context: Context, fp: String) = File(context.filesDir, "photos-choisies-${fp.take(16)}.txt")
+
+    /** Photos choisies dans l'onglet Photos pour partir (ou repartir) vers [fp], même si l'envoi automatique est coupé. */
+    fun chosen(context: Context, fp: String): Set<String> =
+        runCatching { chosenFile(context, fp).readLines().filter { it.isNotBlank() }.toHashSet() }.getOrDefault(HashSet())
+
+    @Synchronized
+    fun choose(context: Context, fp: String, keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        val all = chosen(context, fp) + keys
+        runCatching { chosenFile(context, fp).writeText(all.joinToString("\n", postfix = "\n")) }
+    }
+
+    /** Ne plus envoyer ces photos choisies (envoyées, ou disparues de la galerie). */
+    @Synchronized
+    fun unchoose(context: Context, fp: String, keys: Set<String>) {
+        if (keys.isEmpty()) return
+        val keep = chosen(context, fp) - keys
+        runCatching { chosenFile(context, fp).writeText(if (keep.isEmpty()) "" else keep.joinToString("\n", postfix = "\n")) }
     }
 
     private fun recheckFile(context: Context, fp: String) = File(context.filesDir, "photos-a-verifier-${fp.take(16)}")

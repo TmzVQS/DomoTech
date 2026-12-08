@@ -63,23 +63,28 @@ pub fn header(b: &[u8]) -> Result<Header, Error> {
     Ok(Header { iterations, salt: b[12..28].try_into().unwrap(), chunk, prefix: b[32..40].try_into().unwrap() })
 }
 
+/// (sel, itérations) → clé
+type KeyCache = HashMap<([u8; 16], u32), [u8; 32]>;
+
 /// Clés déjà calculées (une par sel) : le calcul est volontairement lent, on ne le refait pas à chaque photo.
+/// Partageable entre plusieurs fils (la galerie déchiffre plusieurs vignettes à la fois).
 #[derive(Default)]
 pub struct Keys {
     password: String,
-    cache: HashMap<([u8; 16], u32), [u8; 32]>,
+    cache: std::sync::Mutex<KeyCache>,
 }
 
 impl Keys {
     pub fn new(password: &str) -> Keys {
-        Keys { password: password.to_string(), cache: HashMap::new() }
+        Keys { password: password.to_string(), cache: Default::default() }
     }
 
-    fn get(&mut self, salt: [u8; 16], it: u32) -> [u8; 32] {
-        let pw = self.password.clone();
-        *self.cache.entry((salt, it)).or_insert_with(|| {
+    fn get(&self, salt: [u8; 16], it: u32) -> [u8; 32] {
+        // Calcul fait sous le verrou : deux fils ne refont pas le même calcul lent
+        let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        *cache.entry((salt, it)).or_insert_with(|| {
             let mut k = [0u8; 32];
-            pbkdf2::pbkdf2_hmac::<sha2::Sha256>(pw.as_bytes(), &salt, it, &mut k);
+            pbkdf2::pbkdf2_hmac::<sha2::Sha256>(self.password.as_bytes(), &salt, it, &mut k);
             k
         })
     }
@@ -113,7 +118,7 @@ fn fill(r: &mut impl Read, buf: &mut [u8]) -> io::Result<usize> {
 }
 
 /// Déchiffre [input] vers [out], bloc par bloc (une vidéo de plusieurs Go ne tient pas en mémoire).
-pub fn decrypt(input: &mut impl Read, out: &mut impl Write, keys: &mut Keys) -> Result<u64, Error> {
+pub fn decrypt(input: &mut impl Read, out: &mut impl Write, keys: &Keys) -> Result<u64, Error> {
     let mut head = [0u8; HEADER];
     if fill(input, &mut head)? < HEADER {
         return Err(Error::NotEncrypted);
@@ -149,7 +154,7 @@ pub fn decrypt(input: &mut impl Read, out: &mut impl Write, keys: &mut Keys) -> 
 }
 
 /// Le mot de passe ouvre-t-il ce fichier ? (seul le premier bloc est déchiffré)
-pub fn check(path: &Path, keys: &mut Keys) -> Result<(), Error> {
+pub fn check(path: &Path, keys: &Keys) -> Result<(), Error> {
     let mut f = fs::File::open(path)?;
     let mut head = [0u8; HEADER];
     if fill(&mut f, &mut head)? < HEADER {
@@ -211,9 +216,9 @@ pub fn list(dir: &Path) -> Vec<Stored> {
 /// déchiffrées (même nom, même dossier) sont passées. [progress] reçoit (fait, total).
 pub fn export(from: &Path, to: &Path, password: &str, mut progress: impl FnMut(usize, usize)) -> Result<(usize, usize), Error> {
     let all = list(from);
-    let mut keys = Keys::new(password);
+    let keys = Keys::new(password);
     if let Some(first) = all.first() {
-        check(&first.path, &mut keys)?;
+        check(&first.path, &keys)?;
     }
     let (mut done, mut failed) = (0, 0);
     for (i, s) in all.iter().enumerate() {
@@ -229,7 +234,7 @@ pub fn export(from: &Path, to: &Path, password: &str, mut progress: impl FnMut(u
         let r = (|| -> Result<(), Error> {
             let mut input = io::BufReader::new(fs::File::open(&s.path)?);
             let mut out = io::BufWriter::new(fs::File::create(&tmp)?);
-            decrypt(&mut input, &mut out, &mut keys)?;
+            decrypt(&mut input, &mut out, &keys)?;
             out.flush()?;
             drop(out);
             fs::rename(&tmp, &dest)?;
@@ -245,6 +250,53 @@ pub fn export(from: &Path, to: &Path, password: &str, mut progress: impl FnMut(u
     }
     progress(all.len(), all.len());
     Ok((done, failed))
+}
+
+/// Une vidéo (d'après l'extension du nom d'origine) : pas de vignette, lue par le lecteur de l'ordinateur.
+pub fn is_video(name: &str) -> bool {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    matches!(ext.as_str(), "mp4" | "mov" | "3gp" | "3g2" | "mkv" | "webm" | "avi" | "m4v" | "mts" | "m2ts" | "wmv")
+}
+
+/// Toute la photo déchiffrée, en mémoire (pour l'afficher ; rien n'est écrit sur le disque).
+pub fn decrypt_file(path: &Path, keys: &Keys) -> Result<Vec<u8>, Error> {
+    let mut input = io::BufReader::new(fs::File::open(path)?);
+    let mut out = Vec::with_capacity(fs::metadata(path).map(|m| m.len() as usize).unwrap_or(0));
+    decrypt(&mut input, &mut out, keys)?;
+    Ok(out)
+}
+
+/// Déchiffre [path] vers le fichier [dest] (écrit à côté puis renommé : jamais de fichier à moitié écrit).
+pub fn decrypt_to(path: &Path, dest: &Path, keys: &Keys) -> Result<(), Error> {
+    let dir = dest.parent().unwrap_or(Path::new("."));
+    fs::create_dir_all(dir)?;
+    let tmp = dir.join(format!(".{}.part", dest.file_name().unwrap_or_default().to_string_lossy()));
+    let r = (|| -> Result<(), Error> {
+        let mut input = io::BufReader::new(fs::File::open(path)?);
+        let mut out = io::BufWriter::new(fs::File::create(&tmp)?);
+        decrypt(&mut input, &mut out, keys)?;
+        out.flush()?;
+        drop(out);
+        fs::rename(&tmp, dest)?;
+        Ok(())
+    })();
+    if r.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    r
+}
+
+/// [dir]/[name], ou « nom (2).ext », « nom (3).ext »… si le nom est déjà pris.
+pub fn free_name(dir: &Path, name: &str) -> PathBuf {
+    let first = dir.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
+        _ => (name.to_string(), String::new()),
+    };
+    (2..).map(|i| dir.join(format!("{stem} ({i}){ext}"))).find(|p| !p.exists()).unwrap()
 }
 
 #[cfg(test)]
@@ -277,16 +329,16 @@ pub mod tests {
             let plain: Vec<u8> = (0..len).map(|i| (i * 31 % 251) as u8).collect();
             let enc = encrypt(&plain, "secret", 1024);
             let mut out = Vec::new();
-            assert_eq!(decrypt(&mut &enc[..], &mut out, &mut Keys::new("secret")).unwrap(), len as u64);
+            assert_eq!(decrypt(&mut &enc[..], &mut out, &Keys::new("secret")).unwrap(), len as u64);
             assert_eq!(out, plain, "longueur {len}");
-            assert!(matches!(decrypt(&mut &enc[..], &mut Vec::new(), &mut Keys::new("faux")), Err(Error::WrongPassword)));
+            assert!(matches!(decrypt(&mut &enc[..], &mut Vec::new(), &Keys::new("faux")), Err(Error::WrongPassword)));
             if len > 1024 {
                 // Dernier bloc retiré : détecté
                 let cut = &enc[..HEADER + 1024 + TAG];
-                assert!(decrypt(&mut &cut[..], &mut Vec::new(), &mut Keys::new("secret")).is_err());
+                assert!(decrypt(&mut &cut[..], &mut Vec::new(), &Keys::new("secret")).is_err());
             }
         }
-        assert!(matches!(decrypt(&mut &b"pas chiffre du tout, non non non non non"[..], &mut Vec::new(), &mut Keys::new("x")), Err(Error::NotEncrypted)));
+        assert!(matches!(decrypt(&mut &b"pas chiffre du tout, non non non non non"[..], &mut Vec::new(), &Keys::new("x")), Err(Error::NotEncrypted)));
     }
 
     #[test]
@@ -294,7 +346,7 @@ pub mod tests {
         // Écrit par le code Kotlin du téléphone (PhotoCryptoTest), mot de passe « photos-test »
         let enc = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testdata/photo-telephone.jpg.chiffre")).unwrap();
         let mut out = Vec::new();
-        decrypt(&mut &enc[..], &mut out, &mut Keys::new("photos-test")).unwrap();
+        decrypt(&mut &enc[..], &mut out, &Keys::new("photos-test")).unwrap();
         assert_eq!(out.len(), 3000);
         assert!(out.iter().enumerate().all(|(i, b)| *b == (i % 256) as u8));
     }
@@ -313,5 +365,21 @@ pub mod tests {
         assert_eq!(fs::read(to.join("2026/12 - Décembre/IMG_2.jpg")).unwrap(), b"photo deux");
         // Deuxième fois : rien à refaire
         assert_eq!(export(&from, &to, "pw", |_, _| {}).unwrap(), (0, 0));
+    }
+
+    #[test]
+    fn single_file_helpers() {
+        let tmp = tempfile::tempdir().unwrap();
+        let enc = tmp.path().join("IMG_3.jpg.chiffre");
+        fs::write(&enc, encrypt(b"photo trois", "pw", 1024)).unwrap();
+        let keys = Keys::new("pw");
+        assert_eq!(decrypt_file(&enc, &keys).unwrap(), b"photo trois");
+        let out = tmp.path().join("sortie");
+        let d1 = free_name(&out, "IMG_3.jpg");
+        decrypt_to(&enc, &d1, &keys).unwrap();
+        assert_eq!(free_name(&out, "IMG_3.jpg"), out.join("IMG_3 (2).jpg"));
+        assert!(matches!(decrypt_to(&enc, &out.join("x.jpg"), &Keys::new("faux")), Err(Error::WrongPassword)));
+        assert!(!out.join("x.jpg").exists() && !out.join(".x.jpg.part").exists());
+        assert!(is_video("VID_1.MP4") && is_video("a.mov") && !is_video("IMG.jpg") && !is_video("sans"));
     }
 }

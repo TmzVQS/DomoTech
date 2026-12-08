@@ -66,17 +66,9 @@ struct StatsView {
 /// Installation d'une mise à jour : (octets reçus, total), ou le message d'échec.
 type InstallState = Result<(u64, u64), String>;
 
-/// Déchiffrement des photos en cours (fil à part) : (fait, total), puis le résultat.
-#[derive(Default)]
-struct PhotoJob {
-    progress: (usize, usize),
-    result: Option<(String, bool)>,
-    running: bool,
-}
-
 pub struct EntrepotApp {
-    photo_password: String,
-    photo_job: Arc<Mutex<PhotoJob>>,
+    /// Photos déchiffrées en mémoire (page Photos déverrouillée)
+    gallery: crate::gallery::Gallery,
     /// Nombre et taille des photos reçues (relu toutes les 10 s)
     photo_summary: Option<(std::time::Instant, usize, u64)>,
     /// NutriFood : compter les journées incomplètes dans les moyennes (non par défaut)
@@ -213,8 +205,7 @@ impl EntrepotApp {
             installing: Arc::new(Mutex::new(None)),
             update_check,
             auto_update,
-            photo_password: String::new(),
-            photo_job: Arc::new(Mutex::new(PhotoJob::default())),
+            gallery: { crate::gallery::clean_temp(); crate::gallery::Gallery::new(&cc.egui_ctx) },
             photo_summary: None,
             keep_partial,
             page: start.unwrap_or(if never { Page::Pair } else { Page::Home }),
@@ -403,7 +394,7 @@ impl EntrepotApp {
             item(ui, Page::Stats(Source::MeloDyx), "MeloDyx");
             item(ui, Page::Stats(Source::MoniVie), "Moni-vie");
             heading(ui, "TÉLÉPHONE");
-            item(ui, Page::Photos, "Photos (chiffrées)");
+            item(ui, Page::Photos, "Photos");
             heading(ui, "ORDINATEUR");
             item(ui, Page::Pair, "Jumeler un téléphone");
             item(ui, Page::Journal, "Journal");
@@ -849,11 +840,19 @@ impl EntrepotApp {
         look::subtitle(ui, "Les photos et vidéos du téléphone, chiffrées sur le téléphone avant l'envoi.");
         ui.add_space(18.0);
         let dir = self.store.photos_dir();
+        if self.gallery.changed {
+            self.gallery.changed = false;
+            self.photo_summary = None;
+        }
         if self.photo_summary.is_none_or(|(t, _, _)| t.elapsed().as_secs() >= 10) {
             let list = crate::photos::list(&dir);
             self.photo_summary = Some((std::time::Instant::now(), list.len(), list.iter().map(|s| s.taille).sum()));
         }
         let (_, count, bytes) = self.photo_summary.unwrap();
+        if self.gallery.unlocked() {
+            self.gallery.browse(ui, &dir, &self.shared);
+            return;
+        }
         let last = self.shared.state.lock().unwrap().last_photo;
         card(ui, |ui| {
             card_title(ui, "Sur cet ordinateur", None);
@@ -869,70 +868,14 @@ impl EntrepotApp {
                 ui.add_space(6.0);
                 ui.label(RichText::new("Rangées par année et par mois. Chaque fichier est chiffré (AES-256) : sans le mot de passe choisi sur le téléphone, personne ne peut les voir, même avec cet ordinateur entre les mains.").color(p.weak));
             }
-            ui.add_space(8.0);
-            if ui.button("Ouvrir le dossier").clicked() {
-                open_path(&dir);
-            }
         });
         if count == 0 {
             return;
         }
         ui.add_space(14.0);
-        let job = self.photo_job.clone();
-        let (running, progress, result) = {
-            let j = job.lock().unwrap();
-            (j.running, j.progress, j.result.clone())
-        };
         card(ui, |ui| {
-            card_title(ui, "Voir les photos", Some("Déchiffrées dans un dossier de ton choix"));
-            ui.label("Une copie lisible est écrite dans le dossier choisi (même rangement par année et par mois). Les photos déjà copiées sont passées. Pense à effacer cette copie si d'autres personnes utilisent l'ordinateur.");
-            ui.add_space(8.0);
-            if running {
-                let (done, total) = progress;
-                ui.add(egui::ProgressBar::new(if total > 0 { done as f32 / total as f32 } else { 0.0 }).text(format!("{done} / {total}")));
-                ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
-                return;
-            }
-            let field = ui.add(egui::TextEdit::singleline(&mut self.photo_password).password(true).hint_text("Mot de passe des photos").desired_width(300.0));
-            if let Some((m, bad)) = &result {
-                ui.colored_label(if *bad { p.bad } else { p.good }, m);
-            }
-            ui.add_space(4.0);
-            let go = look::primary(ui, "Déchiffrer vers un dossier…").clicked() || (field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-            if go && !self.photo_password.is_empty() {
-                let start = std::env::home_dir().map(|h| if h.join("Pictures").is_dir() { h.join("Pictures") } else { h }).unwrap_or_default();
-                if let Some(to) = rfd::FileDialog::new().set_title("Où écrire les photos déchiffrées ?").set_directory(&start).pick_folder() {
-                    let pw = std::mem::take(&mut self.photo_password);
-                    let ctx = ui.ctx().clone();
-                    let from = dir.clone();
-                    *job.lock().unwrap() = PhotoJob { running: true, ..Default::default() };
-                    let shared = self.shared.clone();
-                    std::thread::spawn(move || {
-                        let j2 = job.clone();
-                        let c2 = ctx.clone();
-                        let r = crate::photos::export(&from, &to, &pw, |d, t| {
-                            j2.lock().unwrap().progress = (d, t);
-                            c2.request_repaint();
-                        });
-                        let res = match r {
-                            Ok((n, 0)) => {
-                                if n > 0 {
-                                    shared.log(format!("Photos : {n} déchiffrée{} vers {}", if n > 1 { "s" } else { "" }, to.display()));
-                                    open_path(&to);
-                                }
-                                (if n == 0 { "Tout était déjà déchiffré dans ce dossier.".to_string() } else { format!("{n} photo{} déchiffrée{}.", if n > 1 { "s" } else { "" }, if n > 1 { "s" } else { "" }) }, false)
-                            }
-                            Ok((n, f)) => (format!("{n} déchiffrée{}, {f} illisible{} (abîmée{} ?).", if n > 1 { "s" } else { "" }, if f > 1 { "s" } else { "" }, if f > 1 { "s" } else { "" }), true),
-                            Err(crate::photos::Error::WrongPassword) => ("Mot de passe incorrect.".to_string(), true),
-                            Err(e) => (format!("Impossible : {e}"), true),
-                        };
-                        let mut j = job.lock().unwrap();
-                        j.running = false;
-                        j.result = Some(res);
-                        ctx.request_repaint();
-                    });
-                }
-            }
+            card_title(ui, "Voir les photos", Some("Regarder, choisir, enregistrer ailleurs ou supprimer"));
+            self.gallery.unlock_form(ui, &dir);
         });
     }
 
@@ -1115,6 +1058,8 @@ impl eframe::App for EntrepotApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
             want_dock(false);
+            // Fenêtre fermée : les photos se reverrouillent (mot de passe et images oubliés)
+            self.gallery.lock();
         }
         let (_, status, detail) = self.status(false);
         let status = detail.map(|d| format!("{status} · {d}")).unwrap_or(status);

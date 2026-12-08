@@ -10,5 +10,6 @@ pub mod metrics;
 pub mod stats;
 pub mod datasets;
 pub mod photos;
+pub mod gallery;
 pub mod look;
 pub mod system;

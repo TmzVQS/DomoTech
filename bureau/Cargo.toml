@@ -19,6 +19,7 @@ fs4 = "1.1.1"
 futures-util = "0.3.34"
 gethostname = "1.1.0"
 hex = "0.4.3"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 keepawake = "0.6.1"
 keyring = "4.2.0"
 local-ip-address = "0.6.13"

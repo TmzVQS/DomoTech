@@ -51,11 +51,31 @@ class Sync(private val context: Context) {
         return files.filter { f -> targets.any { f.key !in store.sent(it.fingerprint) } }
     }
 
-    /** Photos pas encore envoyées à [fp] (vide si l'envoi des photos est arrêté ou sans mot de passe). */
+    /**
+     * Photos à envoyer à [fp] : celles choisies dans l'onglet Photos d'abord, puis (si l'envoi automatique est
+     * activé) toutes celles pas encore envoyées. Vide sans mot de passe.
+     */
     fun pendingPhotos(fp: String, all: List<Photo>? = null): List<Photo> {
-        if (!store.photosOn || app.secret.photoKey == null) return emptyList()
+        if (app.secret.photoKey == null) return emptyList()
+        val list = all ?: PhotoLibrary.list(context)
+        val chosen = PhotoLibrary.chosen(context, fp)
+        val first = if (chosen.isEmpty()) emptyList() else list.filter { it.key in chosen }
+        if (!store.photosOn) return first
         val sent = PhotoLibrary.sent(context, fp)
-        return (all ?: PhotoLibrary.list(context)).filter { it.key !in sent }
+        return first + list.filter { it.key !in sent && it.key !in chosen }
+    }
+
+    /** Ordinateurs qui attendent des photos : ceux des envois automatiques, et ceux à qui on en a choisi. */
+    private fun photoTargets(): List<Computer> =
+        (store.autoComputers() + store.computers.value.filter { PhotoLibrary.chosen(context, it.fingerprint).isNotEmpty() }).distinctBy { it.fingerprint }
+
+    /** Ce que [c] a vraiment (noms en minuscules), ou null s'il ne répond pas. Pour l'onglet Photos. */
+    suspend fun photosOn(c: Computer): Set<String>? = withContext(Dispatchers.IO) {
+        if (!Network.onWifi(context)) return@withContext null
+        suspend fun ask(): Set<String> { val a = api(c); return a.photoNames().also { contact(c, a) } }
+        try { ask() } catch (e: ServerError) { null } catch (e: IOException) {
+            if (discover(c)) runCatching { ask() }.getOrNull() else null
+        }
     }
 
     /** Vérification demandée (bouton « Renvoyer celles qui manquent ») et possible. */
@@ -63,9 +83,10 @@ class Sync(private val context: Context) {
 
     /** Nombre de photos qui restent à envoyer (au plus grand retard parmi les ordinateurs). */
     fun photosLeft(only: String? = null): Int {
-        if (!store.photosOn) return 0
+        if (app.secret.photoKey == null) return 0
+        val targets = only?.let { listOfNotNull(store.byFingerprint(it)) } ?: photoTargets()
+        if (targets.isEmpty()) return 0
         val all = PhotoLibrary.list(context)
-        val targets = only?.let { listOfNotNull(store.byFingerprint(it)) } ?: store.autoComputers()
         return targets.maxOfOrNull { pendingPhotos(it.fingerprint, all).size } ?: 0
     }
 
@@ -146,7 +167,7 @@ class Sync(private val context: Context) {
             val moved = runCatching { Tidy.run(context, store) }.getOrDefault(0)
             if (moved > 0) store.log(if (moved > 1) "$moved sauvegardes remises à leur place (appli / année / mois / semaine)" else "1 sauvegarde remise à sa place (appli / année / mois / semaine)")
         }
-        val targets = only?.let { listOfNotNull(store.byFingerprint(it)) } ?: store.autoComputers()
+        val targets = only?.let { listOfNotNull(store.byFingerprint(it)) } ?: photoTargets()
         if (targets.isEmpty()) {
             return SyncResult(0, 0, false, if (store.computers.value.isEmpty()) "Pas d'ordinateur jumelé" else "Aucun ordinateur ne reçoit les envois automatiques")
         }
@@ -161,16 +182,17 @@ class Sync(private val context: Context) {
         }
         var sent = 0; var failed = 0; var reached = false; var error: String? = null
         for (c in targets) {
-            val r = runOne(c, force)
+            // Ordinateur sans envois automatiques : seulement les photos choisies pour lui
+            val r = runOne(c, force, photosOnly = only == null && !store.auto(c.fingerprint))
             sent += r.sent; failed += r.failed; reached = reached || r.reached
             if (r.error != null) error = if (targets.size > 1) "${c.name} : ${r.error}" else r.error
         }
         SyncResult(sent, failed, reached, error)
     }
 
-    private suspend fun runOne(computer: Computer, force: Boolean): SyncResult {
+    private suspend fun runOne(computer: Computer, force: Boolean, photosOnly: Boolean = false): SyncResult {
         val fp = computer.fingerprint
-        if (!force && pending(fp).isEmpty() && pendingPhotos(fp).isEmpty() && !recheck(fp)) return SyncResult(0, 0, false)
+        if (!force && (photosOnly || pending(fp).isEmpty()) && pendingPhotos(fp).isEmpty() && !recheck(fp)) return SyncResult(0, 0, false)
         var api = api(computer)
         try {
             api.status()
@@ -195,6 +217,7 @@ class Sync(private val context: Context) {
         val to = if (store.computers.value.size > 1) " → ${computer.name}" else ""
         var sent = 0; var failed = 0; var error: String? = null
         for (s in Source.entries) {
+            if (photosOnly) break
             val files = store.files(s) ?: continue
             val todo = Plan.toSend(files, store.sent(fp), null)
             if (todo.isEmpty()) continue
@@ -326,6 +349,9 @@ class Sync(private val context: Context) {
         val fp = computer.fingerprint
         val key = app.secret.photoKey ?: return@withContext PhotoRun(0, 0, null, false)
         val all = PhotoLibrary.list(context)
+        // Photos choisies qui ne sont plus dans la galerie : oubliées
+        val chosen = PhotoLibrary.chosen(context, fp)
+        PhotoLibrary.unchoose(context, fp, chosen - all.map { it.key }.toSet())
         var todo = pendingPhotos(fp, all)
         val recheck = recheck(fp)
         if (todo.isEmpty() && !recheck) return@withContext PhotoRun(0, 0, null, false)
@@ -347,7 +373,8 @@ class Sync(private val context: Context) {
             store.log(if (missing.isEmpty()) "Photos : rien ne manque$to" else "Photos : ${missing.size} absente${if (missing.size > 1) "s" else ""} de l'ordinateur, renvoyée${if (missing.size > 1) "s" else ""}$to")
             todo = pendingPhotos(fp, all)
         }
-        val known = todo.filter { (names[it.id] ?: it.name).lowercase() in there }
+        // Déjà sur l'ordinateur : passées, sauf celles choisies (renvoi demandé : elles remplacent la copie)
+        val known = todo.filter { it.key !in chosen && (names[it.id] ?: it.name).lowercase() in there }
         PhotoLibrary.markSent(context, fp, known.map { it.key })
         todo = todo - known.toSet()
         var sent = 0; var failed = 0
@@ -367,8 +394,9 @@ class Sync(private val context: Context) {
                 val md = java.security.MessageDigest.getInstance("SHA-256")
                 java.security.DigestOutputStream(object : java.io.OutputStream() { override fun write(b: Int) {}; override fun write(b: ByteArray, off: Int, len: Int) {} }, md).use { write(it) }
                 val sha = md.digest().joinToString("") { "%02x".format(it) }
-                api.uploadPhoto(name, ph.day, PhotoCrypto.encryptedSize(length), sha) { write(it) }
+                api.uploadPhoto(name, ph.day, PhotoCrypto.encryptedSize(length), sha, replace = ph.key in chosen && name.lowercase() in there) { write(it) }
                 PhotoLibrary.markSent(context, fp, listOf(ph.key))
+                PhotoLibrary.unchoose(context, fp, setOf(ph.key))
                 sent++
             } catch (e: ServerError) {
                 failed++
@@ -379,6 +407,7 @@ class Sync(private val context: Context) {
                 }
             } catch (e: SecurityException) {
                 failed++ // photo d'une autre appli devenue inaccessible : passée
+                PhotoLibrary.unchoose(context, fp, setOf(ph.key))
             } catch (e: IOException) {
                 failed++
                 if (sent > 0) store.log("Photos : $sent envoyée${if (sent > 1) "s" else ""}$to")

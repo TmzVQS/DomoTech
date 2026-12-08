@@ -84,7 +84,7 @@ fun PhotosCard(app: EntrepotApp) {
             Text("Copie chiffrée sur l'ordinateur", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
         }
         Text("Les photos et vidéos de la galerie sont chiffrées ici, sur le téléphone, avec ton mot de passe, puis envoyées par le Wi-Fi. " +
-            "Sur l'ordinateur, personne ne peut les voir sans ce mot de passe. DomoTech sur l'ordinateur les déchiffre quand tu le lui demandes (page « Photos »).",
+            "Sur l'ordinateur, personne ne peut les voir sans ce mot de passe. Sur l'ordinateur, DomoTech les affiche quand tu donnes ce mot de passe (page « Photos »). L'onglet Photos permet aussi d'en choisir quelques-unes à envoyer ou renvoyer.",
             fontSize = 13.5.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
 
         // 1. Mot de passe
