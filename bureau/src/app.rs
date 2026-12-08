@@ -147,6 +147,8 @@ impl EntrepotApp {
         let tray = make_tray(&cc.egui_ctx);
         if hidden && tray.is_some() {
             cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        } else {
+            want_dock(true);
         }
         // Premier lancement : l'Entrepôt démarre avec la session (c'est tout l'intérêt), réglable ensuite
         if !identity.demarrage_regle {
@@ -1057,6 +1059,7 @@ impl eframe::App for EntrepotApp {
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        apply_dock();
         self.finish_move();
         match MENU_REQUEST.swap(0, Ordering::SeqCst) {
             REQ_OPEN => show_window(ctx),
@@ -1074,6 +1077,7 @@ impl eframe::App for EntrepotApp {
         if self.tray.is_some() && !self.quitting && ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            want_dock(false);
         }
         let (_, status, detail) = self.status(false);
         let status = detail.map(|d| format!("{status} · {d}")).unwrap_or(status);
@@ -1127,7 +1131,38 @@ impl eframe::App for EntrepotApp {
     }
 }
 
+/// Mac : fenêtre ouverte = appli normale (Dock et menus en haut de l'écran) ; fenêtre fermée = seulement
+/// l'icône de la barre des menus. Sans cela, viser la barre des menus faisait passer l'appli de derrière devant.
+/// Demandé de n'importe où, appliqué dans `update` (fil principal) : 1 = ouvrir, 2 = cacher.
+static DOCK_REQUEST: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+fn want_dock(visible: bool) {
+    DOCK_REQUEST.store(if visible { 1 } else { 2 }, Ordering::SeqCst);
+}
+
+#[cfg(target_os = "macos")]
+fn apply_dock() {
+    use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+    let req = DOCK_REQUEST.swap(0, Ordering::SeqCst);
+    if req == 0 { return; }
+    let Some(mtm) = objc2::MainThreadMarker::new() else { DOCK_REQUEST.store(req, Ordering::SeqCst); return };
+    let app = NSApplication::sharedApplication(mtm);
+    if req == 1 {
+        app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+        #[allow(deprecated)]
+        app.activateIgnoringOtherApps(true);
+    } else {
+        app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn apply_dock() {
+    DOCK_REQUEST.store(0, Ordering::SeqCst);
+}
+
 fn show_window(ctx: &egui::Context) {
+    want_dock(true);
     ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
     ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
@@ -1225,6 +1260,7 @@ fn make_tray(ctx: &egui::Context) -> Option<Tray> {
         };
         MENU_REQUEST.store(req, Ordering::SeqCst);
         if req == REQ_OPEN || req == REQ_PAIR {
+            want_dock(true);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
         }
         ctx.request_repaint();

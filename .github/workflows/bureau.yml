@@ -1,0 +1,52 @@
+# DomoTech pour ordinateur : Mac (Apple Silicon), Windows et Linux, construits et joints à la release
+# quand scripts/release.sh pousse un tag « vX.Y.Z » (ou à la main depuis l'onglet Actions).
+name: Appli bureau
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            files: DomoTech-Mac.zip
+          - os: windows-latest
+            files: DomoTech.exe
+          - os: ubuntu-22.04
+            files: DomoTech-x86_64.AppImage DomoTech-x86_64.AppImage.zsync
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: bureau
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Dépendances Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libwayland-dev libxdo-dev zsync file
+      - name: Tests
+        run: cargo test --quiet
+      - name: Mac
+        if: runner.os == 'macOS'
+        run: packaging/macos.sh
+      - name: Windows
+        if: runner.os == 'Windows'
+        run: cargo build --release && mkdir -p dist && cp target/release/entrepot.exe dist/DomoTech.exe
+      - name: Linux (AppImage)
+        if: runner.os == 'Linux'
+        run: packaging/linux.sh
+      - name: Joindre à la release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          # La release est créée par scripts/release.sh juste après le tag : on l'attend
+          for i in $(seq 1 60); do gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 && break; sleep 10; done
+          gh release upload "${GITHUB_REF_NAME}" ${{ matrix.files }} --clobber
