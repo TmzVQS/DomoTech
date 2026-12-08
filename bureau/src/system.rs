@@ -181,6 +181,8 @@ pub fn check_update() -> Option<Update> {
     let asset = v["assets"].as_array().and_then(|a| {
         a.iter().filter_map(|x| x["browser_download_url"].as_str()).find(|u| u.ends_with(asset_suffix())).map(str::to_string)
     });
+    // Le paquet de ce système n'est pas (encore) joint à la version : rien à installer pour l'instant
+    asset.as_ref()?;
     Some(Update { version: tag, url: v["html_url"].as_str().unwrap_or("").to_string(), notes: v["body"].as_str().unwrap_or("").to_string(), asset })
 }
 

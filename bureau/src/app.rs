@@ -102,6 +102,10 @@ pub struct EntrepotApp {
     update: Arc<Mutex<Option<system::Update>>>,
     /// Installation de la mise à jour en cours : (reçu, total), ou le message d'échec
     installing: Arc<Mutex<Option<InstallState>>>,
+    /// Dernière recherche de mise à jour (bouton « Vérifier maintenant »)
+    update_check: Arc<Mutex<UpdateCheck>>,
+    /// Recherche automatique (au lancement puis une fois par jour)
+    auto_update: Arc<std::sync::atomic::AtomicBool>,
     /// Déplacement du dossier en cours (résultat quand il est fini).
     moving: Option<MoveSlot>,
     _keep: Keep,
@@ -159,15 +163,17 @@ impl EntrepotApp {
                 shared.log("DomoTech se lancera à chaque ouverture de session (réglable dans Réglages)");
             }
         }
-        // Mise à jour disponible ?
+        // Mise à jour disponible ? Au lancement puis une fois par jour (sauf si l'utilisateur l'a coupé)
         let update = Arc::new(Mutex::new(None));
+        let update_check = Arc::new(Mutex::new(UpdateCheck::Idle));
+        let auto_update = Arc::new(std::sync::atomic::AtomicBool::new(!identity.maj_manuelle));
         {
-            let (u, ctx) = (update.clone(), cc.egui_ctx.clone());
-            std::thread::spawn(move || {
-                if let Some(found) = system::check_update() {
-                    *u.lock().unwrap() = Some(found);
-                    ctx.request_repaint();
+            let (u, st, auto, ctx) = (update.clone(), update_check.clone(), auto_update.clone(), cc.egui_ctx.clone());
+            std::thread::spawn(move || loop {
+                if auto.load(Ordering::SeqCst) {
+                    run_update_check(&u, &st, &ctx);
                 }
+                std::thread::sleep(std::time::Duration::from_secs(24 * 3600));
             });
         }
         let port = keep.running.port;
@@ -205,6 +211,8 @@ impl EntrepotApp {
         let keep_partial = cc.storage.and_then(|st| st.get_string(PARTIAL_KEY)).is_some_and(|v| v == "oui");
         let mut app = EntrepotApp {
             installing: Arc::new(Mutex::new(None)),
+            update_check,
+            auto_update,
             photo_password: String::new(),
             photo_job: Arc::new(Mutex::new(PhotoJob::default())),
             photo_summary: None,
@@ -962,6 +970,35 @@ impl EntrepotApp {
                 ui.add_space(8.0);
             }
         card(ui, |ui| {
+            card_title(ui, "Mises à jour", None);
+            ui.horizontal(|ui| {
+                ui.label(format!("Version installée : {}", env!("CARGO_PKG_VERSION")));
+                let state = self.update_check.lock().unwrap().clone();
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if state == UpdateCheck::Running {
+                        ui.spinner();
+                        ui.label("Recherche…");
+                    } else if look::primary(ui, "Vérifier maintenant").clicked() {
+                        let (u, st, ctx) = (self.update.clone(), self.update_check.clone(), ui.ctx().clone());
+                        std::thread::spawn(move || run_update_check(&u, &st, &ctx));
+                    }
+                });
+            });
+            match self.update_check.lock().unwrap().clone() {
+                UpdateCheck::UpToDate(t) => { ui.colored_label(p.good, format!("DomoTech est à jour (vérifié {}).", when(t))); }
+                UpdateCheck::Found => { ui.colored_label(p.good, "Une nouvelle version est disponible : bouton « Installer la mise à jour » ci-dessus."); }
+                _ => {}
+            }
+            let mut on = !self.identity.maj_manuelle;
+            if ui.checkbox(&mut on, "Chercher les mises à jour tout seul (au lancement, puis une fois par jour)").changed() {
+                self.identity.maj_manuelle = !on;
+                self.auto_update.store(on, Ordering::SeqCst);
+                self.save_identity();
+            }
+            ui.label(RichText::new("Rien n'est installé sans ton accord : un bandeau propose la nouvelle version.").size(12.5).color(p.weak));
+        });
+        ui.add_space(12.0);
+        card(ui, |ui| {
             card_title(ui, "Démarrage", None);
             let mut on = self.autostart;
             if ui.checkbox(&mut on, "Lancer DomoTech à l'ouverture de session").changed() {
@@ -1159,6 +1196,26 @@ fn apply_dock() {
 #[cfg(not(target_os = "macos"))]
 fn apply_dock() {
     DOCK_REQUEST.store(0, Ordering::SeqCst);
+}
+
+#[derive(Clone, PartialEq)]
+enum UpdateCheck {
+    Idle,
+    Running,
+    /// Rien de plus récent, à cette heure-là
+    UpToDate(chrono::DateTime<Local>),
+    Found,
+}
+
+fn run_update_check(u: &Arc<Mutex<Option<system::Update>>>, st: &Arc<Mutex<UpdateCheck>>, ctx: &egui::Context) {
+    *st.lock().unwrap() = UpdateCheck::Running;
+    ctx.request_repaint();
+    let found = system::check_update();
+    *st.lock().unwrap() = if found.is_some() { UpdateCheck::Found } else { UpdateCheck::UpToDate(Local::now()) };
+    if found.is_some() {
+        *u.lock().unwrap() = found;
+    }
+    ctx.request_repaint();
 }
 
 fn show_window(ctx: &egui::Context) {

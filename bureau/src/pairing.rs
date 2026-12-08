@@ -29,6 +29,9 @@ pub struct Identity {
     /// Le lancement à l'ouverture de session a déjà été proposé (activé au premier lancement).
     #[serde(default)]
     pub demarrage_regle: bool,
+    /// Ne plus chercher les mises à jour tout seul (sinon : au lancement puis une fois par jour).
+    #[serde(default)]
+    pub maj_manuelle: bool,
 }
 
 pub fn new_token() -> String {
@@ -53,6 +56,7 @@ impl Identity {
             dossier: None,
             reveil: false,
             demarrage_regle: false,
+            maj_manuelle: false,
         })
     }
 
