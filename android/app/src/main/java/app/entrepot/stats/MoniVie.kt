@@ -33,7 +33,7 @@ import kotlin.math.abs
  */
 object MoniVie {
     private val MAGIC = "MONIVIE1".toByteArray()
-    private val DEFAULT_ORDER = listOf("manuel", "withings", "hc", "apple", "sauvegarde", "calcul")
+    private val DEFAULT_ORDER = listOf("manuel", "gps", "fichier", "withings", "hc", "apple", "sauvegarde", "calcul")
     private val HIGHLIGHTS = listOf("steps", "sleep_total", "weight", "hr_resting", "active_kcal", "hrv")
 
     sealed class Problem(message: String) : Exception(message) {
@@ -56,12 +56,13 @@ object MoniVie {
         return try { cipher.doFinal(data, 40, data.size - 40) } catch (e: AEADBadTagException) { throw Problem.WrongPassword() }
     }
 
-    data class Workout(val sport: String, val start: ZonedDateTime, val minutes: Double, val distanceKm: Double?, val kcal: Double?)
+    data class Workout(val sport: String, val start: ZonedDateTime, val minutes: Double, val distanceKm: Double?, val kcal: Double?, val ascent: Double? = null)
     data class Data(val daily: Map<String, TreeMap<LocalDate, Double>>, val workouts: List<Workout>, val appVersion: String)
 
     /** Une ligne de la table `daily`, une de `workouts` (lues par [Db]). */
     data class DailyRow(val metric: String, val day: String, val source: String, val value: Double)
-    data class WorkoutRow(val sport: String, val start: Long, val end: Long, val distance: Double?, val kcal: Double?)
+    data class WorkoutRow(val sport: String, val start: Long, val end: Long, val distance: Double?, val kcal: Double?,
+        val source: String = "", val ascent: Double? = null)
 
     /** Lecture de la base SQLite (Android dans l'appli, JDBC dans les tests). */
     fun interface Db {
@@ -77,11 +78,18 @@ object MoniVie {
                 while (c.moveToNext()) if (!c.isNull(0) && !c.isNull(1) && !c.isNull(2) && !c.isNull(3)) daily += DailyRow(c.getString(0), c.getString(1), c.getString(2), c.getDouble(3))
             }
             val workouts = ArrayList<WorkoutRow>()
-            runCatching {
-                it.rawQuery("SELECT sport, start, end_time, distance, kcal FROM workouts ORDER BY start", null).use { c ->
-                    while (c.moveToNext()) if (!c.isNull(0) && !c.isNull(1) && !c.isNull(2))
-                        workouts += WorkoutRow(c.getString(0), c.getLong(1), c.getLong(2), if (c.isNull(3)) null else c.getDouble(3), if (c.isNull(4)) null else c.getDouble(4))
-                }
+            // Moni-vie 1.4 : colonnes « source » et « ascent » en plus
+            for (q in listOf("SELECT sport, start, end_time, distance, kcal, source, ascent FROM workouts ORDER BY start",
+                "SELECT sport, start, end_time, distance, kcal, source, NULL FROM workouts ORDER BY start")) {
+                val ok = runCatching {
+                    it.rawQuery(q, null).use { c ->
+                        while (c.moveToNext()) if (!c.isNull(0) && !c.isNull(1) && !c.isNull(2))
+                            workouts += WorkoutRow(c.getString(0), c.getLong(1), c.getLong(2), if (c.isNull(3)) null else c.getDouble(3),
+                                if (c.isNull(4)) null else c.getDouble(4), if (c.isNull(5)) "" else c.getString(5), if (c.isNull(6)) null else c.getDouble(6))
+                    }
+                }.isSuccess
+                if (ok) break
+                workouts.clear()
             }
             daily to workouts
         }
@@ -125,13 +133,33 @@ object MoniVie {
             val v = if (total) group.fold(-Double.MAX_VALUE) { a, b -> maxOf(a, b) } else group.sum() / group.size
             daily.getOrPut(k.first) { TreeMap() }[k.second] = v
         }
-        val workouts = workoutRows.map { w ->
-            Workout(w.sport, Instant.ofEpochMilli(w.start).atZone(zone), ((w.end - w.start) / 60_000.0).coerceAtLeast(0.0), w.distance?.let { it / 1000.0 }, w.kcal)
-        }
+        val workouts = mergeWorkouts(workoutRows, order).map { w ->
+            Workout(w.sport, Instant.ofEpochMilli(w.start).atZone(zone), ((w.end - w.start) / 60_000.0).coerceAtLeast(0.0), w.distance?.let { it / 1000.0 }, w.kcal, w.ascent)
+        }.sortedBy { it.start }
         return Data(daily, workouts, info.optString("app", ""))
     }
 
     private fun rank(source: String, order: List<String>): Int = order.indexOfFirst { source == it || source.startsWith("$it:") }.let { if (it < 0) Int.MAX_VALUE else it }
+
+    /**
+     * Comme Moni-vie (`WorkoutMerge`) : deux séances qui se chevauchent à moitié au moins n'en font
+     * qu'une, celle de la source prioritaire, complétée par l'autre (sortie GPS recopiée dans Health Connect…).
+     */
+    fun mergeWorkouts(list: List<WorkoutRow>, order: List<String>): List<WorkoutRow> {
+        val kept = ArrayList<WorkoutRow>()
+        for (w in list.sortedWith(compareBy<WorkoutRow> { rank(it.source, order) }.thenBy { it.start })) {
+            val i = kept.indexOfFirst { k ->
+                val s = maxOf(k.start, w.start); val e = minOf(k.end, w.end)
+                val shortest = maxOf(minOf(k.end - k.start, w.end - w.start) / 60_000.0, 1.0)
+                e > s && (e - s) / 60_000.0 / shortest >= 0.5
+            }
+            if (i < 0) { kept += w; continue }
+            val k = kept[i]
+            kept[i] = k.copy(sport = if (k.sport == "other") w.sport else k.sport, distance = k.distance ?: w.distance,
+                kcal = k.kcal ?: w.kcal, ascent = k.ascent ?: w.ascent)
+        }
+        return kept
+    }
 
     private fun sportLabel(s: String): String = when (s) {
         "running" -> "Course"
@@ -141,6 +169,12 @@ object MoniVie {
         "strength", "weightlifting" -> "Musculation"
         "hiking" -> "Randonnée"
         "yoga" -> "Yoga"
+        "mtb" -> "VTT"
+        "trail" -> "Trail"
+        "roller" -> "Roller"
+        "skateboard" -> "Skateboard"
+        "kayak" -> "Kayak"
+        "skiing" -> "Ski"
         else -> capitalize(s.replace('_', ' '))
     }
 
@@ -221,6 +255,8 @@ object MoniVie {
         if (workouts.isNotEmpty()) {
             val mins = workouts.sumOf { it.minutes }
             recap += "${workouts.size} séance${plural(workouts.size)} de sport, ${hours(mins / 60)} au total."
+            val ascent = workouts.sumOf { it.ascent ?: 0.0 }
+            if (ascent >= 1.0) recap += "${num(workouts.sumOf { it.distanceKm ?: 0.0 }, 1)} km parcourus, ${num(ascent, 0)} m de dénivelé positif."
         }
 
         val ordered = HIGHLIGHTS.mapNotNull { k -> present.firstOrNull { it.key == k } } + present.filter { it.key !in HIGHLIGHTS }
@@ -259,17 +295,18 @@ object MoniVie {
             if (rows.isNotEmpty()) sections += section(cat, if (period == Period.DAY) null else "moyenne sur la période", categoryColor(cat), rows)
         }
         if (workouts.isNotEmpty()) {
-            val bySport = TreeMap<String, DoubleArray>() // séances, minutes, km, kcal
+            val bySport = TreeMap<String, DoubleArray>() // séances, minutes, km, kcal, D+
             for (w in workouts) {
-                val e = bySport.getOrPut(sportLabel(w.sport)) { DoubleArray(4) }
-                e[0] += 1.0; e[1] += w.minutes; e[2] += w.distanceKm ?: 0.0; e[3] += w.kcal ?: 0.0
+                val e = bySport.getOrPut(sportLabel(w.sport)) { DoubleArray(5) }
+                e[0] += 1.0; e[1] += w.minutes; e[2] += w.distanceKm ?: 0.0; e[3] += w.kcal ?: 0.0; e[4] += w.ascent ?: 0.0
             }
             val sports = bySport.entries.map { it.key to it.value }.sortedByDescending { it.second[1] }
             val max = maxOf(sports.firstOrNull()?.second?.get(1) ?: 1.0, 1.0)
             val rows = sports.map { (s, e) ->
                 val n = e[0].toInt()
                 row(s, hours(e[1] / 60), share = (e[1] / max).toFloat(), amount = e[1],
-                    note = listOf("$n séance${plural(n)}", if (e[2] > 0) "${num(e[2], 1)} km" else "", if (e[3] > 0) "${num(e[3], 0)} kcal" else "")
+                    note = listOf("$n séance${plural(n)}", if (e[2] > 0) "${num(e[2], 1)} km" else "", if (e[4] >= 1) "D+ ${num(e[4], 0)} m" else "",
+                        if (e[3] > 0) "${num(e[3], 0)} kcal" else "")
                         .filter { it.isNotEmpty() }.joinToString(" · "))
             }
             sections += section("Sport", "${workouts.size} séance${plural(workouts.size)}", Color.GREEN, rows, pie = rows.size >= 2)

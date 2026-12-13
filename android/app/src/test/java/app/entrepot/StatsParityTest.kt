@@ -33,11 +33,11 @@ class StatsParityTest {
                 while (r.next()) daily += MoniVie.DailyRow(r.getString(1), r.getString(2), r.getString(3), r.getDouble(4))
             }
             val workouts = ArrayList<MoniVie.WorkoutRow>()
-            c.createStatement().executeQuery("SELECT sport, start, end_time, distance, kcal FROM workouts ORDER BY start").use { r ->
+            c.createStatement().executeQuery("SELECT sport, start, end_time, distance, kcal, source FROM workouts ORDER BY start").use { r ->
                 while (r.next()) {
                     val dist = r.getDouble(4).takeUnless { r.wasNull() }
                     val kcal = r.getDouble(5).takeUnless { r.wasNull() }
-                    workouts += MoniVie.WorkoutRow(r.getString(1), r.getLong(2), r.getLong(3), dist, kcal)
+                    workouts += MoniVie.WorkoutRow(r.getString(1), r.getLong(2), r.getLong(3), dist, kcal, r.getString(6) ?: "")
                 }
             }
             daily to workouts
@@ -67,6 +67,15 @@ class StatsParityTest {
             }
             same(StatsJson.report(JSONObject(f.readText())), mine, f.name)
         }
+    }
+
+    @Test fun sameWorkoutFromTwoSourcesCountsOnce() {
+        val order = listOf("manuel", "gps", "fichier", "withings", "hc")
+        fun w(source: String, start: Long, end: Long, d: Double?, up: Double?) = MoniVie.WorkoutRow("running", start, end, d, null, source, up)
+        val m = MoniVie.mergeWorkouts(listOf(w("hc", 1_000, 3_600_000, 5_100.0, null), w("gps", 0, 3_600_000, 5_000.0, 80.0), w("hc", 40_000_000, 43_600_000, null, null)), order)
+        assertEquals(2, m.size)
+        assertEquals("gps", m[0].source)
+        assertEquals(80.0, m[0].ascent!!, 0.0)
     }
 
     @Test fun wrongPassword() {

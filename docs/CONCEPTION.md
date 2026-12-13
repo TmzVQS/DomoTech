@@ -226,7 +226,11 @@ et les chiffres clés du jour et de la semaine.
   - `daily(metric, day, source, value)` : valeurs par jour.
   - `samples(metric, time, source, value)` : mesures horodatées (poids,
     fréquence cardiaque…).
-  - `workouts(id, source, sport, start, end_time, distance, kcal, avg_hr, max_hr, title)`.
+  - `workouts(id, source, sport, start, end_time, distance, kcal, avg_hr, max_hr, title)`, plus `ascent` (D+, m)
+    et `track` depuis Moni-vie 1.4 (séances GPS, source `gps`, et importées, source `fichier` ; traces dans
+    `track_points`, parcours dans `routes`/`route_points`). Une même séance vue par plusieurs sources (sortie GPS
+    recopiée dans Health Connect…) est fusionnée comme dans Moni-vie (`WorkoutMerge` : chevauchement ≥ 50 %,
+    source prioritaire complétée par l'autre).
   - Priorité des sources, comme dans l'appli : manuel > withings > hc > apple > calcul.
 - Vues : chaque mesure en jour, semaine, mois et année avec comparaison à la
   période précédente (comme sur le téléphone, en grand), sport (séances,

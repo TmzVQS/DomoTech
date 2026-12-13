@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::io::Read;
 
 const MAGIC: &[u8] = b"MONIVIE1";
-const DEFAULT_ORDER: [&str; 6] = ["manuel", "withings", "hc", "apple", "sauvegarde", "calcul"];
+const DEFAULT_ORDER: [&str; 8] = ["manuel", "gps", "fichier", "withings", "hc", "apple", "sauvegarde", "calcul"];
 
 #[derive(Debug)]
 pub enum Error {
@@ -57,6 +57,8 @@ pub struct Workout {
     pub minutes: f64,
     pub distance_km: Option<f64>,
     pub kcal: Option<f64>,
+    /// Dénivelé positif (m), pour les séances avec une trace GPS (Moni-vie 1.4).
+    pub ascent: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -128,16 +130,62 @@ fn read_db(path: &std::path::Path, order: &[String]) -> rusqlite::Result<Data> {
         let v = if total { group.iter().cloned().fold(f64::MIN, f64::max) } else { group.iter().sum::<f64>() / group.len() as f64 };
         daily.entry(metric).or_default().insert(day, v);
     }
+    // Séances : la même peut venir de plusieurs sources (GPS de Moni-vie et Health Connect…) : une seule fois
+    let mut raw: Vec<RawWorkout> = Vec::new();
+    // Moni-vie 1.4 : colonnes « source » et « ascent » ; avant, seulement les premières
+    let full = conn.prepare("SELECT sport, start, end_time, distance, kcal, source, ascent FROM workouts ORDER BY start");
+    if let Ok(mut st) = full {
+        let rows = st.query_map([], |r| Ok(RawWorkout { sport: r.get(0)?, start: r.get(1)?, end: r.get(2)?, distance: r.get(3)?, kcal: r.get(4)?, source: r.get(5)?, ascent: r.get(6)? }))?;
+        raw.extend(rows.flatten());
+    } else if let Ok(mut st) = conn.prepare("SELECT sport, start, end_time, distance, kcal, source FROM workouts ORDER BY start") {
+        let rows = st.query_map([], |r| Ok(RawWorkout { sport: r.get(0)?, start: r.get(1)?, end: r.get(2)?, distance: r.get(3)?, kcal: r.get(4)?, source: r.get(5)?, ascent: None }))?;
+        raw.extend(rows.flatten());
+    }
     let mut workouts = Vec::new();
-    if let Ok(mut st) = conn.prepare("SELECT sport, start, end_time, distance, kcal FROM workouts ORDER BY start") {
-        let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?, r.get::<_, Option<f64>>(3)?, r.get::<_, Option<f64>>(4)?)))?;
-        for (sport, start, end, dist, kcal) in rows.flatten() {
-            use chrono::TimeZone;
-            let Some(s) = chrono::Local.timestamp_millis_opt(start).single() else { continue };
-            workouts.push(Workout { sport, start: s, minutes: ((end - start) as f64 / 60_000.0).max(0.0), distance_km: dist.map(|d| d / 1000.0), kcal });
+    for w in merge_workouts(raw, order) {
+        use chrono::TimeZone;
+        let Some(s) = chrono::Local.timestamp_millis_opt(w.start).single() else { continue };
+        workouts.push(Workout { sport: w.sport, start: s, minutes: ((w.end - w.start) as f64 / 60_000.0).max(0.0), distance_km: w.distance.map(|d| d / 1000.0), kcal: w.kcal, ascent: w.ascent });
+    }
+    workouts.sort_by_key(|w| w.start);
+    Ok(Data { daily, workouts, app_version: String::new() })
+}
+
+/// Une ligne de la table `workouts`.
+#[derive(Clone, Debug)]
+pub struct RawWorkout {
+    pub sport: String,
+    pub start: i64,
+    pub end: i64,
+    pub distance: Option<f64>,
+    pub kcal: Option<f64>,
+    pub source: String,
+    pub ascent: Option<f64>,
+}
+
+/// Comme Moni-vie (`WorkoutMerge`) : deux séances qui se chevauchent à moitié au moins n'en font
+/// qu'une, celle de la source prioritaire, complétée par l'autre.
+pub fn merge_workouts(mut list: Vec<RawWorkout>, order: &[String]) -> Vec<RawWorkout> {
+    list.sort_by_key(|w| (rank(&w.source, order), w.start));
+    let mut kept: Vec<RawWorkout> = Vec::new();
+    for w in list {
+        let overlap = |k: &RawWorkout| {
+            let (s, e) = (k.start.max(w.start), k.end.min(w.end));
+            let shortest = ((k.end - k.start).min(w.end - w.start) as f64 / 60_000.0).max(1.0);
+            if e > s { (e - s) as f64 / 60_000.0 / shortest } else { 0.0 }
+        };
+        match kept.iter().position(|k| overlap(k) >= 0.5) {
+            None => kept.push(w),
+            Some(i) => {
+                let k = &mut kept[i];
+                if k.sport == "other" { k.sport = w.sport.clone(); }
+                k.distance = k.distance.or(w.distance);
+                k.kcal = k.kcal.or(w.kcal);
+                k.ascent = k.ascent.or(w.ascent);
+            }
         }
     }
-    Ok(Data { daily, workouts, app_version: String::new() })
+    kept
 }
 
 fn sport_label(s: &str) -> String {
@@ -149,6 +197,12 @@ fn sport_label(s: &str) -> String {
         "strength" | "weightlifting" => "Musculation".into(),
         "hiking" => "Randonnée".into(),
         "yoga" => "Yoga".into(),
+        "mtb" => "VTT".into(),
+        "trail" => "Trail".into(),
+        "roller" => "Roller".into(),
+        "skateboard" => "Skateboard".into(),
+        "kayak" => "Kayak".into(),
+        "skiing" => "Ski".into(),
         other => capitalize(&other.replace('_', " ")),
     }
 }
@@ -229,6 +283,11 @@ pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate) -> 
     if !workouts.is_empty() {
         let mins: f64 = workouts.iter().map(|w| w.minutes).sum();
         r.recap.push(format!("{} séance{} de sport, {} au total.", workouts.len(), if workouts.len() > 1 { "s" } else { "" }, hours(mins / 60.0)));
+        let ascent: f64 = workouts.iter().filter_map(|w| w.ascent).sum();
+        if ascent >= 1.0 {
+            let km: f64 = workouts.iter().filter_map(|w| w.distance_km).sum();
+            r.recap.push(format!("{} km parcourus, {} m de dénivelé positif.", num(km, 1), num(ascent, 0)));
+        }
     }
 
     // Graphiques : une mesure par graphique (mises en avant d'abord)
@@ -292,12 +351,14 @@ pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate) -> 
     }
     if !workouts.is_empty() {
         let mut by_sport: BTreeMap<String, (usize, f64, f64, f64)> = BTreeMap::new();
+        let mut climb: HashMap<String, f64> = HashMap::new();
         for w in &workouts {
             let e = by_sport.entry(sport_label(&w.sport)).or_default();
             e.0 += 1;
             e.1 += w.minutes;
             e.2 += w.distance_km.unwrap_or(0.0);
             e.3 += w.kcal.unwrap_or(0.0);
+            *climb.entry(sport_label(&w.sport)).or_default() += w.ascent.unwrap_or(0.0);
         }
         let mut sports: Vec<(String, (usize, f64, f64, f64))> = by_sport.into_iter().collect();
         sports.sort_by(|a, b| b.1 .1.total_cmp(&a.1 .1));
@@ -309,8 +370,9 @@ pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate) -> 
             sports
                 .into_iter()
                 .map(|(s, (n, min, km, kcal))| {
+                    let up = climb.get(&s).copied().unwrap_or(0.0);
                     Row::new(s, hours(min / 60.0)).share((min / max) as f32).amount(min).note(
-                        [format!("{n} séance{}", if n > 1 { "s" } else { "" }), if km > 0.0 { format!("{} km", num(km, 1)) } else { String::new() }, if kcal > 0.0 { format!("{} kcal", num(kcal, 0)) } else { String::new() }]
+                        [format!("{n} séance{}", if n > 1 { "s" } else { "" }), if km > 0.0 { format!("{} km", num(km, 1)) } else { String::new() }, if up >= 1.0 { format!("D+ {} m", num(up, 0)) } else { String::new() }, if kcal > 0.0 { format!("{} kcal", num(kcal, 0)) } else { String::new() }]
                             .into_iter()
                             .filter(|x| !x.is_empty())
                             .collect::<Vec<_>>()
@@ -357,5 +419,18 @@ mod tests {
         let w = report(&d, Period::Month, NaiveDate::from_ymd_opt(2025, 11, 24).unwrap(), today);
         assert!(w.sections.iter().any(|s| s.title == "Sport"), "{:?}", w.sections);
         assert_eq!(hours(7.25), "7 h 15");
+    }
+
+    #[test]
+    fn same_workout_from_two_sources_counts_once() {
+        let order: Vec<String> = DEFAULT_ORDER.iter().map(|s| s.to_string()).collect();
+        let w = |source: &str, start: i64, end: i64, d: Option<f64>, up: Option<f64>| RawWorkout { sport: "running".into(), start, end, distance: d, kcal: None, source: source.into(), ascent: up };
+        // Sortie GPS de Moni-vie, recopiée dans Health Connect ; une autre séance le soir
+        let list = vec![w("hc", 1_000, 3_600_000, Some(5_100.0), None), w("gps", 0, 3_600_000, Some(5_000.0), Some(80.0)), w("hc", 40_000_000, 43_600_000, None, None)];
+        let m = merge_workouts(list, &order);
+        assert_eq!(m.len(), 2);
+        assert_eq!(m[0].source, "gps");
+        assert_eq!(m[0].distance, Some(5_000.0));
+        assert_eq!(m[0].ascent, Some(80.0));
     }
 }
