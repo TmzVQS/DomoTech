@@ -1274,6 +1274,7 @@ dependencies = [
  "chrono",
  "directories",
  "eframe",
+ "flate2",
  "fs4",
  "futures-util",
  "gethostname",

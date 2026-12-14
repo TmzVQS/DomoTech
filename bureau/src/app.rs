@@ -19,6 +19,7 @@ use std::time::SystemTime;
 #[derive(Clone, Copy, PartialEq)]
 pub enum Page {
     Home,
+    Calendar,
     Stats(Source),
     Photos,
     Pair,
@@ -69,6 +70,8 @@ type InstallState = Result<(u64, u64), String>;
 pub struct EntrepotApp {
     /// Photos déchiffrées en mémoire (page Photos déverrouillée)
     gallery: crate::gallery::Gallery,
+    /// Rendez-vous de Calendrimoi
+    calendar: crate::calview::CalendarPage,
     /// Nombre et taille des photos reçues (relu toutes les 10 s)
     photo_summary: Option<(std::time::Instant, usize, u64)>,
     /// NutriFood : compter les journées incomplètes dans les moyennes (non par défaut)
@@ -180,6 +183,7 @@ impl EntrepotApp {
                 Ok("monisport") => Some(Page::Stats(Source::MoniSport)),
                 Ok("jumeler") => Some(Page::Pair),
                 Ok("photos") => Some(Page::Photos),
+                Ok("calendrier") => Some(Page::Calendar),
                 Ok("journal") => Some(Page::Journal),
                 Ok("reglages") => Some(Page::Settings),
                 _ => None,
@@ -207,6 +211,7 @@ impl EntrepotApp {
             update_check,
             auto_update,
             gallery: { crate::gallery::clean_temp(); crate::gallery::Gallery::new(&cc.egui_ctx) },
+            calendar: Default::default(),
             photo_summary: None,
             keep_partial,
             page: start.unwrap_or(if never { Page::Pair } else { Page::Home }),
@@ -396,6 +401,7 @@ impl EntrepotApp {
             item(ui, Page::Stats(Source::MoniVie), "Moni-vie");
             item(ui, Page::Stats(Source::MoniSport), "Moni-sport");
             heading(ui, "TÉLÉPHONE");
+            item(ui, Page::Calendar, "Calendrier");
             item(ui, Page::Photos, "Photos");
             heading(ui, "ORDINATEUR");
             item(ui, Page::Pair, "Jumeler un téléphone");
@@ -1105,6 +1111,7 @@ impl eframe::App for EntrepotApp {
                             Page::Home => self.home(ui),
                             Page::Stats(s) => self.stats_page(ui, s),
                             Page::Photos => self.photos(ui),
+                            Page::Calendar => self.calendar.show(ui, &self.store),
                             Page::Pair => self.pair(ui),
                             Page::Journal => self.journal(ui),
                             Page::Settings => self.settings(ui),

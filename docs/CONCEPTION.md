@@ -465,6 +465,15 @@ une simple mise à jour).
   plan `dataSync` de WorkManager). Nouvelles sources **Medifiche** (`Medifiche-*.medifiche`, `MEDIFIC1`) et
   **Calendrimoi** (un seul fichier `Calendrimoi.sauvegarde`, `CALMOI01`, jamais déplacé ; envoyé sous
   `Calendrimoi-AAAA-MM-JJ.sauvegarde` pour garder un fichier par jour sur l'ordinateur). Pas de statistiques pour elles.
+- **Calendrier (1.0.21)** : page « Calendrier » sur l'ordinateur (`bureau/src/calendar.rs`, `calview.rs`) qui lit la
+  dernière sauvegarde Calendrimoi (mot de passe dans le trousseau, `("Entrepot MacDroid","calendrimoi")`) ; RRULE et
+  jours fériés recopiés de Calendrimoi. Ajouts / modifications / suppressions gardés dans `calendrier-modifs.json`
+  (dossier de config ; `pc` = identifiant de l'ordinateur, `ops` numérotées), servis chiffrés (`CALMOI01`, même mot de
+  passe) par `GET /v1/calendrier/modifs` (204 si rien). Le téléphone ne fait que relayer (il ne peut pas lire) :
+  broadcast explicite `app.calendrimoi.MODIFS_ORDINATEUR` (extra `donnees`, octets) à chaque passage, à l'ouverture de
+  l'accueil (une fois par minute au plus) et quand Calendrimoi le prévient (`SAUVEGARDE_PRETE`, aussi à son ouverture).
+  Calendrimoi applique les ops d'id > dernier appliqué (la version la plus récente gagne, `updated`), puis sa
+  sauvegarde porte `"ordinateurs": {pc: dernier id}` : l'ordinateur oublie alors ces ops.
 - Ordinateur : nom DomoTech, fichiers `DomoTech-Mac.zip`, `DomoTech.exe`, `DomoTech-x86_64.AppImage`. La mise à jour
   se télécharge et s'installe (AppImage remplacée, .exe renommé puis remplacé, .app remplacée dans son dossier),
   puis l'appli se relance ; le lancement automatique est repointé à chaque démarrage.

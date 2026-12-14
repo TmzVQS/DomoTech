@@ -172,6 +172,22 @@ class Api(private val context: Context, private val computer: Computer, private 
         }
     }
 
+    /**
+     * Rendez-vous ajoutés, modifiés ou supprimés dans le calendrier de l'ordinateur (`GET /v1/calendrier/modifs`),
+     * chiffrés pour Calendrimoi : on ne fait que les lui passer. null : rien à prendre (ou ordinateur trop ancien).
+     */
+    suspend fun calendarChanges(): ByteArray? = withContext(Dispatchers.IO) {
+        anyHost { h ->
+            http.newCall(request(h, "/v1/calendrier/modifs").build()).execute().use { r ->
+                when {
+                    r.code == 204 || r.code == 404 -> null
+                    !r.isSuccessful -> throw ServerError(r.code, Errors.forCode(r.code, message(r.body.string())))
+                    else -> r.body.bytes()
+                }
+            }
+        }
+    }
+
     /** Statistiques d'une appli pour une période (`GET /v1/stats/{source}`), en JSON brut. */
     suspend fun stats(source: String, period: String, date: String, keepPartial: Boolean = false): String = withContext(Dispatchers.IO) {
         anyHost { h ->

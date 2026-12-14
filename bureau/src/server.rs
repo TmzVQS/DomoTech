@@ -36,6 +36,7 @@ pub fn router(ctx: Ctx) -> Router {
         .route("/v1/photos/{nom}", put(photo_put))
         .route("/v1/stats/{source}", get(stats))
         .route("/v1/depot/{source}/{nom}", put(depot))
+        .route("/v1/calendrier/modifs", get(calendrier_modifs))
         .route_layer(middleware::from_fn_with_state(ctx.clone(), auth))
         .with_state(ctx)
 }
@@ -97,6 +98,16 @@ async fn fichier(State(ctx): State<Ctx>, Path((source, nom)): Path<(String, Stri
             ([("content-type", "application/octet-stream".to_string()), ("x-sha256", sha)], data).into_response()
         }
         None => err(StatusCode::NOT_FOUND, "Cette sauvegarde n'est pas sur l'ordinateur"),
+    }
+}
+
+/// Rendez-vous ajoutés, modifiés ou supprimés sur l'ordinateur, chiffrés pour Calendrimoi (204 : rien à prendre).
+/// Le téléphone les passe à Calendrimoi ; sa sauvegarde suivante dit lesquels sont faits.
+async fn calendrier_modifs(State(ctx): State<Ctx>) -> Response {
+    let nom = ctx.nom.read().unwrap().clone();
+    match tokio::task::spawn_blocking(move || crate::calendar::outgoing(&nom)).await.ok().flatten() {
+        Some(blob) => ([("content-type", "application/octet-stream")], blob).into_response(),
+        None => StatusCode::NO_CONTENT.into_response(),
     }
 }
 

@@ -26,6 +26,9 @@
 
     <!-- Voir quelles applis sont installées (et leur version) : celles qu'on peut ouvrir depuis l'écran d'accueil -->
     <queries>
+        <!-- Calendrimoi : reçoit les rendez-vous ajoutés sur l'ordinateur -->
+        <package android:name="app.calendrimoi" />
+        <package android:name="app.calendrimoi.debug" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

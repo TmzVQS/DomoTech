@@ -16,6 +16,8 @@ fn main() -> eframe::Result {
     }
     let dirs = directories::ProjectDirs::from("app", "entrepot", "Entrepot MacDroid");
     let config = dirs.as_ref().map(|d| d.config_dir().join("entrepot.json")).unwrap_or_else(|| default_root().join(".entrepot.json"));
+    // Rendez-vous changés sur l'ordinateur, en attente du téléphone : à côté de la configuration
+    entrepot::calendar::init(config.parent().unwrap_or(std::path::Path::new(".")));
     let mut identity = Identity::load_or_create(&config, &services::friendly_name(), &format!("{}.local", services::host_name())).expect("identité");
     // Le nom suit celui de l'ordinateur (s'il a été renommé)
     let nom = services::friendly_name();

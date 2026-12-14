@@ -33,6 +33,10 @@ import java.time.ZoneId
 data class SyncResult(val sent: Int, val failed: Int, val reached: Boolean, val error: String? = null)
 
 /** Envoi des nouvelles sauvegardes vers les ordinateurs jumelés. */
+/** Version de développement : parle à la version de développement de Calendrimoi. */
+private val CALENDRIMOI = "app.calendrimoi" + if (app.entrepot.BuildConfig.DEBUG) ".debug" else ""
+private const val CALENDRIMOI_ACTION = "app.calendrimoi.MODIFS_ORDINATEUR"
+
 class Sync(private val context: Context) {
     private val app get() = context.applicationContext as EntrepotApp
     private val store get() = app.store
@@ -111,6 +115,36 @@ class Sync(private val context: Context) {
         store.setLastContact(c.fingerprint, System.currentTimeMillis())
     }
 
+    /** Calendrimoi est installé (il reçoit les rendez-vous ajoutés sur l'ordinateur). */
+    private fun hasCalendrimoi(): Boolean =
+        runCatching { context.packageManager.getPackageInfo(CALENDRIMOI, 0); true }.getOrDefault(false)
+
+    /**
+     * Rendez-vous ajoutés sur l'ordinateur : on les passe à Calendrimoi tels quels (chiffrés avec son mot de passe
+     * de sauvegarde, DomoTech ne peut pas les lire). Calendrimoi les applique, puis sa sauvegarde suivante dit à
+     * l'ordinateur ce qui est fait.
+     */
+    private val lastRelay = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private suspend fun relayCalendar(c: Computer, api: Api) {
+        // Au plus une fois par minute et par ordinateur (l'écran d'accueil vérifie souvent)
+        val now = System.currentTimeMillis()
+        if (now - (lastRelay[c.fingerprint] ?: 0L) < 60_000 || !hasCalendrimoi()) return
+        lastRelay[c.fingerprint] = now
+        val data = try { api.calendarChanges() } catch (e: IOException) { null } ?: return
+        context.sendBroadcast(android.content.Intent(CALENDRIMOI_ACTION).setPackage(CALENDRIMOI).putExtra("donnees", data))
+        store.log("Calendrier : changements de ${c.name} passés à Calendrimoi")
+    }
+
+    /** Ordinateurs dont on rapporte les rendez-vous : ceux des envois automatiques. */
+    suspend fun relayCalendars() {
+        if (!hasCalendrimoi() || !Network.onWifi(context)) return
+        for (c in store.autoComputers()) {
+            val a = api(c)
+            runCatching { relayCalendar(c, a); contact(c, a) }
+        }
+    }
+
     /** Vérifie que chaque ordinateur répond (écran d'accueil). */
     suspend fun check() {
         for (c in store.computers.value) check(c)
@@ -126,6 +160,7 @@ class Sync(private val context: Context) {
                 val st = a.status()
                 contact(c, a)
                 noteWake(c, st.wake)
+                if (store.auto(fp)) relayCalendar(c, a)
                 ComputerState.Online(st.freeBytes, st.version)
             } catch (e: ServerError) {
                 ComputerState.Error(e.message ?: "Erreur", repair = e.code == 401)
@@ -213,6 +248,7 @@ class Sync(private val context: Context) {
         }
         contact(computer, api)
         runCatching { noteWake(computer, api.status().wake) }
+        if (!photosOnly) relayCalendar(computer, api)
 
         val to = if (store.computers.value.size > 1) " → ${computer.name}" else ""
         var sent = 0; var failed = 0; var error: String? = null

@@ -46,6 +46,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         // Nouvelle photo (envoi immédiat demandé) : sans attendre le réglage « quand envoyer »
         // Sinon, envoi automatique selon ce réglage (dès que possible, toutes les X h…)
         val r = try { if (tags.contains(PHOTO_TAG)) app.sync.run() else app.sync.runAuto() } finally { progress?.cancel() }
+        // Calendrimoi vient de s'ouvrir ou de sauvegarder : rendez-vous ajoutés sur l'ordinateur, même sans rien à envoyer
+        if (tags.contains(NOW) && !r.reached) runCatching { app.sync.relayCalendars() }
         Alerts.checkSilence(applicationContext)
         // Après le réveil de la nuit : on prévoit déjà celui du lendemain
         if (tags.contains(WAKE_TAG)) scheduleWakes(applicationContext)
@@ -136,7 +138,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 }
 
 /**
- * Signal envoyé par Moni-vie, MeloDyx ou NutriFood juste après leur sauvegarde :
+ * Signal envoyé par Moni-vie, MeloDyx, NutriFood ou Calendrimoi juste après leur sauvegarde (Calendrimoi aussi à
+ * son ouverture, pour recevoir les rendez-vous ajoutés sur l'ordinateur) :
  * `sendBroadcast(Intent("app.entrepot.SAUVEGARDE_PRETE").setPackage("app.entrepot"))`.
  */
 class ReadyReceiver : BroadcastReceiver() {

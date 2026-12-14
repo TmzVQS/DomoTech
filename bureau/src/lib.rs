@@ -13,3 +13,5 @@ pub mod photos;
 pub mod gallery;
 pub mod look;
 pub mod system;
+pub mod calendar;
+pub mod calview;
