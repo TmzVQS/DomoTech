@@ -67,6 +67,8 @@ pub struct Data {
     pub daily: HashMap<String, BTreeMap<NaiveDate, f64>>,
     pub workouts: Vec<Workout>,
     pub app_version: String,
+    /// Sauvegarde de Moni-sport (même format ; `"edition": "sport"` dans info.json) : le sport passe en tête.
+    pub sport: bool,
 }
 
 /// Lit une sauvegarde déchiffrée (zip) : la base est ouverte en lecture seule depuis un fichier temporaire, effacé ensuite.
@@ -96,6 +98,7 @@ pub fn read(zip_bytes: &[u8]) -> Result<Data, Error> {
     let _ = std::fs::remove_file(&tmp);
     let mut data = result.map_err(|e| Error::Damaged(e.to_string()))?;
     data.app_version = info["app"].as_str().unwrap_or("").to_string();
+    data.sport = info["edition"].as_str() == Some("sport");
     Ok(data)
 }
 
@@ -148,7 +151,7 @@ fn read_db(path: &std::path::Path, order: &[String]) -> rusqlite::Result<Data> {
         workouts.push(Workout { sport: w.sport, start: s, minutes: ((w.end - w.start) as f64 / 60_000.0).max(0.0), distance_km: w.distance.map(|d| d / 1000.0), kcal: w.kcal, ascent: w.ascent });
     }
     workouts.sort_by_key(|w| w.start);
-    Ok(Data { daily, workouts, app_version: String::new() })
+    Ok(Data { daily, workouts, app_version: String::new(), sport: false })
 }
 
 /// Une ligne de la table `workouts`.
@@ -246,7 +249,29 @@ pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate) -> 
         return r;
     }
     let per_day = |m: &Metric| if m.kind == Kind::Total && period != Period::Day { " / jour" } else { "" };
+    // Moni-sport : les chiffres du sport en tête
+    if d.sport {
+        let before: Vec<&Workout> = d.workouts.iter().filter(|w| { let day = w.start.date_naive(); day >= pf && day <= pt }).collect();
+        if !workouts.is_empty() || !before.is_empty() {
+            let sum = |l: &[&Workout], f: fn(&Workout) -> f64| l.iter().map(|w| f(w)).sum::<f64>();
+            let kpi = |label: &str, value: String, unit: &str, now: f64, was: f64| Kpi { label: label.into(), value, unit: unit.into(), delta: change(Some(now), Some(was)), better: 1 };
+            r.kpis.push(kpi("Séances", workouts.len().to_string(), "", workouts.len() as f64, before.len() as f64));
+            let (km, km_b) = (sum(&workouts, |w| w.distance_km.unwrap_or(0.0)), sum(&before, |w| w.distance_km.unwrap_or(0.0)));
+            if km > 0.0 || km_b > 0.0 {
+                r.kpis.push(kpi("Distance", num(km, 1), "km", km, km_b));
+            }
+            let (up, up_b) = (sum(&workouts, |w| w.ascent.unwrap_or(0.0)), sum(&before, |w| w.ascent.unwrap_or(0.0)));
+            if up >= 1.0 || up_b >= 1.0 {
+                r.kpis.push(kpi("Dénivelé", num(up, 0), "m", up, up_b));
+            }
+            let (h, h_b) = (sum(&workouts, |w| w.minutes) / 60.0, sum(&before, |w| w.minutes) / 60.0);
+            r.kpis.push(kpi("Durée", hours(h), "", h, h_b));
+        }
+    }
     for key in HIGHLIGHTS {
+        if r.kpis.len() >= 4 {
+            break;
+        }
         let Some(m) = present.iter().find(|m| m.key == key) else { continue };
         let s = &d.daily[m.key];
         let (now, before) = (avg(s, m, from, to), avg(s, m, pf, pt));
@@ -432,5 +457,27 @@ mod tests {
         assert_eq!(m[0].source, "gps");
         assert_eq!(m[0].distance, Some(5_000.0));
         assert_eq!(m[0].ascent, Some(80.0));
+    }
+
+    /// Moni-sport : séances, distance, dénivelé et durée en tête, comparés à la semaine d'avant.
+    #[test]
+    fn sport_edition_puts_workouts_first() {
+        use chrono::TimeZone;
+        let at = |d: u32, h: u32| chrono::Local.with_ymd_and_hms(2026, 12, d, h, 0, 0).unwrap();
+        let w = |d: u32, km: f64, up: f64| Workout { sport: "hiking".into(), start: at(d, 9), minutes: 120.0, distance_km: Some(km), kcal: None, ascent: Some(up) };
+        let mut daily = HashMap::new();
+        daily.insert("steps".to_string(), BTreeMap::from([(NaiveDate::from_ymd_opt(2026, 12, 8).unwrap(), 9000.0)]));
+        let data = Data { daily, workouts: vec![w(1, 8.0, 300.0), w(8, 10.0, 500.0), w(9, 6.0, 250.0)], app_version: "1.1.0".into(), sport: true };
+        let day = NaiveDate::from_ymd_opt(2026, 12, 9).unwrap();
+        let r = report(&data, Period::Week, day, day);
+        let labels: Vec<&str> = r.kpis.iter().map(|k| k.label.as_str()).collect();
+        assert_eq!(labels, ["Séances", "Distance", "Dénivelé", "Durée"]);
+        assert_eq!(r.kpis[0].value, "2");
+        assert_eq!(r.kpis[1].value, "16,0");
+        assert_eq!(r.kpis[2].value, "750");
+        assert!((r.kpis[0].delta.unwrap() - 1.0).abs() < 1e-9); // 2 séances contre 1
+        // Moni-vie : les mesures de santé restent en tête
+        let vie = Data { sport: false, ..data };
+        assert_eq!(report(&vie, Period::Week, day, day).kpis[0].label, "Pas");
     }
 }

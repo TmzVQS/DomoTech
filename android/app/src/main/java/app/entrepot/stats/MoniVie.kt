@@ -37,8 +37,8 @@ object MoniVie {
     private val HIGHLIGHTS = listOf("steps", "sleep_total", "weight", "hr_resting", "active_kcal", "hrv")
 
     sealed class Problem(message: String) : Exception(message) {
-        class NotMonivie : Problem("Ce fichier n'est pas une sauvegarde Moni-vie.")
-        class WrongPassword : Problem("Mot de passe incorrect (celui de Moni-vie › Réglages › Sauvegarde).")
+        class NotMonivie : Problem("Ce fichier n'est pas une sauvegarde Moni-vie ou Moni-sport.")
+        class WrongPassword : Problem("Mot de passe incorrect (celui de Réglages › Sauvegarde, dans l'appli).")
         class Damaged(what: String) : Problem("Sauvegarde abîmée ou d'un format inconnu ($what).")
     }
 
@@ -57,7 +57,8 @@ object MoniVie {
     }
 
     data class Workout(val sport: String, val start: ZonedDateTime, val minutes: Double, val distanceKm: Double?, val kcal: Double?, val ascent: Double? = null)
-    data class Data(val daily: Map<String, TreeMap<LocalDate, Double>>, val workouts: List<Workout>, val appVersion: String)
+    /** [sport] : sauvegarde de Moni-sport (même format ; « edition » = « sport » dans info.json). */
+    data class Data(val daily: Map<String, TreeMap<LocalDate, Double>>, val workouts: List<Workout>, val appVersion: String, val sport: Boolean = false)
 
     /** Une ligne de la table `daily`, une de `workouts` (lues par [Db]). */
     data class DailyRow(val metric: String, val day: String, val source: String, val value: Double)
@@ -136,7 +137,7 @@ object MoniVie {
         val workouts = mergeWorkouts(workoutRows, order).map { w ->
             Workout(w.sport, Instant.ofEpochMilli(w.start).atZone(zone), ((w.end - w.start) / 60_000.0).coerceAtLeast(0.0), w.distance?.let { it / 1000.0 }, w.kcal, w.ascent)
         }.sortedBy { it.start }
-        return Data(daily, workouts, info.optString("app", ""))
+        return Data(daily, workouts, info.optString("app", ""), info.optString("edition") == "sport")
     }
 
     private fun rank(source: String, order: List<String>): Int = order.indexOfFirst { source == it || source.startsWith("$it:") }.let { if (it < 0) Int.MAX_VALUE else it }
@@ -222,7 +223,22 @@ object MoniVie {
         val charts = ArrayList<app.entrepot.data.Chart>()
         val sections = ArrayList<Section>()
         fun perDay(m: Metrics.Metric) = if (m.kind == Metrics.Kind.TOTAL && period != Period.DAY) " / jour" else ""
+        // Moni-sport : les chiffres du sport en tête
+        fun sportKpis() {
+            val before = d.workouts.filter { val day = it.start.toLocalDate(); !day.isBefore(pf) && !day.isAfter(pt) }
+            if (workouts.isEmpty() && before.isEmpty()) return
+            fun add(k: Kpi) { if (kpis.size < 4) kpis += k }
+            add(Kpi("Séances", workouts.size.toString(), "", change(workouts.size.toDouble(), before.size.toDouble()), 1))
+            val km = workouts.sumOf { it.distanceKm ?: 0.0 }; val kmB = before.sumOf { it.distanceKm ?: 0.0 }
+            if (km > 0 || kmB > 0) add(Kpi("Distance", num(km, 1), "km", change(km, kmB), 1))
+            val up = workouts.sumOf { it.ascent ?: 0.0 }; val upB = before.sumOf { it.ascent ?: 0.0 }
+            if (up >= 1 || upB >= 1) add(Kpi("Dénivelé", num(up, 0), "m", change(up, upB), 1))
+            val h = workouts.sumOf { it.minutes } / 60; val hB = before.sumOf { it.minutes } / 60
+            add(Kpi("Durée", hours(h), "", change(h, hB), 1))
+        }
+        if (d.sport) sportKpis()
         for (key in HIGHLIGHTS) {
+            if (kpis.size >= 4) break
             val m = present.firstOrNull { it.key == key } ?: continue
             val s = d.daily.getValue(m.key)
             val now = avg(s, m, from, to)

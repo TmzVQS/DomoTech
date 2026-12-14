@@ -20,7 +20,7 @@ import java.time.LocalDate
 class LocalStats(private val context: Context, private val store: Store) {
     /** Pas de sauvegarde de cette appli sur le téléphone (ou pas de dossier choisi). */
     class NoBackup : Exception("Aucune sauvegarde sur le téléphone")
-    /** Sauvegarde Moni-vie chiffrée : il faut le mot de passe. */
+    /** Sauvegarde Moni-vie ou Moni-sport chiffrée : il faut le mot de passe. */
     class NeedPassword(val wrong: Boolean) : Exception(if (wrong) "Mot de passe incorrect" else "Mot de passe nécessaire")
 
     private val cache = HashMap<Source, Pair<String, Any>>()
@@ -36,7 +36,7 @@ class LocalStats(private val context: Context, private val store: Store) {
         val data: Any = when (s) {
             Source.NUTRIFOOD -> NutriFood.parse(String(bytes))
             Source.MELODYX -> MeloDyx.parse(String(bytes))
-            Source.MONIVIE -> {
+            Source.MONIVIE, Source.MONISPORT -> {
                 val pw = password ?: throw NeedPassword(false)
                 val zip = try { MoniVie.decrypt(bytes, pw) } catch (e: MoniVie.Problem.WrongPassword) { throw NeedPassword(true) }
                 MoniVie.read(zip, context.cacheDir)

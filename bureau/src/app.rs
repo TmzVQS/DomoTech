@@ -128,7 +128,7 @@ impl Tray {
     fn set_status(&mut self, _s: String) {}
 }
 
-use crate::datasets::{keyring_entry, Loaded};
+use crate::datasets::{encrypted, keyring_entry, Loaded};
 
 impl EntrepotApp {
     #[allow(clippy::too_many_arguments)]
@@ -177,6 +177,7 @@ impl EntrepotApp {
                 Ok("nutrifood") => Some(Page::Stats(Source::NutriFood)),
                 Ok("melodyx") => Some(Page::Stats(Source::MeloDyx)),
                 Ok("monivie") => Some(Page::Stats(Source::MoniVie)),
+                Ok("monisport") => Some(Page::Stats(Source::MoniSport)),
                 Ok("jumeler") => Some(Page::Pair),
                 Ok("photos") => Some(Page::Photos),
                 Ok("journal") => Some(Page::Journal),
@@ -309,8 +310,8 @@ impl EntrepotApp {
                 _ => {}
             }
         }
-        let password = if src == Source::MoniVie {
-            match crate::datasets::monivie_password() {
+        let password = if encrypted(src) {
+            match crate::datasets::password(src) {
                 Some(p) => Some(p),
                 None => {
                     self.loads.lock().unwrap().insert(src, Load::NeedPassword { error: None });
@@ -335,9 +336,9 @@ impl EntrepotApp {
                     crate::datasets::ReadError::WrongPassword(e) => Load::NeedPassword { error: Some(e) },
                     crate::datasets::ReadError::Failed(e) => failed(e),
                 })?;
-                if src == Source::MoniVie
+                if encrypted(src)
                     && remember
-                    && let (Some(e), Some(pw)) = (keyring_entry(), password.as_deref())
+                    && let (Some(e), Some(pw)) = (keyring_entry(src), password.as_deref())
                 {
                     let _ = e.set_password(pw);
                 }
@@ -393,6 +394,7 @@ impl EntrepotApp {
             item(ui, Page::Stats(Source::NutriFood), "NutriFood");
             item(ui, Page::Stats(Source::MeloDyx), "MeloDyx");
             item(ui, Page::Stats(Source::MoniVie), "Moni-vie");
+            item(ui, Page::Stats(Source::MoniSport), "Moni-sport");
             heading(ui, "TÉLÉPHONE");
             item(ui, Page::Photos, "Photos");
             heading(ui, "ORDINATEUR");
@@ -478,7 +480,7 @@ impl EntrepotApp {
         let gap = 12.0;
         let cols = if ui.available_width() > 700.0 { 3 } else { 1 };
         let w = (ui.available_width() - gap * (cols as f32 - 1.0)) / cols as f32;
-        const ORDER: [Source; 5] = [Source::NutriFood, Source::MeloDyx, Source::MoniVie, Source::Medifiche, Source::Calendrimoi];
+        const ORDER: [Source; 6] = [Source::NutriFood, Source::MeloDyx, Source::MoniVie, Source::MoniSport, Source::Medifiche, Source::Calendrimoi];
         for chunk in ORDER.chunks(cols) {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
@@ -584,11 +586,11 @@ impl EntrepotApp {
 
     fn password_form(&mut self, ui: &mut egui::Ui, src: Source, error: Option<String>) {
         let p = pal(ui);
-        look::subtitle(ui, "Les sauvegardes Moni-vie sont chiffrées.");
+        look::subtitle(ui, &format!("Les sauvegardes {} sont chiffrées.", src.label()));
         ui.add_space(16.0);
         card(ui, |ui| {
             card_title(ui, "Mot de passe de sauvegarde", None);
-            ui.label("C'est celui choisi dans Moni-vie › Réglages › Sauvegarde. Il sert seulement à lire les sauvegardes sur cet ordinateur.");
+            ui.label(format!("C'est celui choisi dans {} › Réglages › Sauvegarde. Il sert seulement à lire les sauvegardes sur cet ordinateur.", src.label()));
             ui.add_space(8.0);
             let field = ui.add(egui::TextEdit::singleline(&mut self.password).password(true).hint_text("Mot de passe").desired_width(300.0));
             ui.checkbox(&mut self.remember, "Le retenir dans le trousseau de l'ordinateur");
@@ -993,22 +995,24 @@ impl EntrepotApp {
                     self.choose_folder(ui.ctx());
                 }
             });
-            ui.label(RichText::new("Tout l'historique est gardé. Les sauvegardes Moni-vie restent chiffrées ; celles de MeloDyx et NutriFood sont en clair : garde le chiffrement du disque activé (FileVault, BitLocker ou LUKS).").size(12.5).color(p.weak));
+            ui.label(RichText::new("Tout l'historique est gardé. Les sauvegardes Moni-vie et Moni-sport restent chiffrées ; celles de MeloDyx et NutriFood sont en clair : garde le chiffrement du disque activé (FileVault, BitLocker ou LUKS).").size(12.5).color(p.weak));
         });
         ui.add_space(12.0);
-        card(ui, |ui| {
-            card_title(ui, "Moni-vie", None);
-            let has = keyring_entry().is_some_and(|e| e.get_password().is_ok());
-            ui.label(if has { "Mot de passe de sauvegarde retenu dans le trousseau." } else { "Aucun mot de passe retenu." });
-            if has && ui.button("Oublier le mot de passe").clicked() {
-                if let Some(e) = keyring_entry() {
-                    let _ = e.inner.delete_credential();
+        for src in [Source::MoniVie, Source::MoniSport] {
+            card(ui, |ui| {
+                card_title(ui, src.label(), None);
+                let has = keyring_entry(src).is_some_and(|e| e.get_password().is_ok());
+                ui.label(if has { "Mot de passe de sauvegarde retenu dans le trousseau." } else { "Aucun mot de passe retenu." });
+                if has && ui.push_id(src.id(), |ui| ui.button("Oublier le mot de passe")).inner.clicked() {
+                    if let Some(e) = keyring_entry(src) {
+                        let _ = e.inner.delete_credential();
+                    }
+                    self.loads.lock().unwrap().remove(&src);
+                    self.message = Some((format!("Mot de passe {} oublié.", src.label()), false));
                 }
-                self.loads.lock().unwrap().remove(&Source::MoniVie);
-                self.message = Some(("Mot de passe Moni-vie oublié.".into(), false));
-            }
-        });
-        ui.add_space(12.0);
+            });
+            ui.add_space(12.0);
+        }
         card(ui, |ui| {
             card_title(ui, "À propos", None);
             ui.label(format!("DomoTech {} · {} · port {}", env!("CARGO_PKG_VERSION"), self.identity.nom, self.port));

@@ -7,6 +7,9 @@ import java.net.URLDecoder
 enum class Source(val id: String, val label: String, val example: String, val where: String, private val pattern: Regex) {
     MONIVIE("monivie", "Moni-vie", "Moni-vie-2026-12-03_08h30.monivie", "Moni-vie › Réglages › Sauvegarde",
         Regex("""^Moni-vie-.*\.monivie$""", RegexOption.IGNORE_CASE)),
+    /** Appli sport de Moni-vie : même format de sauvegarde (chiffrée), son propre mot de passe. */
+    MONISPORT("monisport", "Moni-sport", "Moni-sport-2026-12-03_08h30.monivie", "Moni-sport › Réglages › Sauvegarde",
+        Regex("""^Moni-sport-.*\.monivie$""", RegexOption.IGNORE_CASE)),
     MELODYX("melodyx", "MeloDyx", "MeloDyx-auto-2026-12-01.json", "MeloDyx › Réglages › Sauvegarde automatique",
         Regex("""^MeloDyx-.*\.json$""", RegexOption.IGNORE_CASE)),
     NUTRIFOOD("nutrifood", "NutriFood", "Nutrifood-2026-12-03.json", "NutriFood › Plus › Sauvegarde",

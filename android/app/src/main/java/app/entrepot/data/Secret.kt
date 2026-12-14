@@ -11,7 +11,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Mot de passe des sauvegardes Moni-vie, retenu sur le téléphone : chiffré par une clé du Keystore
+ * Mots de passe des sauvegardes Moni-vie et Moni-sport, retenus sur le téléphone : chiffré par une clé du Keystore
  * d'Android (qui ne quitte jamais le téléphone), jamais en clair dans les réglages.
  */
 class Secret(context: Context) {
@@ -28,18 +28,25 @@ class Secret(context: Context) {
     }
 
     var moniviePassword: String?
-        get() = runCatching {
-            val blob = Base64.decode(sp.getString("mdp", null) ?: return null, Base64.NO_WRAP)
+        get() = password(Source.MONIVIE)
+        set(v) = setPassword(Source.MONIVIE, v)
+
+    /** Moni-vie et Moni-sport ont chacun leur mot de passe de sauvegarde. */
+    private fun prefKey(s: Source) = if (s == Source.MONISPORT) "mdp-sport" else "mdp"
+
+    fun password(s: Source): String? = runCatching {
+            val blob = Base64.decode(sp.getString(prefKey(s), null) ?: return null, Base64.NO_WRAP)
             val c = Cipher.getInstance("AES/GCM/NoPadding")
             c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, blob.copyOfRange(0, 12)))
             String(c.doFinal(blob, 12, blob.size - 12))
         }.getOrNull()
-        set(v) {
-            if (v == null) { sp.edit().remove("mdp").apply(); return }
-            val c = Cipher.getInstance("AES/GCM/NoPadding")
-            c.init(Cipher.ENCRYPT_MODE, key())
-            sp.edit().putString("mdp", Base64.encodeToString(c.iv + c.doFinal(v.toByteArray()), Base64.NO_WRAP)).apply()
-        }
+
+    fun setPassword(s: Source, v: String?) {
+        if (v == null) { sp.edit().remove(prefKey(s)).apply(); return }
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.ENCRYPT_MODE, key())
+        sp.edit().putString(prefKey(s), Base64.encodeToString(c.iv + c.doFinal(v.toByteArray()), Base64.NO_WRAP)).apply()
+    }
 
     private fun seal(v: ByteArray): String {
         val c = Cipher.getInstance("AES/GCM/NoPadding")

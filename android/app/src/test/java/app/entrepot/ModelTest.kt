@@ -40,6 +40,10 @@ class ModelTest {
     @Test fun recognisesBackupFiles() {
         assertTrue(Source.MONIVIE.accepts("Moni-vie-2026-12-03_08h30.monivie"))
         assertFalse(Source.MONIVIE.accepts("Moni-vie-2026-12-03_08h30.monivie.tmp"))
+        // Moni-sport : même extension, chacun range les siennes
+        assertTrue(Source.MONISPORT.accepts("Moni-sport-2026-12-03_08h30.monivie"))
+        assertFalse(Source.MONIVIE.accepts("Moni-sport-2026-12-03_08h30.monivie"))
+        assertFalse(Source.MONISPORT.accepts("Moni-vie-2026-12-03_08h30.monivie"))
         assertTrue(Source.MELODYX.accepts("MeloDyx-auto-2026-12-01.json"))
         assertFalse(Source.MELODYX.accepts("Nutrifood-2026-12-03.json"))
         assertTrue(Source.NUTRIFOOD.accepts("Nutrifood-2026-12-03.json"))

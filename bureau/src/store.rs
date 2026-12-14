@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Source {
     MoniVie,
+    /// Appli sport de Moni-vie : même format de sauvegarde, reconnue à son nom.
+    MoniSport,
     MeloDyx,
     NutriFood,
     Medifiche,
@@ -17,17 +19,18 @@ pub enum Source {
 }
 
 impl Source {
-    pub const ALL: [Source; 5] = [Source::MoniVie, Source::MeloDyx, Source::NutriFood, Source::Medifiche, Source::Calendrimoi];
+    pub const ALL: [Source; 6] = [Source::MoniVie, Source::MoniSport, Source::MeloDyx, Source::NutriFood, Source::Medifiche, Source::Calendrimoi];
 
     /// Applis dont l'ordinateur sait calculer les statistiques (les autres sont seulement gardées).
     pub fn has_stats(self) -> bool {
-        matches!(self, Source::MoniVie | Source::MeloDyx | Source::NutriFood)
+        matches!(self, Source::MoniVie | Source::MoniSport | Source::MeloDyx | Source::NutriFood)
     }
 
     /// Identifiant dans les adresses (`/v1/depot/monivie/…`).
     pub fn id(self) -> &'static str {
         match self {
             Source::MoniVie => "monivie",
+            Source::MoniSport => "monisport",
             Source::MeloDyx => "melodyx",
             Source::NutriFood => "nutrifood",
             Source::Medifiche => "medifiche",
@@ -39,6 +42,7 @@ impl Source {
     pub fn label(self) -> &'static str {
         match self {
             Source::MoniVie => "Moni-vie",
+            Source::MoniSport => "Moni-sport",
             Source::MeloDyx => "MeloDyx",
             Source::NutriFood => "NutriFood",
             Source::Medifiche => "Medifiche",
@@ -52,6 +56,11 @@ impl Source {
 
     /// Reconnaît une sauvegarde à son contenu (début du fichier), puis à son nom.
     pub fn detect(name: &str, head: &[u8]) -> Option<Source> {
+        let lower = name.to_lowercase();
+        // Moni-sport écrit le même format que Moni-vie : seul le nom les distingue
+        if lower.starts_with("moni-sport") && lower.ends_with(".monivie") {
+            return Some(Source::MoniSport);
+        }
         if head.starts_with(b"MONIVIE1") {
             return Some(Source::MoniVie);
         }
@@ -69,7 +78,6 @@ impl Source {
         if compact.contains("\"type\":\"nutrifood-sauvegarde\"") {
             return Some(Source::NutriFood);
         }
-        let lower = name.to_lowercase();
         if lower.starts_with("moni-vie") && lower.ends_with(".monivie") {
             Some(Source::MoniVie)
         } else if lower.starts_with("melodyx") && lower.ends_with(".json") {
@@ -565,6 +573,10 @@ mod tests {
         assert_eq!(Source::detect("a.json", br#"{ "format" : "melodyx-backup", "version": 3 }"#), Some(Source::MeloDyx));
         assert_eq!(Source::detect("a.json", br#"{"type":"nutrifood-sauvegarde","version":1}"#), Some(Source::NutriFood));
         assert_eq!(Source::detect("Moni-vie-2026-12-03_08h30.monivie", b"???"), Some(Source::MoniVie));
+        // Même en-tête que Moni-vie : le nom fait la différence
+        assert_eq!(Source::detect("Moni-sport-2026-12-03_08h30.monivie", b"MONIVIE1\x00\x03"), Some(Source::MoniSport));
+        assert_eq!(Source::detect("Moni-sport-2026-12-03_08h30-iPhone.monivie", b""), Some(Source::MoniSport));
+        assert_eq!(Source::from_id("monisport"), Some(Source::MoniSport));
         assert_eq!(Source::detect("MeloDyx-auto-2026-12-01.json", b"{}"), Some(Source::MeloDyx));
         assert_eq!(Source::detect("Nutrifood-2026-12-03.json", b"{}"), Some(Source::NutriFood));
         assert_eq!(Source::detect("photo.jpg", b"\xff\xd8"), None);

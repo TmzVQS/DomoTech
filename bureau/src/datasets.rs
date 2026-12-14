@@ -8,17 +8,22 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::SystemTime;
 
-const KEYRING: (&str, &str) = ("Entrepot MacDroid", "monivie");
+const KEYRING: &str = "Entrepot MacDroid";
 
-/// Mot de passe Moni-vie retenu dans le trousseau de l'ordinateur.
-pub fn keyring_entry() -> Option<keyring::Entry> {
-    keyring::Entry::new(KEYRING.0, KEYRING.1).ok()
+/// Sauvegardes chiffrées (Moni-vie, Moni-sport) : il faut un mot de passe pour les lire.
+pub fn encrypted(src: Source) -> bool {
+    matches!(src, Source::MoniVie | Source::MoniSport)
 }
 
-/// Mot de passe Moni-vie connu (trousseau, ou variable d'essai en développement).
-pub fn monivie_password() -> Option<String> {
+/// Mot de passe retenu dans le trousseau de l'ordinateur (un par appli : Moni-vie et Moni-sport ont chacun le leur).
+pub fn keyring_entry(src: Source) -> Option<keyring::Entry> {
+    keyring::Entry::new(KEYRING, src.id()).ok()
+}
+
+/// Mot de passe connu (trousseau, ou variable d'essai en développement).
+pub fn password(src: Source) -> Option<String> {
     let dev = if cfg!(debug_assertions) { std::env::var("ENTREPOT_MDP_TEST").ok() } else { None };
-    dev.or_else(|| keyring_entry().and_then(|e| e.get_password().ok()))
+    dev.or_else(|| keyring_entry(src).and_then(|e| e.get_password().ok()))
 }
 
 /// Données lues dans la dernière sauvegarde d'une appli.
@@ -34,13 +39,13 @@ pub enum ReadError {
     Failed(String),
 }
 
-/// Lit une sauvegarde (déchiffre celles de Moni-vie avec `password`).
+/// Lit une sauvegarde (déchiffre celles de Moni-vie et Moni-sport avec `password`).
 pub fn read(src: Source, bytes: &[u8], password: Option<&str>) -> Result<Loaded, ReadError> {
     let failed = |e: String| ReadError::Failed(e);
     Ok(match src {
         Source::NutriFood => Loaded::NutriFood(Arc::new(nutrifood::parse(&String::from_utf8_lossy(bytes)).map_err(|e| failed(e.to_string()))?)),
         Source::MeloDyx => Loaded::MeloDyx(Arc::new(melodyx::parse(&String::from_utf8_lossy(bytes)).map_err(|e| failed(e.to_string()))?)),
-        Source::MoniVie => {
+        Source::MoniVie | Source::MoniSport => {
             let zip = monivie::decrypt(bytes, password.unwrap_or_default()).map_err(|e| match e {
                 monivie::Error::WrongPassword => ReadError::WrongPassword(e.to_string()),
                 other => failed(other.to_string()),
@@ -102,7 +107,7 @@ pub fn latest(store: &Store, src: Source) -> Result<(Loaded, String), Unavailabl
     {
         return Ok((data.clone(), file));
     }
-    let password = if src == Source::MoniVie { Some(monivie_password().ok_or(Unavailable::NeedPassword)?) } else { None };
+    let password = if encrypted(src) { Some(password(src).ok_or(Unavailable::NeedPassword)?) } else { None };
     let bytes = std::fs::read(&path).map_err(|e| Unavailable::Failed(e.to_string()))?;
     let data = read(src, &bytes, password.as_deref()).map_err(|e| match e {
         ReadError::WrongPassword(_) => Unavailable::NeedPassword,
@@ -137,6 +142,55 @@ mod tests {
     use super::*;
 
     /// Rapports de référence pour l'appli Android (qui refait les mêmes calculs en Kotlin) :
+    /// Une vraie sauvegarde Moni-sport (même format que Moni-vie, `"edition": "sport"`) : reconnue à son nom,
+    /// déchiffrée avec son mot de passe, le sport en tête du rapport.
+    #[test]
+    fn reads_a_moni_sport_backup() {
+        use aes_gcm::aead::{Aead, KeyInit, Payload};
+        use std::io::{Read, Write};
+        let pw = "motdepasse-test";
+        let vie = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testdata/Moni-vie-2026-12-03_08h30.monivie")).unwrap();
+        // Rejoue l'appli : même zip, info.json avec l'édition sport, rechiffré
+        let zip = monivie::decrypt(&vie, pw).unwrap();
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip)).unwrap();
+        let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        for i in 0..archive.len() {
+            let mut f = archive.by_index(i).unwrap();
+            let name = f.name().unwrap().to_string();
+            let mut bytes = Vec::new();
+            f.read_to_end(&mut bytes).unwrap();
+            if name == "info.json" {
+                let mut info: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                info["edition"] = "sport".into();
+                bytes = serde_json::to_vec(&info).unwrap();
+            }
+            out.start_file(name, opts).unwrap();
+            out.write_all(&bytes).unwrap();
+        }
+        let plain = out.finish().unwrap().into_inner();
+        let (it, salt, iv) = (&vie[8..12], &vie[12..28], &vie[28..40]);
+        let mut key = [0u8; 32];
+        pbkdf2::pbkdf2_hmac::<sha2::Sha256>(pw.as_bytes(), salt, u32::from_be_bytes(it.try_into().unwrap()), &mut key);
+        let cipher = aes_gcm::Aes256Gcm::new_from_slice(&key).unwrap();
+        let nonce = aes_gcm::Nonce::<aes_gcm::aead::consts::U12>::try_from(iv).unwrap();
+        let ct = cipher.encrypt(&nonce, Payload { msg: &plain, aad: b"MONIVIE1" }).unwrap();
+        let sport = [&vie[..40], &ct[..]].concat();
+
+        let name = "Moni-sport-2026-12-03_08h30.monivie";
+        assert_eq!(Source::detect(name, &sport[..16]), Some(Source::MoniSport));
+        assert!(encrypted(Source::MoniSport));
+        assert!(matches!(read(Source::MoniSport, &sport, Some("mauvais")), Err(ReadError::WrongPassword(_))));
+        let Ok(Loaded::MoniVie(d)) = read(Source::MoniSport, &sport, Some(pw)) else { panic!("lecture Moni-sport") };
+        assert!(d.sport);
+        let today = NaiveDate::from_ymd_opt(2026, 12, 3).unwrap();
+        let r = monivie::report(&d, Period::Year, today, today);
+        assert_eq!(r.kpis[0].label, "Séances", "{:?}", r.kpis.iter().map(|k| &k.label).collect::<Vec<_>>());
+        // La même sauvegarde vue par Moni-vie : la santé reste en tête
+        let Ok(Loaded::MoniVie(v)) = read(Source::MoniVie, &vie, Some(pw)) else { panic!("lecture Moni-vie") };
+        assert!(!v.sport);
+    }
+
     /// `ENTREPOT_REFERENCE=1 TZ=Europe/Paris cargo test reference_reports`.
     #[test]
     fn reference_reports() {

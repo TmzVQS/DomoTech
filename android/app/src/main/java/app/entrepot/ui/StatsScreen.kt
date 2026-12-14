@@ -117,7 +117,7 @@ class StatsNav(source: String, period: String, anchor: String) {
 fun rememberStatsNav() = rememberSaveable(saver = StatsNav.Saver) { StatsNav(Source.NUTRIFOOD.id, Period.WEEK.id, LocalDate.now().toString()) }
 
 /** Ordre des applis, comme dans la fenêtre de l'ordinateur. */
-private val APPS = listOf(Source.NUTRIFOOD, Source.MELODYX, Source.MONIVIE)
+private val APPS = listOf(Source.NUTRIFOOD, Source.MELODYX, Source.MONIVIE, Source.MONISPORT)
 
 // ---------------------------------------------------------------------- écran
 
@@ -140,12 +140,14 @@ fun StatsScreen(app: EntrepotApp, nav: StatsNav = rememberStatsNav(), onBack: ((
     var error by remember { mutableStateOf<String?>(null) }
     /** Les statistiques viennent du téléphone (sinon de l'ordinateur). */
     var local by remember { mutableStateOf(true) }
-    /** Moni-vie chiffré : mot de passe demandé (true = celui donné était faux). */
+    /** Moni-vie ou Moni-sport chiffré : mot de passe demandé (true = celui donné était faux). */
     var needPassword by remember { mutableStateOf<Boolean?>(null) }
     /** Ni sauvegarde sur le téléphone, ni ordinateur jumelé. */
     var nothing by remember { mutableStateOf(false) }
     // Mot de passe donné sans le retenir : gardé le temps de la session
     var sessionPassword by rememberSaveable { mutableStateOf<String?>(null) }
+    /** Appli à laquelle ce mot de passe de session appartient (Moni-vie et Moni-sport ont chacun le leur). */
+    var sessionFor by rememberSaveable { mutableStateOf<String?>(null) }
     // Dessins choisis (gardés d'une fois sur l'autre)
     val kinds = remember { mutableStateMapOf<String, ChartKind>() }
     val revision by app.store.revision.collectAsStateWithLifecycle()
@@ -166,11 +168,11 @@ fun StatsScreen(app: EntrepotApp, nav: StatsNav = rememberStatsNav(), onBack: ((
         local = hasLocal
         if (hasLocal) {
             try {
-                page = app.localStats.page(source, period, anchor, sessionPassword ?: app.secret.moniviePassword, keepPartial)
+                page = app.localStats.page(source, period, anchor, sessionPassword.takeIf { sessionFor == source.id } ?: app.secret.password(source), keepPartial)
             } catch (e: LocalStats.NeedPassword) {
                 page = null
                 needPassword = e.wrong
-                if (e.wrong) { app.secret.moniviePassword = null; sessionPassword = null }
+                if (e.wrong) { app.secret.setPassword(source, null); sessionPassword = null }
             } catch (e: Exception) {
                 page = null
                 error = "La sauvegarde n'a pas pu être lue : ${e.message}"
@@ -273,8 +275,8 @@ fun StatsScreen(app: EntrepotApp, nav: StatsNav = rememberStatsNav(), onBack: ((
             Spacer(Modifier.height(12.dp))
 
             if (needPassword != null) {
-                PasswordCard(wrong = needPassword == true) { pw, remember ->
-                    if (remember) app.secret.moniviePassword = pw else sessionPassword = pw
+                PasswordCard(source.label, wrong = needPassword == true) { pw, remember ->
+                    if (remember) app.secret.setPassword(source, pw) else { sessionPassword = pw; sessionFor = source.id }
                     reload++
                 }
             }
@@ -392,15 +394,15 @@ private fun KpiCard(k: Kpi, previous: String, modifier: Modifier) {
 @Composable
 private fun goodColor() = if (MaterialTheme.colorScheme.background.let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } < 0.5f) Palette.goodDark else Palette.good
 
-/** Mot de passe des sauvegardes Moni-vie (chiffrées), pour les lire sur le téléphone. */
+/** Mot de passe des sauvegardes Moni-vie ou Moni-sport (chiffrées), pour les lire sur le téléphone. */
 @Composable
-private fun PasswordCard(wrong: Boolean, onOk: (String, Boolean) -> Unit) {
+private fun PasswordCard(app: String, wrong: Boolean, onOk: (String, Boolean) -> Unit) {
     val c = MaterialTheme.colorScheme
     var pw by remember { mutableStateOf("") }
     var keep by remember { mutableStateOf(true) }
     Card {
-        Text("Les sauvegardes Moni-vie sont chiffrées", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        Text("Entre le mot de passe choisi dans Moni-vie › Réglages › Sauvegarde. Il sert seulement à lire les sauvegardes sur ce téléphone.",
+        Text("Les sauvegardes $app sont chiffrées", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text("Entre le mot de passe choisi dans $app › Réglages › Sauvegarde. Il sert seulement à lire les sauvegardes sur ce téléphone.",
             fontSize = 14.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
         OutlinedTextField(pw, { pw = it }, singleLine = true, placeholder = { Text("Mot de passe") },
             visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())

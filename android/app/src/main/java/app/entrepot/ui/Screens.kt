@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.MonitorHeart
+import androidx.compose.material.icons.rounded.Hiking
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Restaurant
@@ -128,6 +129,7 @@ private fun warn() = if (MaterialTheme.colorScheme.background.lum() < 0.5f) Pale
 
 internal fun Source.icon(): ImageVector = when (this) {
     Source.MONIVIE -> Icons.Rounded.MonitorHeart
+    Source.MONISPORT -> Icons.Rounded.Hiking
     Source.MELODYX -> Icons.Rounded.MusicNote
     Source.NUTRIFOOD -> Icons.Rounded.Restaurant
     Source.MEDIFICHE -> Icons.Rounded.MedicalServices
@@ -378,7 +380,7 @@ fun Onboarding(app: EntrepotApp, onDone: () -> Unit) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp)) {
         Text("DomoTech", fontSize = 34.sp, fontWeight = FontWeight.Bold)
-        Text("Les sauvegardes de Moni-vie, MeloDyx et NutriFood partent toutes seules vers ton ordinateur, par le Wi-Fi de la maison.",
+        Text("Les sauvegardes de Moni-vie, Moni-sport, MeloDyx et NutriFood partent toutes seules vers ton ordinateur, par le Wi-Fi de la maison.",
             fontSize = 15.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 22.dp))
         Card {
             StepTitle(1, "Jumeler l'ordinateur", done = step > 1)
