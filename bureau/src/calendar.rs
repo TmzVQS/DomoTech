@@ -896,6 +896,12 @@ mod avec_calendrimoi {
         let e = Event { uid: "pc-1@calendrimoi".into(), title: "Garage".into(),
             start: datetime("2026-12-16T08:30").unwrap(), end: datetime("2026-12-16T09:30").unwrap(), ..s.events[0].clone() };
         let body = json!({ "format": 1, "pc": "pc-essai", "nom": "Essai", "ops": [Op { id: 4, op: "save".into(), uid: e.uid.clone(), updated: 1, event: Some(e) }] });
-        std::fs::write(dir.join("calendrimoi-modifs-essai.bin"), encrypt(body.to_string().as_bytes(), "test-calendrier")).unwrap();
+        let blob = encrypt(body.to_string().as_bytes(), "test-calendrier");
+        assert!(decrypt(&blob, "test-calendrier").is_ok());
+        // Écrit une fois (relu par les tests de Calendrimoi) : ne change pas à chaque essai
+        let f = dir.join("calendrimoi-modifs-essai.bin");
+        if !f.exists() {
+            std::fs::write(f, blob).unwrap();
+        }
     }
 }
