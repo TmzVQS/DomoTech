@@ -465,7 +465,7 @@ une simple mise à jour).
   plan `dataSync` de WorkManager). Nouvelles sources **Medifiche** (`Medifiche-*.medifiche`, `MEDIFIC1`) et
   **Calendrimoi** (un seul fichier `Calendrimoi.sauvegarde`, `CALMOI01`, jamais déplacé ; envoyé sous
   `Calendrimoi-AAAA-MM-JJ.sauvegarde` pour garder un fichier par jour sur l'ordinateur). Pas de statistiques pour elles.
-- **Calendrier (1.0.21)** : page « Calendrier » sur l'ordinateur (`bureau/src/calendar.rs`, `calview.rs`) qui lit la
+- **Calendrier (1.0.23)** : page « Calendrier » sur l'ordinateur (`bureau/src/calendar.rs`, `calview.rs`) qui lit la
   dernière sauvegarde Calendrimoi (mot de passe dans le trousseau, `("Entrepot MacDroid","calendrimoi")`) ; RRULE et
   jours fériés recopiés de Calendrimoi. Ajouts / modifications / suppressions gardés dans `calendrier-modifs.json`
   (dossier de config ; `pc` = identifiant de l'ordinateur, `ops` numérotées), servis chiffrés (`CALMOI01`, même mot de
