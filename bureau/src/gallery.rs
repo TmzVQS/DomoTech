@@ -5,6 +5,7 @@
 //! Le mot de passe n'est gardé que tant que la page est déverrouillée : « Verrouiller », ou fermer la
 //! fenêtre, oublie le mot de passe et toutes les images.
 
+use crate::look::Weight;
 use crate::look::{self, pal};
 use crate::photos::{self, Keys, Stored};
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Vec2};
@@ -432,7 +433,7 @@ impl Gallery {
         let groups: Vec<Vec<usize>> = shown.chunk_by(|a, b| self.items[*a].month == self.items[*b].month).map(<[usize]>::to_vec).collect();
         for group in &groups {
             ui.add_space(10.0);
-            ui.label(RichText::new(&self.items[group[0]].month).strong().size(15.0));
+            ui.label(RichText::new(&self.items[group[0]].month).semibold().size(15.0));
             ui.add_space(4.0);
             for row in group.chunks(cols) {
                 let (rect, _) = ui.allocate_exact_size(Vec2::new(width, side), Sense::hover());
@@ -552,7 +553,7 @@ impl Gallery {
                 }
             } else {
                 let n = self.selected.len();
-                ui.label(RichText::new(plural(n, "sélectionnée", "sélectionnées")).strong());
+                ui.label(RichText::new(plural(n, "sélectionnée", "sélectionnées")).semibold());
                 if ui.add_enabled(!busy, egui::Button::new("Enregistrer vers…")).on_hover_text("Écrit une copie lisible dans le dossier choisi").clicked() {
                     let list = self.selected_items();
                     self.save(list, ui.ctx(), shared);
@@ -666,12 +667,12 @@ impl Gallery {
         let r = egui::Modal::new(egui::Id::unique("effacer-photos")).show(ctx, |ui| {
             let p = pal(ui);
             ui.set_max_width(420.0);
-            ui.label(RichText::new(if n > 1 { format!("Supprimer ces {n} photos et vidéos de l'ordinateur ?") } else { "Supprimer de l'ordinateur ?".to_string() }).strong().size(16.0));
+            ui.label(RichText::new(if n > 1 { format!("Supprimer ces {n} photos et vidéos de l'ordinateur ?") } else { "Supprimer de l'ordinateur ?".to_string() }).semibold().size(16.0));
             ui.add_space(6.0);
             ui.label("Elles restent sur le téléphone. DomoTech ne les renverra pas tout seul : pour en remettre une sur l'ordinateur, choisis-la sur le téléphone (onglet Photos) et « Envoyer ».");
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                if ui.add(egui::Button::new(RichText::new("Supprimer").color(Color32::WHITE).strong()).fill(p.bad).corner_radius(8)).clicked() {
+                if ui.add(egui::Button::new(RichText::new("Supprimer").color(Color32::WHITE).semibold()).fill(p.bad).corner_radius(8)).clicked() {
                     confirm = true;
                 }
                 if ui.button("Annuler").clicked() {
@@ -738,7 +739,7 @@ impl Gallery {
                 close = true;
             }
             ui.add_space(8.0);
-            ui.label(RichText::new(&name).strong());
+            ui.label(RichText::new(&name).semibold());
             ui.label(RichText::new(format!("{} / {}", pos + 1, list.len())).color(p.weak));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add_enabled(!busy, egui::Button::new(RichText::new("Supprimer…").color(p.bad))).clicked() {

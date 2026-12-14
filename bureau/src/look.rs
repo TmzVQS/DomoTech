@@ -2,7 +2,7 @@
 //! (cartes, chiffres clés, graphiques, lignes avec part).
 
 use crate::stats::{Chart, ChartKind, Kpi, Row, Section};
-use eframe::egui::{self, Color32, CornerRadius, FontId, Margin, Pos2, Rect, RichText, Sense, Stroke, Vec2};
+use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Margin, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 
 #[derive(Clone, Copy)]
 pub struct Palette {
@@ -18,38 +18,43 @@ pub struct Palette {
     pub warn: Color32,
     pub bad: Color32,
     pub track: Color32,
+    /// Ombre des cartes (transparente en sombre : on y garde un fin contour)
+    pub shadow: Color32,
 }
 
+/// Couleurs proches de celles d'Apple (macOS) : fonds gris très doux, cartes blanches, bleu système.
 pub fn palette(dark: bool) -> Palette {
     if dark {
         Palette {
-            bg: Color32::from_rgb(0x15, 0x17, 0x1b),
-            sidebar: Color32::from_rgb(0x1b, 0x1e, 0x23),
-            card: Color32::from_rgb(0x1f, 0x22, 0x28),
-            border: Color32::from_rgb(0x2d, 0x31, 0x39),
-            text: Color32::from_rgb(0xe8, 0xea, 0xed),
-            weak: Color32::from_rgb(0x9a, 0xa0, 0xa8),
-            accent: Color32::from_rgb(0x6a, 0x9b, 0xf4),
-            accent_soft: Color32::from_rgba_unmultiplied(0x6a, 0x9b, 0xf4, 40),
-            good: Color32::from_rgb(0x4c, 0xc2, 0x7d),
-            warn: Color32::from_rgb(0xe8, 0xb3, 0x3c),
-            bad: Color32::from_rgb(0xef, 0x6b, 0x6b),
-            track: Color32::from_rgb(0x2a, 0x2e, 0x35),
+            bg: Color32::from_rgb(0x1c, 0x1c, 0x1e),
+            sidebar: Color32::from_rgb(0x26, 0x26, 0x29),
+            card: Color32::from_rgb(0x2c, 0x2c, 0x2e),
+            border: Color32::from_rgb(0x3a, 0x3a, 0x3c),
+            text: Color32::from_rgb(0xf5, 0xf5, 0xf7),
+            weak: Color32::from_rgb(0x98, 0x98, 0x9d),
+            accent: Color32::from_rgb(0x0a, 0x84, 0xff),
+            accent_soft: Color32::from_rgba_unmultiplied(0x0a, 0x84, 0xff, 46),
+            good: Color32::from_rgb(0x30, 0xd1, 0x58),
+            warn: Color32::from_rgb(0xff, 0x9f, 0x0a),
+            bad: Color32::from_rgb(0xff, 0x45, 0x3a),
+            track: Color32::from_rgb(0x3a, 0x3a, 0x3c),
+            shadow: Color32::from_black_alpha(70),
         }
     } else {
         Palette {
-            bg: Color32::from_rgb(0xf6, 0xf7, 0xf9),
-            sidebar: Color32::from_rgb(0xee, 0xf0, 0xf3),
+            bg: Color32::from_rgb(0xf5, 0xf5, 0xf7),
+            sidebar: Color32::from_rgb(0xeb, 0xeb, 0xee),
             card: Color32::WHITE,
-            border: Color32::from_rgb(0xe3, 0xe6, 0xeb),
-            text: Color32::from_rgb(0x1d, 0x22, 0x28),
-            weak: Color32::from_rgb(0x66, 0x6f, 0x7b),
-            accent: Color32::from_rgb(0x2f, 0x6f, 0xd6),
-            accent_soft: Color32::from_rgba_unmultiplied(0x2f, 0x6f, 0xd6, 28),
-            good: Color32::from_rgb(0x23, 0x8f, 0x55),
-            warn: Color32::from_rgb(0xb7, 0x80, 0x0f),
-            bad: Color32::from_rgb(0xc9, 0x3c, 0x3c),
-            track: Color32::from_rgb(0xea, 0xed, 0xf1),
+            border: Color32::from_rgb(0xe3, 0xe3, 0xe8),
+            text: Color32::from_rgb(0x1d, 0x1d, 0x1f),
+            weak: Color32::from_rgb(0x6e, 0x6e, 0x73),
+            accent: Color32::from_rgb(0x00, 0x7a, 0xff),
+            accent_soft: Color32::from_rgba_unmultiplied(0x00, 0x7a, 0xff, 30),
+            good: Color32::from_rgb(0x28, 0xa7, 0x45),
+            warn: Color32::from_rgb(0xc9, 0x6a, 0x00),
+            bad: Color32::from_rgb(0xe0, 0x30, 0x26),
+            track: Color32::from_rgb(0xe8, 0xe8, 0xed),
+            shadow: Color32::from_black_alpha(22),
         }
     }
 }
@@ -58,9 +63,48 @@ pub fn pal(ui: &egui::Ui) -> Palette {
     palette(ui.visuals().dark_mode)
 }
 
+/// Famille « semi-gras » (Inter SemiBold) : titres, boutons principaux, chiffres.
+pub fn semibold() -> FontFamily {
+    FontFamily::Name("semibold".into())
+}
+
+/// `.semibold()` sur un texte : vraie graisse (le `.semibold()` d'egui ne change que la couleur).
+pub trait Weight {
+    fn semibold(self) -> RichText;
+}
+
+impl Weight for RichText {
+    fn semibold(self) -> RichText {
+        self.family(semibold())
+    }
+}
+
+/// Police Inter (libre, proche de celle d'Apple), la même sur Mac, Windows et Linux ; les polices d'egui
+/// restent derrière pour les caractères qu'Inter n'a pas (emoji, symboles).
+fn install_fonts(ctx: &egui::Context) {
+    use egui::epaint::text::{FontData, FontDefinitions};
+    use std::sync::Arc;
+    let mut f = FontDefinitions::default();
+    f.font_data.insert("inter".into(), Arc::new(FontData::from_static(include_bytes!("../assets/fonts/Inter-Regular.ttf"))));
+    f.font_data.insert("inter-semibold".into(), Arc::new(FontData::from_static(include_bytes!("../assets/fonts/Inter-SemiBold.ttf"))));
+    let fallback = f.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
+    f.families.entry(FontFamily::Proportional).or_default().insert(0, "inter".into());
+    let mut bold = vec!["inter-semibold".to_string(), "inter".to_string()];
+    bold.extend(fallback);
+    f.families.insert(semibold(), bold);
+    ctx.set_fonts(f);
+}
+
 /// Thème : suit le mode clair/sombre du système, coins arrondis, espacements généreux.
 pub fn install(ctx: &egui::Context) {
-    ctx.options_mut(|o| o.theme_preference = egui::ThemePreference::System);
+    install_fonts(ctx);
+    // Version de développement : thème imposé pour les captures (ENTREPOT_THEME=clair|sombre)
+    let forced = if cfg!(debug_assertions) { std::env::var("ENTREPOT_THEME").ok() } else { None };
+    ctx.options_mut(|o| o.theme_preference = match forced.as_deref() {
+        Some("clair") => egui::ThemePreference::Light,
+        Some("sombre") => egui::ThemePreference::Dark,
+        _ => egui::ThemePreference::System,
+    });
     for dark in [false, true] {
         let p = palette(dark);
         let theme = if dark { egui::Theme::Dark } else { egui::Theme::Light };
@@ -68,34 +112,50 @@ pub fn install(ctx: &egui::Context) {
             let v = &mut s.visuals;
             v.panel_fill = p.bg;
             v.window_fill = p.card;
-            v.extreme_bg_color = p.track;
+            v.extreme_bg_color = if dark { Color32::from_rgb(0x1c, 0x1c, 0x1e) } else { Color32::WHITE };
             v.faint_bg_color = p.track;
             v.override_text_color = Some(p.text);
             v.hyperlink_color = p.accent;
             v.selection.bg_fill = p.accent_soft;
             v.selection.stroke = Stroke::new(1.0, p.accent);
-            v.window_corner_radius = CornerRadius::same(12);
+            v.window_corner_radius = CornerRadius::same(14);
             v.window_stroke = Stroke::new(1.0, p.border);
-            for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+            v.window_shadow = egui::Shadow { offset: [0, 8], blur: 28, spread: 0, color: p.shadow.gamma_multiply(1.6) };
+            v.popup_shadow = egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: p.shadow };
+            v.menu_corner_radius = CornerRadius::same(10);
+            for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
                 w.corner_radius = CornerRadius::same(8);
+                w.expansion = 0.0;
             }
+            // Boutons secondaires : gris doux, plus foncés au survol (comme macOS)
+            let hover = if dark { Color32::from_rgb(0x48, 0x48, 0x4a) } else { Color32::from_rgb(0xdd, 0xdd, 0xe3) };
+            let press = if dark { Color32::from_rgb(0x55, 0x55, 0x58) } else { Color32::from_rgb(0xd2, 0xd2, 0xd8) };
             v.widgets.inactive.weak_bg_fill = p.track;
             v.widgets.inactive.bg_fill = p.track;
             v.widgets.inactive.bg_stroke = Stroke::NONE;
-            v.widgets.hovered.weak_bg_fill = p.accent_soft;
-            v.widgets.hovered.bg_fill = p.accent_soft;
+            v.widgets.inactive.fg_stroke = Stroke::new(1.2, p.text);
+            v.widgets.hovered.weak_bg_fill = hover;
+            v.widgets.hovered.bg_fill = hover;
             v.widgets.hovered.bg_stroke = Stroke::NONE;
-            v.widgets.active.weak_bg_fill = p.accent_soft;
+            v.widgets.hovered.fg_stroke = Stroke::new(1.4, p.text);
+            v.widgets.active.weak_bg_fill = press;
+            v.widgets.active.bg_fill = press;
             v.widgets.active.bg_stroke = Stroke::NONE;
+            v.widgets.active.fg_stroke = Stroke::new(1.4, p.text);
+            v.widgets.open.weak_bg_fill = hover;
             v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, p.border);
+            v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, p.text);
+            // Champs de saisie : contour net quand ils ont le focus
+            v.text_cursor.stroke = Stroke::new(2.0, p.accent);
             s.spacing.item_spacing = Vec2::new(10.0, 8.0);
-            s.spacing.button_padding = Vec2::new(14.0, 7.0);
+            s.spacing.button_padding = Vec2::new(14.0, 6.0);
             s.spacing.interact_size.y = 30.0;
+            s.spacing.scroll = egui::style::ScrollStyle::floating();
             use egui::TextStyle::*;
             s.text_styles = [
-                (Heading, FontId::proportional(24.0)),
-                (Body, FontId::proportional(14.5)),
-                (Button, FontId::proportional(14.5)),
+                (Heading, FontId::new(22.0, semibold())),
+                (Body, FontId::proportional(14.0)),
+                (Button, FontId::proportional(14.0)),
                 (Small, FontId::proportional(12.0)),
                 (Monospace, FontId::monospace(13.0)),
             ]
@@ -104,13 +164,15 @@ pub fn install(ctx: &egui::Context) {
     }
 }
 
-/// Une carte : fond, bord fin, coins arrondis.
+/// Une carte : fond, ombre douce (contour fin en sombre), coins arrondis.
 pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let p = pal(ui);
+    let dark = ui.visuals().dark_mode;
     egui::Frame::new()
         .fill(p.card)
-        .stroke(Stroke::new(1.0, p.border))
-        .corner_radius(CornerRadius::same(12))
+        .stroke(if dark { Stroke::new(1.0, p.border) } else { Stroke::new(1.0, Color32::from_black_alpha(10)) })
+        .shadow(egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: p.shadow })
+        .corner_radius(CornerRadius::same(14))
         .inner_margin(Margin::same(18))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -120,16 +182,16 @@ pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
 }
 
 pub fn title(ui: &mut egui::Ui, text: &str) {
-    ui.label(RichText::new(text).size(26.0).strong());
+    ui.label(RichText::new(text).size(28.0).semibold());
 }
 
 pub fn subtitle(ui: &mut egui::Ui, text: &str) {
-    ui.label(RichText::new(text).color(pal(ui).weak));
+    ui.label(RichText::new(text).size(14.5).color(pal(ui).weak));
 }
 
 pub fn card_title(ui: &mut egui::Ui, text: &str, sub: Option<&str>) {
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(text).size(16.0).strong());
+        ui.label(RichText::new(text).size(16.0).semibold());
         if let Some(s) = sub {
             ui.label(RichText::new(s).size(12.5).color(pal(ui).weak));
         }
@@ -145,27 +207,242 @@ pub fn dot(ui: &mut egui::Ui, color: Color32, radius: f32) {
 /// Bouton principal (plein, couleur d'accent).
 pub fn primary(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let p = pal(ui);
-    ui.add(egui::Button::new(RichText::new(text).color(Color32::WHITE).strong()).fill(p.accent).corner_radius(8))
+    let r = ui.add(egui::Button::new(RichText::new(text).color(Color32::WHITE).semibold()).fill(p.accent).corner_radius(8));
+    if r.hovered() {
+        // Un peu plus clair au survol, sans rien redessiner d'autre
+        ui.painter().rect_filled(r.rect, 8, Color32::from_white_alpha(22));
+    }
+    r
 }
 
-/// Choix exclusif en pastilles (Jour / Semaine / Mois / Année).
+/// Interrupteur à la façon d'Apple (vert/bleu quand il est activé), suivi de son libellé ; tout le bloc est cliquable.
+/// L'animation ne redessine que pendant le basculement.
+pub fn toggle(ui: &mut egui::Ui, on: &mut bool, label: impl Into<egui::WidgetText>) -> egui::Response {
+    let p = pal(ui);
+    let (w, h) = (36.0, 21.0);
+    let galley = label.into().into_galley(ui, Some(egui::TextWrapMode::Wrap), ui.available_width() - w - 10.0, egui::TextStyle::Body);
+    let size = Vec2::new(w + 10.0 + galley.size().x, galley.size().y.max(h));
+    let (r, mut resp) = ui.allocate_exact_size(size, Sense::click());
+    if resp.clicked() {
+        *on = !*on;
+        resp.mark_changed();
+    }
+    let t = ui.ctx().animate_bool_with_time(resp.id, *on, 0.12);
+    let track = Rect::from_min_size(Pos2::new(r.left(), r.center().y - h / 2.0), Vec2::new(w, h));
+    let off = if ui.visuals().dark_mode { Color32::from_rgb(0x48, 0x48, 0x4a) } else { Color32::from_rgb(0xd9, 0xd9, 0xde) };
+    let painter = ui.painter();
+    painter.rect_filled(track, (h / 2.0) as u8, lerp_color(off, p.accent, t));
+    let x = egui::lerp(track.left() + h / 2.0..=track.right() - h / 2.0, t);
+    painter.circle_filled(Pos2::new(x, track.center().y + 0.5), h / 2.0 - 1.5, Color32::from_black_alpha(30));
+    painter.circle_filled(Pos2::new(x, track.center().y), h / 2.0 - 2.0, Color32::WHITE);
+    painter.galley(Pos2::new(track.right() + 10.0, r.center().y - galley.size().y / 2.0), galley, p.text);
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp
+}
+
+fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
+    let m = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
+    Color32::from_rgb(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()))
+}
+
+/// Lien d'action discret (« Statistiques › ») : texte d'accent, souligné au survol.
+pub fn link(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    let p = pal(ui);
+    let r = ui.add(egui::Label::new(RichText::new(text).color(p.accent)).sense(Sense::click()));
+    if r.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        let y = r.rect.bottom() - 1.0;
+        ui.painter().line_segment([Pos2::new(r.rect.left(), y), Pos2::new(r.rect.right(), y)], Stroke::new(1.0, p.accent));
+    }
+    r
+}
+
+/// Choix exclusif en pastilles (Jour / Semaine / Mois / Année), comme les contrôles segmentés de macOS.
 pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, options: &[(T, &str)]) {
     let p = pal(ui);
-    egui::Frame::new().fill(p.track).corner_radius(9).inner_margin(Margin::same(3)).show(ui, |ui| {
+    let dark = ui.visuals().dark_mode;
+    egui::Frame::new().fill(p.track).corner_radius(9).inner_margin(Margin::same(2)).show(ui, |ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
+        ui.spacing_mut().button_padding = Vec2::new(16.0, 5.0);
         ui.horizontal(|ui| {
             for (v, label) in options {
                 let selected = *value == *v;
-                let b = egui::Button::new(RichText::new(*label).color(if selected { p.text } else { p.weak }))
-                    .fill(if selected { p.card } else { Color32::TRANSPARENT })
-                    .stroke(if selected { Stroke::new(1.0, p.border) } else { Stroke::NONE })
+                let text = RichText::new(*label).color(if selected { p.text } else { p.weak });
+                let b = egui::Button::new(if selected { text.semibold() } else { text })
+                    .fill(if selected { if dark { Color32::from_rgb(0x63, 0x63, 0x66) } else { Color32::WHITE } } else { Color32::TRANSPARENT })
+                    .stroke(Stroke::NONE)
                     .corner_radius(7);
-                if ui.add(b).clicked() {
+                let r = ui.add(b);
+                if selected {
+                    // Ombre légère sous la pastille choisie
+                    ui.painter().rect_stroke(r.rect, 7, Stroke::new(0.5, Color32::from_black_alpha(25)), egui::StrokeKind::Outside);
+                }
+                if r.clicked() {
                     *value = *v;
                 }
             }
         });
     });
+}
+
+// ---------- Icônes (dessinées : légères, nettes à toutes les tailles, identiques partout) ----------
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Icon {
+    Home,
+    Leaf,
+    Note,
+    Heart,
+    Stopwatch,
+    Pill,
+    Calendar,
+    Photo,
+    Phone,
+    List,
+    Gear,
+}
+
+/// Couleur de la pastille de chaque icône (couleurs système d'Apple).
+pub fn icon_color(i: Icon) -> Color32 {
+    match i {
+        Icon::Home => Color32::from_rgb(0x00, 0x7a, 0xff),
+        Icon::Leaf => Color32::from_rgb(0x34, 0xc7, 0x59),
+        Icon::Note => Color32::from_rgb(0xff, 0x2d, 0x55),
+        Icon::Heart => Color32::from_rgb(0xff, 0x3b, 0x30),
+        Icon::Stopwatch => Color32::from_rgb(0xff, 0x95, 0x00),
+        Icon::Pill => Color32::from_rgb(0x30, 0xb0, 0xc7),
+        Icon::Calendar => Color32::from_rgb(0x58, 0x56, 0xd6),
+        Icon::Photo => Color32::from_rgb(0xff, 0xcc, 0x00),
+        Icon::Phone => Color32::from_rgb(0x00, 0x7a, 0xff),
+        Icon::List => Color32::from_rgb(0x8e, 0x8e, 0x93),
+        Icon::Gear => Color32::from_rgb(0x8e, 0x8e, 0x93),
+    }
+}
+
+/// Dessine le symbole dans [r] (trait de couleur [c]).
+pub fn draw_icon(painter: &egui::Painter, r: Rect, icon: Icon, c: Color32) {
+    let s = r.width();
+    let w = (s * 0.09).max(1.3);
+    let st = Stroke::new(w, c);
+    let at = |x: f32, y: f32| Pos2::new(r.left() + x * s, r.top() + y * s);
+    match icon {
+        Icon::Home => {
+            painter.add(egui::Shape::line(vec![at(0.18, 0.5), at(0.5, 0.2), at(0.82, 0.5)], st));
+            painter.add(egui::Shape::line(vec![at(0.28, 0.42), at(0.28, 0.8), at(0.72, 0.8), at(0.72, 0.42)], st));
+            painter.rect_filled(Rect::from_min_max(at(0.43, 0.58), at(0.57, 0.8)), 1.0, c);
+        }
+        Icon::Leaf => {
+            // Pomme : un rond et sa feuille
+            painter.circle_filled(at(0.5, 0.58), s * 0.25, c);
+            painter.line_segment([at(0.5, 0.34), at(0.56, 0.2)], st);
+            painter.add(egui::Shape::convex_polygon(vec![at(0.56, 0.3), at(0.72, 0.18), at(0.66, 0.32)], c, Stroke::NONE));
+        }
+        Icon::Note => {
+            painter.circle_filled(at(0.36, 0.72), s * 0.11, c);
+            painter.circle_filled(at(0.7, 0.64), s * 0.11, c);
+            painter.line_segment([at(0.46, 0.72), at(0.46, 0.24)], st);
+            painter.line_segment([at(0.8, 0.64), at(0.8, 0.18)], st);
+            painter.add(egui::Shape::convex_polygon(vec![at(0.45, 0.22), at(0.81, 0.14), at(0.81, 0.27), at(0.45, 0.35)], c, Stroke::NONE));
+        }
+        Icon::Heart => {
+            painter.circle_filled(at(0.36, 0.4), s * 0.16, c);
+            painter.circle_filled(at(0.64, 0.4), s * 0.16, c);
+            painter.add(egui::Shape::convex_polygon(vec![at(0.21, 0.46), at(0.79, 0.46), at(0.5, 0.8)], c, Stroke::NONE));
+        }
+        Icon::Stopwatch => {
+            painter.circle_stroke(at(0.5, 0.56), s * 0.26, st);
+            painter.line_segment([at(0.5, 0.56), at(0.5, 0.4)], st);
+            painter.line_segment([at(0.42, 0.18), at(0.58, 0.18)], st);
+            painter.line_segment([at(0.5, 0.18), at(0.5, 0.3)], st);
+        }
+        Icon::Pill => {
+            painter.add(egui::Shape::line_segment([at(0.3, 0.7), at(0.7, 0.3)], Stroke::new(s * 0.26, c)));
+            painter.circle_filled(at(0.3, 0.7), s * 0.13, c);
+            painter.circle_filled(at(0.7, 0.3), s * 0.13, c);
+        }
+        Icon::Calendar => {
+            let body = Rect::from_min_max(at(0.2, 0.26), at(0.8, 0.8));
+            painter.rect_stroke(body, 2.0, st, egui::StrokeKind::Middle);
+            painter.rect_filled(Rect::from_min_max(at(0.2, 0.26), at(0.8, 0.4)), 2.0, c);
+            painter.line_segment([at(0.36, 0.18), at(0.36, 0.3)], st);
+            painter.line_segment([at(0.64, 0.18), at(0.64, 0.3)], st);
+            for (x, y) in [(0.36, 0.55), (0.5, 0.55), (0.64, 0.55), (0.36, 0.68), (0.5, 0.68)] {
+                painter.circle_filled(at(x, y), s * 0.035, c);
+            }
+        }
+        Icon::Photo => {
+            painter.rect_stroke(Rect::from_min_max(at(0.18, 0.26), at(0.82, 0.76)), 2.0, st, egui::StrokeKind::Middle);
+            painter.add(egui::Shape::convex_polygon(vec![at(0.24, 0.72), at(0.44, 0.48), at(0.62, 0.72)], c, Stroke::NONE));
+            painter.add(egui::Shape::convex_polygon(vec![at(0.5, 0.72), at(0.64, 0.56), at(0.78, 0.72)], c, Stroke::NONE));
+            painter.circle_filled(at(0.66, 0.4), s * 0.06, c);
+        }
+        Icon::Phone => {
+            painter.rect_stroke(Rect::from_min_max(at(0.32, 0.16), at(0.68, 0.84)), 3.0, st, egui::StrokeKind::Middle);
+            painter.line_segment([at(0.45, 0.74), at(0.55, 0.74)], st);
+        }
+        Icon::List => {
+            for y in [0.3, 0.5, 0.7] {
+                painter.circle_filled(at(0.24, y), s * 0.05, c);
+                painter.line_segment([at(0.36, y), at(0.78, y)], st);
+            }
+        }
+        Icon::Gear => {
+            let center = at(0.5, 0.5);
+            for k in 0..8 {
+                let a = k as f32 * std::f32::consts::TAU / 8.0;
+                let d = Vec2::new(a.cos(), a.sin());
+                painter.line_segment([center + d * s * 0.22, center + d * s * 0.34], Stroke::new(s * 0.12, c));
+            }
+            painter.circle_stroke(center, s * 0.2, Stroke::new(s * 0.1, c));
+        }
+    }
+}
+
+/// Icône de chaque appli.
+pub fn source_icon(s: crate::store::Source) -> Icon {
+    use crate::store::Source::*;
+    match s {
+        NutriFood => Icon::Leaf,
+        MeloDyx => Icon::Note,
+        MoniVie => Icon::Heart,
+        MoniSport => Icon::Stopwatch,
+        Medifiche => Icon::Pill,
+        Calendrimoi => Icon::Calendar,
+    }
+}
+
+/// Ligne du menu latéral : pastille, libellé ; choisie = fond bleu système et texte blanc.
+pub fn nav_item(ui: &mut egui::Ui, icon: Icon, label: &str, selected: bool) -> egui::Response {
+    let p = pal(ui);
+    let h = 32.0;
+    let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::click());
+    let painter = ui.painter();
+    if selected {
+        painter.rect_filled(r, 8, p.accent);
+    } else if resp.hovered() {
+        painter.rect_filled(r, 8, if ui.visuals().dark_mode { Color32::from_white_alpha(14) } else { Color32::from_black_alpha(12) });
+    }
+    let tile = Rect::from_min_size(Pos2::new(r.left() + 8.0, r.center().y - 11.0), Vec2::splat(22.0));
+    painter.rect_filled(tile, 6, if selected { Color32::from_white_alpha(46) } else { icon_color(icon) });
+    draw_icon(painter, tile.shrink(3.0), icon, Color32::WHITE);
+    let font = if selected { FontId::new(14.0, semibold()) } else { FontId::proportional(14.0) };
+    let galley = painter.layout(label.to_string(), font, if selected { Color32::WHITE } else { p.text }, r.width() - 46.0);
+    painter.galley(Pos2::new(tile.right() + 10.0, r.center().y - galley.size().y / 2.0), galley, p.text);
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp
+}
+
+/// Pastille arrondie de couleur avec son symbole blanc (comme les Réglages de macOS).
+pub fn icon_tile(ui: &mut egui::Ui, icon: Icon, size: f32) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(r, (size * 0.24) as u8, icon_color(icon));
+    draw_icon(painter, r.shrink(size * 0.12), icon, Color32::WHITE);
+    resp
 }
 
 /// Choix du dessin d'un graphique (petites pastilles).
@@ -207,7 +484,7 @@ pub fn kpis(ui: &mut egui::Ui, list: &[Kpi], previous: &str) {
                         ui.label(RichText::new(&k.label).size(12.5).color(p.weak));
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 5.0;
-                            ui.label(RichText::new(&k.value).size(26.0).strong());
+                            ui.label(RichText::new(&k.value).size(26.0).semibold());
                             if !k.unit.is_empty() {
                                 ui.label(RichText::new(&k.unit).color(p.weak));
                             }
@@ -608,7 +885,7 @@ fn row(ui: &mut egui::Ui, r: &Row, color: Color32, dot: bool) {
             ui.add(egui::Label::new(&r.label).truncate()).on_hover_text(&r.label);
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(RichText::new(&r.value).strong());
+            ui.label(RichText::new(&r.value).semibold());
         });
     });
     if let Some(n) = &r.note {

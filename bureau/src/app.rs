@@ -1,6 +1,7 @@
 //! La fenêtre : menu à gauche (accueil, statistiques des trois applis, jumelage, journal,
 //! réglages) et l'icône de la barre de menus.
 
+use crate::look::Weight;
 use crate::look::{self, card, card_title, pal};
 use crate::pairing::{pairing_uri, Identity};
 use crate::services::{host_name, local_ip, mac_addr};
@@ -362,51 +363,46 @@ impl EntrepotApp {
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
         let p = pal(ui);
-        ui.add_space(20.0);
+        // Mac : la barre de titre est fondue dans le menu (feux tricolores au-dessus)
+        ui.add_space(if cfg!(target_os = "macos") { 38.0 } else { 18.0 });
         ui.horizontal(|ui| {
-            ui.add_space(8.0);
-            ui.label(RichText::new("DomoTech").size(21.0).strong());
+            ui.add_space(6.0);
+            ui.label(RichText::new("DomoTech").size(19.0).semibold());
         });
         let (color, text, _) = self.status(ui.visuals().dark_mode);
         ui.horizontal(|ui| {
-            ui.add_space(6.0);
-            look::dot(ui, color, 4.0);
-            ui.label(RichText::new(text).size(12.5).color(p.weak));
+            ui.add_space(4.0);
+            look::dot(ui, color, 3.5);
+            ui.label(RichText::new(text).size(12.0).color(p.weak));
         });
-        ui.add_space(20.0);
-        let mut item = |ui: &mut egui::Ui, page: Page, label: &str| {
-            let selected = self.page == page;
-            let b = egui::Button::new(RichText::new(label).color(if selected { p.accent } else { p.text }))
-                .fill(if selected { p.accent_soft } else { egui::Color32::TRANSPARENT })
-                .min_size(Vec2::new(ui.available_width(), 34.0))
-                .corner_radius(8);
-            if ui.add(b).clicked() {
+        ui.add_space(14.0);
+        let mut item = |ui: &mut egui::Ui, page: Page, icon: look::Icon, label: &str| {
+            if look::nav_item(ui, icon, label, self.page == page).clicked() {
                 self.page = page;
             }
         };
         let heading = |ui: &mut egui::Ui, t: &str| {
-            ui.add_space(12.0);
+            ui.add_space(10.0);
             ui.horizontal(|ui| {
-                ui.add_space(10.0);
-                ui.label(RichText::new(t).size(11.0).color(p.weak).strong());
+                ui.add_space(8.0);
+                ui.label(RichText::new(t).size(11.0).color(p.weak).semibold());
             });
+            ui.add_space(1.0);
         };
-        ui.with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
-            ui.spacing_mut().item_spacing.y = 3.0;
-            ui.spacing_mut().button_padding = Vec2::new(12.0, 7.0);
-            item(ui, Page::Home, "Accueil");
-            heading(ui, "STATISTIQUES");
-            item(ui, Page::Stats(Source::NutriFood), "NutriFood");
-            item(ui, Page::Stats(Source::MeloDyx), "MeloDyx");
-            item(ui, Page::Stats(Source::MoniVie), "Moni-vie");
-            item(ui, Page::Stats(Source::MoniSport), "Moni-sport");
-            heading(ui, "TÉLÉPHONE");
-            item(ui, Page::Calendar, "Calendrier");
-            item(ui, Page::Photos, "Photos");
-            heading(ui, "ORDINATEUR");
-            item(ui, Page::Pair, "Jumeler un téléphone");
-            item(ui, Page::Journal, "Journal");
-            item(ui, Page::Settings, "Réglages");
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            item(ui, Page::Home, look::Icon::Home, "Accueil");
+            heading(ui, "Statistiques");
+            for s in [Source::NutriFood, Source::MeloDyx, Source::MoniVie, Source::MoniSport] {
+                item(ui, Page::Stats(s), look::source_icon(s), s.label());
+            }
+            heading(ui, "Téléphone");
+            item(ui, Page::Calendar, look::Icon::Calendar, "Calendrier");
+            item(ui, Page::Photos, look::Icon::Photo, "Photos");
+            heading(ui, "Ordinateur");
+            item(ui, Page::Pair, look::Icon::Phone, "Jumeler un téléphone");
+            item(ui, Page::Journal, look::Icon::List, "Journal");
+            item(ui, Page::Settings, look::Icon::Gear, "Réglages");
         });
     }
 
@@ -417,7 +413,7 @@ impl EntrepotApp {
             egui::Frame::new().fill(p.accent_soft).corner_radius(10).inner_margin(12).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("Version {} disponible", u.version)).strong());
+                    ui.label(RichText::new(format!("Version {} disponible", u.version)).semibold());
                     let state = self.installing.lock().unwrap().clone();
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match &state {
                         Some(Ok((done, total))) => {
@@ -469,7 +465,7 @@ impl EntrepotApp {
         card(ui, |ui| {
             ui.horizontal(|ui| {
                 look::dot(ui, color, 6.0);
-                ui.label(RichText::new(text).size(18.0).strong());
+                ui.label(RichText::new(text).size(18.0).semibold());
             });
             if let Some(d) = detail {
                 ui.label(d);
@@ -494,29 +490,38 @@ impl EntrepotApp {
                     ui.allocate_ui_with_layout(Vec2::new(w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                         ui.set_width(w);
                         card(ui, |ui| {
-                            ui.label(RichText::new(s.label()).size(16.0).strong());
                             let n = self.store.files(*s).len();
                             let latest = self.store.latest(*s);
-                            match (last.get(s), &latest) {
-                                (Some((t, _)), _) => {
-                                    ui.label(format!("Dernière sauvegarde reçue {}", when(*t)));
-                                }
-                                (None, Some(path)) => {
-                                    let t = std::fs::metadata(path).and_then(|m| m.modified()).ok().map(chrono::DateTime::<Local>::from);
-                                    ui.label(t.map(|t| format!("Dernière sauvegarde reçue {}", when(t))).unwrap_or_else(|| "Sauvegarde présente".into()));
-                                }
-                                _ => {
-                                    ui.label(RichText::new("Rien reçu pour l'instant").color(p.weak));
-                                }
-                            }
-                            ui.label(RichText::new(format!("{n} sauvegarde{} gardée{}", if n > 1 { "s" } else { "" }, if n > 1 { "s" } else { "" })).size(12.5).color(p.weak));
-                            ui.add_space(8.0);
+                            let received = match (last.get(s), &latest) {
+                                (Some((t, _)), _) => Some(when(*t)),
+                                (None, Some(path)) => std::fs::metadata(path).and_then(|m| m.modified()).ok().map(|t| when(chrono::DateTime::<Local>::from(t))),
+                                _ => None,
+                            };
+                            ui.horizontal(|ui| {
+                                look::icon_tile(ui, look::source_icon(*s), 34.0);
+                                ui.add_space(2.0);
+                                ui.vertical(|ui| {
+                                    ui.spacing_mut().item_spacing.y = 1.0;
+                                    ui.label(RichText::new(s.label()).size(16.0).semibold());
+                                    let kept = format!("{n} gardée{}", if n > 1 { "s" } else { "" });
+                                    let line = match &received {
+                                        Some(t) => format!("Reçue {t} · {kept}"),
+                                        None => "Rien reçu pour l'instant".to_string(),
+                                    };
+                                    ui.label(RichText::new(line).size(12.5).color(p.weak));
+                                });
+                            });
+                            ui.add_space(10.0);
                             if s.has_stats() {
-                                if ui.add_enabled(latest.is_some(), egui::Button::new("Voir les statistiques")).clicked() {
-                                    self.page = Page::Stats(*s);
+                                if latest.is_some() {
+                                    if look::link(ui, "Statistiques ›").clicked() {
+                                        self.page = Page::Stats(*s);
+                                    }
+                                } else {
+                                    ui.label(RichText::new("Statistiques dès la première sauvegarde").size(12.5).color(p.weak));
                                 }
                             } else {
-                                ui.label(RichText::new("Chiffrée : gardée telle quelle").size(12.5).color(p.weak));
+                                ui.label(RichText::new("Chiffrée, gardée telle quelle").size(12.5).color(p.weak));
                             }
                         });
                     });
@@ -572,7 +577,7 @@ impl EntrepotApp {
                 self.period_bar(ui, src);
                 if src == Source::NutriFood {
                     ui.add_space(8.0);
-                    ui.checkbox(&mut self.keep_partial, "Compter les journées incomplètes dans les moyennes")
+                    look::toggle(ui, &mut self.keep_partial, "Compter les journées incomplètes dans les moyennes")
                         .on_hover_text("Une journée sous la moitié de l'objectif de calories est sans doute notée à moitié (repas oublié). Par défaut, elle n'est pas comptée dans les moyennes, pour qu'elles restent justes.");
                 }
                 ui.add_space(16.0);
@@ -599,7 +604,7 @@ impl EntrepotApp {
             ui.label(format!("C'est celui choisi dans {} › Réglages › Sauvegarde. Il sert seulement à lire les sauvegardes sur cet ordinateur.", src.label()));
             ui.add_space(8.0);
             let field = ui.add(egui::TextEdit::singleline(&mut self.password).password(true).hint_text("Mot de passe").desired_width(300.0));
-            ui.checkbox(&mut self.remember, "Le retenir dans le trousseau de l'ordinateur");
+            look::toggle(ui, &mut self.remember, "Le retenir dans le trousseau de l'ordinateur");
             if let Some(e) = error {
                 ui.colored_label(p.bad, e);
             }
@@ -634,7 +639,7 @@ impl EntrepotApp {
                 if ui.add(egui::Button::new("‹").min_size(Vec2::new(32.0, 30.0))).on_hover_text("Période précédente").clicked() {
                     view.anchor = view.period.shift(view.anchor, -1);
                 }
-                ui.label(RichText::new(view.period.title(from, to)).size(15.5).strong());
+                ui.label(RichText::new(view.period.title(from, to)).size(15.5).semibold());
                 if ui.add_enabled(to < today, egui::Button::new("›").min_size(Vec2::new(32.0, 30.0))).on_hover_text("Période suivante").clicked() {
                     view.anchor = view.period.shift(view.anchor, 1).min(today);
                 }
@@ -679,7 +684,7 @@ impl EntrepotApp {
                             ui.set_width(w);
                             card(ui, |ui| {
                                 // Titre sur une ligne : toutes les cartes d'une rangée ont la même hauteur
-                                ui.add(egui::Label::new(RichText::new(&c.title).size(15.0).strong()).truncate()).on_hover_text(&c.title);
+                                ui.add(egui::Label::new(RichText::new(&c.title).size(15.0).semibold()).truncate()).on_hover_text(&c.title);
                                 let mut kind = view.kinds.get(&c.title).copied().filter(|k| c.kinds.contains(k)).unwrap_or(c.kind);
                                 if c.kinds.len() > 1 {
                                     ui.add_space(4.0);
@@ -731,7 +736,7 @@ impl EntrepotApp {
             ] {
                 ui.horizontal_top(|ui| {
                     egui::Frame::new().fill(p.accent_soft).corner_radius(12).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
-                        ui.label(RichText::new(n.to_string()).strong().color(p.accent));
+                        ui.label(RichText::new(n.to_string()).semibold().color(p.accent));
                     });
                     ui.add(egui::Label::new(t).wrap());
                 });
@@ -869,7 +874,7 @@ impl EntrepotApp {
                 ui.add_space(6.0);
                 ui.label(RichText::new("Sur le téléphone : DomoTech › Réglages › Photos et vidéos. Choisis un mot de passe, puis active l'envoi : les photos arrivent ici par le Wi-Fi, chiffrées.").color(p.weak));
             } else {
-                ui.label(RichText::new(format!("{count} photo{} et vidéo{} · {}", if count > 1 { "s" } else { "" }, if count > 1 { "s" } else { "" }, size_text(bytes))).size(18.0).strong());
+                ui.label(RichText::new(format!("{count} photo{} et vidéo{} · {}", if count > 1 { "s" } else { "" }, if count > 1 { "s" } else { "" }, size_text(bytes))).size(18.0).semibold());
                 if let Some(t) = last {
                     ui.label(RichText::new(format!("Dernière reçue {}", when(t))).color(p.weak));
                 }
@@ -941,7 +946,7 @@ impl EntrepotApp {
                 _ => {}
             }
             let mut on = !self.identity.maj_manuelle;
-            if ui.checkbox(&mut on, "Chercher les mises à jour tout seul (au lancement, puis une fois par jour)").changed() {
+            if look::toggle(ui, &mut on, "Chercher les mises à jour tout seul (au lancement, puis une fois par jour)").changed() {
                 self.identity.maj_manuelle = !on;
                 self.auto_update.store(on, Ordering::SeqCst);
                 self.save_identity();
@@ -952,7 +957,7 @@ impl EntrepotApp {
         card(ui, |ui| {
             card_title(ui, "Démarrage", None);
             let mut on = self.autostart;
-            if ui.checkbox(&mut on, "Lancer DomoTech à l'ouverture de session").changed() {
+            if look::toggle(ui, &mut on, "Lancer DomoTech à l'ouverture de session").changed() {
                 match system::set_autostart(on) {
                     Ok(()) => self.autostart = on,
                     Err(e) => self.message = Some((format!("Démarrage non modifié : {e}"), true)),
@@ -967,7 +972,7 @@ impl EntrepotApp {
             if system::wake_supported() {
                 ui.add_space(4.0);
                 let mut on = self.identity.reveil;
-                if ui.checkbox(&mut on, format!("Réveiller ce Mac chaque nuit à {} h pour recevoir les sauvegardes", system::WAKE_TIME[..2].trim_start_matches('0'))).changed() {
+                if look::toggle(ui, &mut on, format!("Réveiller ce Mac chaque nuit à {} h pour recevoir les sauvegardes", system::WAKE_TIME[..2].trim_start_matches('0'))).changed() {
                     match system::set_wake(on) {
                         Ok(()) => {
                             self.identity.reveil = on;
@@ -1087,8 +1092,27 @@ impl eframe::App for EntrepotApp {
         egui::Panel::left("menu")
             .exact_size(menu)
             .resizable(false)
-            .frame(egui::Frame::new().fill(p.sidebar).inner_margin(egui::Margin { left: 12, right: 12, top: 0, bottom: 12 }))
-            .show(ui, |ui| self.sidebar(ui));
+            .frame(egui::Frame::new().fill(p.sidebar).inner_margin(egui::Margin { left: 10, right: 10, top: 0, bottom: 12 }))
+            .show(ui, |ui| {
+                // Fin trait entre le menu et le contenu
+                let r = ui.max_rect();
+                ui.painter().vline(r.right() + 10.0, ui.clip_rect().y_range(), egui::Stroke::new(1.0, p.border));
+                self.sidebar(ui)
+            });
+        // Mac : bande du haut (sous les feux tricolores) pour déplacer la fenêtre, double-clic pour l'agrandir
+        #[cfg(target_os = "macos")]
+        {
+            let screen = ui.ctx().content_rect();
+            let strip = egui::Rect::from_min_size(screen.min, Vec2::new(screen.width(), 28.0));
+            let r = ui.interact(strip, egui::Id::unique("barre-titre"), egui::Sense::click_and_drag());
+            if r.drag_started() {
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+            }
+            if r.double_clicked() {
+                let max = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
+            }
+        }
         egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(p.bg)).show(ui, |ui| {
             let mut area = egui::ScrollArea::vertical().auto_shrink(false);
             // Version de développement : défilement imposé (captures d'écran)

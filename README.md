@@ -68,3 +68,5 @@ Les mises à jour sont proposées dans chaque appli (téléphone et ordinateur).
 ## Licence
 
 GPL 3.0.
+
+La police Inter (`bureau/assets/fonts`, réduite aux caractères latins) est sous licence SIL Open Font License 1.1 (`OFL.txt`).

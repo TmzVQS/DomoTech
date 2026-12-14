@@ -1,6 +1,7 @@
 //! Page « Calendrier » : les rendez-vous de Calendrimoi (téléphone), le mois et le jour choisi,
 //! et un formulaire pour en ajouter, modifier ou supprimer (envoyés au téléphone à son prochain passage).
 
+use crate::look::Weight;
 use crate::calendar::{self, Cal, Event, Freq, Occ, Snapshot};
 use crate::look::{self, card, card_title, pal};
 use crate::store::{Source, Store};
@@ -278,7 +279,7 @@ impl CalendarPage {
             ui.label("C'est celui choisi dans Calendrimoi › Réglages › Sauvegarde. Il sert à lire le calendrier ici, et à chiffrer ce que vous y ajoutez pour le téléphone.");
             ui.add_space(8.0);
             let field = ui.add(egui::TextEdit::singleline(&mut self.password).password(true).hint_text("Mot de passe").desired_width(300.0));
-            ui.checkbox(&mut self.remember, "Le retenir dans le trousseau de l'ordinateur (nécessaire pour envoyer vos ajouts au téléphone)");
+            look::toggle(ui, &mut self.remember, "Le retenir dans le trousseau de l'ordinateur (nécessaire pour envoyer vos ajouts au téléphone)");
             if let Some(e) = error {
                 ui.colored_label(p.bad, e);
             }
@@ -325,7 +326,7 @@ impl CalendarPage {
             if ui.add(egui::Button::new("‹").min_size(Vec2::new(32.0, 30.0))).on_hover_text("Mois précédent").clicked() {
                 self.month = self.month - Months::new(1);
             }
-            ui.label(RichText::new(cap(&format!("{} {}", MONTHS[self.month.month0() as usize], self.month.year()))).size(17.0).strong());
+            ui.label(RichText::new(cap(&format!("{} {}", MONTHS[self.month.month0() as usize], self.month.year()))).size(17.0).semibold());
             if ui.add(egui::Button::new("›").min_size(Vec2::new(32.0, 30.0))).on_hover_text("Mois suivant").clicked() {
                 self.month = self.month + Months::new(1);
             }
@@ -360,7 +361,7 @@ impl CalendarPage {
                 ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
                 ui.horizontal(|ui| {
                     for d in DAYS {
-                        ui.add_sized([cw, 18.0], egui::Label::new(RichText::new(cap(&d[..3])).size(11.5).color(p.weak).strong()));
+                        ui.add_sized([cw, 18.0], egui::Label::new(RichText::new(cap(&d[..3])).size(11.5).color(p.weak).semibold()));
                     }
                 });
                 for w in 0..6 {
@@ -446,7 +447,7 @@ impl CalendarPage {
                     let (r, _) = ui.allocate_exact_size(Vec2::new(4.0, 36.0), Sense::hover());
                     ui.painter().rect_filled(r, 2.0, color(o.color()));
                     ui.vertical(|ui| {
-                        ui.label(RichText::new(&o.event.title).size(14.5).strong());
+                        ui.label(RichText::new(&o.event.title).size(14.5).semibold());
                         let when = if o.event.all_day {
                             let (a, b) = o.days();
                             if a == b { "Toute la journée".to_string() } else { format!("Du {} au {}", a.format("%d/%m"), b.format("%d/%m")) }
@@ -545,11 +546,11 @@ impl CalendarPage {
                     }
                 });
             }
-            ui.checkbox(&mut ed.all_day, "Toute la journée");
+            look::toggle(ui, &mut ed.all_day, "Toute la journée");
             ui.horizontal(|ui| {
                 let span = (ed.last_day - ed.date).num_days();
                 if ui.small_button("‹").on_hover_text("Jour précédent").clicked() { ed.date -= Duration::days(1); ed.last_day = ed.date + Duration::days(span); }
-                ui.label(RichText::new(day_long(ed.date)).strong());
+                ui.label(RichText::new(day_long(ed.date)).semibold());
                 if ui.small_button("›").on_hover_text("Jour suivant").clicked() { ed.date += Duration::days(1); ed.last_day = ed.date + Duration::days(span); }
                 if ed.original.is_none() {
                     ui.label(RichText::new("(ou cliquez un jour du mois)").size(11.5).color(p.weak));
