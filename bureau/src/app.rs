@@ -1068,6 +1068,10 @@ impl eframe::App for EntrepotApp {
             }
             _ => {}
         }
+        // ⌘W / Ctrl+W ferme la fenêtre comme la croix rouge (sans quitter) ; sans barre de menus (Linux), elle est réduite
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::W)) {
+            ctx.send_viewport_cmd(if self.tray.is_some() { egui::ViewportCommand::Close } else { egui::ViewportCommand::Minimized(true) });
+        }
         // Fermer la fenêtre la cache seulement : l'Entrepôt continue de recevoir (barre de menus)
         if self.tray.is_some() && !self.quitting && ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
