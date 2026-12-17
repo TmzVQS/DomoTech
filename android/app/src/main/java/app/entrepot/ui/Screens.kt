@@ -82,6 +82,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -181,40 +183,29 @@ fun HomeScreen(app: EntrepotApp, onSettings: () -> Unit, onJournal: () -> Unit) 
     val states by app.sync.states.collectAsStateWithLifecycle()
     val revision by store.revision.collectAsStateWithLifecycle()
     val update by app.updater.state.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
     val c = MaterialTheme.colorScheme
-    var sending by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<String?>(null) }
+    val manual by app.sync.manual.collectAsStateWithLifecycle()
+    val sending = manual.sending
+    val result = manual.result
     var choose by remember { mutableStateOf(false) }
-    /** Envoi à la main : à un ordinateur ([fp]) ou à tous (null). */
-    fun send(fp: String?) {
-        sending = true
-        result = null
-        scope.launch {
-            val list = if (fp != null) listOf(fp) else store.computers.value.map { it.fingerprint }
-            var sent = 0; var reached = false; var error: String? = null
-            for (f in list) {
-                val r = app.sync.run(force = true, only = f)
-                sent += r.sent; reached = reached || r.reached
-                if (r.error != null) error = if (list.size > 1) "${store.byFingerprint(f)?.name} : ${r.error}" else r.error
-            }
-            sending = false
-            result = when {
-                sent > 0 -> "$sent envoi${if (sent > 1) "s" else ""} réussi${if (sent > 1) "s" else ""}" + (error?.let { " · $it" } ?: "")
-                error != null -> error
-                reached -> if (list.size > 1) "Tout est déjà sur les ordinateurs" else "Tout est déjà sur ${store.byFingerprint(list[0])?.name ?: "l'ordinateur"}"
-                else -> null
+    fun send(fp: String?) = app.sync.sendNow(fp)
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { app.sync.forgetManual() } }
+    // État des ordinateurs rafraîchi tant que cet écran est vraiment visible (pas appli en arrière-plan) :
+    // toutes les 15 s s'ils répondent, de moins en moins souvent (1 min au plus) s'ils dorment
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            var wait = 15_000L
+            while (true) {
+                app.sync.check()
+                val st = app.sync.states.value
+                wait = if (store.computers.value.any { st[it.fingerprint].let { s -> s is ComputerState.Online || s is ComputerState.Sending } }) 15_000L
+                    else (wait * 3 / 2).coerceAtMost(60_000L)
+                delay(wait)
             }
         }
     }
-    // État de l'ordinateur rafraîchi toutes les 10 s, seulement tant que cet écran est affiché
-    LaunchedEffect(Unit) {
-        while (true) {
-            app.sync.check()
-            delay(10_000)
-        }
-    }
-    LaunchedEffect(Unit) { if (app.updater.enabled) app.updater.check() }
+    LaunchedEffect(Unit) { app.updater.checkIfDue() }
     if (computers.isEmpty()) return
     Column(Modifier.fillMaxSize()) {
         Bar("DomoTech") {
@@ -278,21 +269,25 @@ fun HomeScreen(app: EntrepotApp, onSettings: () -> Unit, onJournal: () -> Unit) 
                 Source.entries.forEachIndexed { i, s ->
                     if (i > 0) HorizontalDivider(Modifier.padding(vertical = 12.dp), color = c.outlineVariant)
                     val folder = store.folder(s)
-                    val files = remember(revision, folder) { store.files(s) }
+                    val listing = rememberFiles(store, s, folder, revision)
+                    val files = listing?.files
+                    val reading = folder != null && listing == null
                     val latest = files?.maxByOrNull { it.modified }
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable(enabled = folder == null || files == null, onClick = onSettings)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable(enabled = !reading && (folder == null || files == null), onClick = onSettings)) {
                         IconBadge(s.icon(), c.primary, 40)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(s.label, fontWeight = FontWeight.Medium, fontSize = 16.sp)
                             Text(when {
                                 folder == null -> "Pas de dossier choisi"
+                                reading -> "Lecture du dossier…"
                                 files == null -> "Dossier inaccessible"
                                 latest == null -> "Aucune sauvegarde dans le dossier"
                                 else -> "Dernière sauvegarde ${ago(latest.modified)}"
-                            }, fontSize = 13.5.sp, color = if (folder != null && files == null) c.error else c.onSurfaceVariant)
+                            }, fontSize = 13.5.sp, color = if (folder != null && files == null && !reading) c.error else c.onSurfaceVariant)
                         }
                         when {
+                            reading -> {}
                             folder == null || files == null -> Chip("Choisir", c.primary)
                             latest == null -> Chip("Vide", c.onSurfaceVariant)
                             store.sentEverywhere(latest.key) -> Chip("Envoyée", good())
@@ -324,6 +319,24 @@ fun HomeScreen(app: EntrepotApp, onSettings: () -> Unit, onJournal: () -> Unit) 
             }
         },
         confirmButton = {}, dismissButton = { TextButton(onClick = { choose = false }) { Text("Annuler") } })
+}
+
+/** Contenu d'un dossier ([files] null : dossier inaccessible). */
+private class Listing(val files: List<app.entrepot.data.LocalFile>?)
+
+/**
+ * Sauvegardes d'un dossier, lues hors de l'écran (parcourir les sous-dossiers prend du temps et figeait
+ * l'affichage), puis relues à chaque changement et à chaque retour dans l'appli. Null pendant la première lecture.
+ */
+@Composable
+private fun rememberFiles(store: app.entrepot.data.Store, s: Source, folder: android.net.Uri?, revision: Int): Listing? {
+    var back by remember { mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleStartEffect(Unit) { back++; onStopOrDispose { } }
+    var out by remember(folder) { mutableStateOf<Listing?>(null) }
+    LaunchedEffect(folder, revision, back) {
+        if (folder != null) out = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Listing(store.files(s)) }
+    }
+    return out
 }
 
 /** Détail court d'un état (accueil avec plusieurs ordinateurs). */
@@ -472,7 +485,8 @@ internal fun FolderRow(app: EntrepotApp, s: Source) {
         if (uri != null) runCatching { store.setFolder(s, uri) }.onFailure { store.log("${s.label} : dossier refusé (${it.message})", error = true) }
     }
     val folder = remember(revision) { store.folder(s) }
-    val files = remember(revision, folder) { if (folder == null) null else store.files(s) }
+    val listing = rememberFiles(store, s, folder, revision)
+    val files = listing?.files
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconBadge(s.icon(), c.primary, 38)
@@ -487,6 +501,7 @@ internal fun FolderRow(app: EntrepotApp, s: Source) {
         }
         val (text, color) = when {
             folder == null -> "Fichiers attendus : ${s.example}" to c.onSurfaceVariant
+            listing == null -> "Lecture du dossier…" to c.onSurfaceVariant
             files == null -> "Dossier inaccessible : choisis-le à nouveau." to c.error
             files.isEmpty() -> "Aucune sauvegarde ${s.label} ici (fichiers comme ${s.example}). Vérifie le dossier, ou lance une sauvegarde dans ${s.label}." to warn()
             else -> "${files.size} sauvegarde${if (files.size > 1) "s" else ""} trouvée${if (files.size > 1) "s" else ""}" to good()

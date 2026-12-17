@@ -84,6 +84,7 @@ fun AppsScreen(vm: MainViewModel, onSettings: () -> Unit) {
     LifecycleResumeEffect(Unit) { canInstall = vm.canInstall(); onPauseOrDispose {} }
     // « il y a 3 min » mis à jour régulièrement
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LifecycleResumeEffect(Unit) { now = System.currentTimeMillis(); vm.onOpened(); onPauseOrDispose {} }
     LaunchedEffect(Unit) { while (true) { delay(30_000); now = System.currentTimeMillis() } }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { vm.messages.collect { snack.showSnackbar(it) } }
@@ -91,7 +92,7 @@ fun AppsScreen(vm: MainViewModel, onSettings: () -> Unit) {
     // Délai avant la prochaine vérification à la main (compte à rebours)
     val nextAllowed by vm.nextAllowed.collectAsStateWithLifecycle()
     var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(nextAllowed) { while (System.currentTimeMillis() < nextAllowed) { tick = System.currentTimeMillis(); delay(250) }; tick = System.currentTimeMillis() }
+    LaunchedEffect(nextAllowed) { while (System.currentTimeMillis() < nextAllowed) { tick = System.currentTimeMillis(); delay(((nextAllowed - tick - 1) % 1000 + 1).coerceIn(20, 1000)) }; tick = System.currentTimeMillis() }
     val wait = ((nextAllowed - tick + 999) / 1000).coerceAtLeast(0)
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 

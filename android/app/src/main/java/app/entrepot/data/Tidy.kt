@@ -80,7 +80,9 @@ object Tidy {
         true
     }.getOrDefault(false)
 
-    fun dateIn(name: String): LocalDate? = Regex("""\d{4}-\d{2}-\d{2}""").find(name)?.value?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    private val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
+
+    fun dateIn(name: String): LocalDate? = DATE.find(name)?.value?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
 
     /** Range ce qui peut l'être ; renvoie le nombre de fichiers déplacés. */
     fun run(context: Context, store: Store): Int {

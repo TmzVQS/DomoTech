@@ -28,7 +28,9 @@ class LocalStats(private val context: Context, private val store: Store) {
     /** La dernière sauvegarde de l'appli (d'après la date dans le nom, puis la date du fichier). */
     fun latest(s: Source): LocalFile? = store.files(s).orEmpty().maxWithOrNull(compareBy<LocalFile>({ stamp(it.name) }, { it.modified }))
 
-    private fun stamp(name: String): String = Regex("""\d{4}-\d{2}-\d{2}([_ T]\d{2}h?\d{2})?""").find(name)?.value?.replace(Regex("[^0-9]"), "") ?: ""
+    private fun stamp(name: String): String = STAMP.find(name)?.value?.filter { it in '0'..'9' } ?: ""
+
+    private companion object { val STAMP = Regex("""\d{4}-\d{2}-\d{2}([_ T]\d{2}h?\d{2})?""") }
 
     private fun load(s: Source, f: LocalFile, password: String?): Any {
         cache[s]?.let { (key, data) -> if (key == f.key) return data }

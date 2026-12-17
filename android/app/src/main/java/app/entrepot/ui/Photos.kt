@@ -175,8 +175,10 @@ fun PhotosStatusCard(app: EntrepotApp, onSettings: () -> Unit) {
     var total by remember { mutableStateOf<Int?>(null) }
     var left by remember { mutableStateOf<Int?>(null) }
     // Relu régulièrement pendant un envoi (le nombre restant descend)
+    var back by remember { mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleStartEffect(Unit) { back++; onStopOrDispose { } }
     val sending = states.values.any { it is app.entrepot.data.ComputerState.Sending && it.what.startsWith("Photos") }
-    LaunchedEffect(revision, sending, store.photosOn) {
+    LaunchedEffect(revision, sending, store.photosOn, back) {
         while (true) {
             withContext(Dispatchers.IO) { total = PhotoLibrary.list(context).size; left = app.sync.photosLeft() }
             if (!sending) break

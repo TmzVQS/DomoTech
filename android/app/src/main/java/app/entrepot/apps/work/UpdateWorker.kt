@@ -36,7 +36,7 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     override suspend fun doWork(): Result {
         val app = applicationContext as EntrepotApp
         if (!app.prefs.autoCheck.value) return Result.success()
-        val list = try { app.catalog.refresh(app.prefs.owners.value).apps } catch (_: Throwable) { return Result.retry() }
+        val list = try { app.catalog.refresh(app.prefs.owners.value).apps } catch (_: Throwable) { return if (runAttemptCount < 3) Result.retry() else Result.success() }
         app.prefs.setLastCheck(System.currentTimeMillis())
         val updates = list.filter { a -> Versions.status(Installed.info(app, a.packageName)?.version, a.version) == Status.UPDATE }
             .sortedBy { it.packageName == app.packageName }

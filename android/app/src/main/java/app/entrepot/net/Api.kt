@@ -68,13 +68,16 @@ object Pinning {
 /** Ce que l'ordinateur dit de lui (`GET /v1/etat`). */
 data class Status(val name: String, val version: String?, val freeBytes: Long?, val wake: String? = null)
 
-class Api(private val context: Context, private val computer: Computer, private val knownIp: String?) {
+class Api(private val computer: Computer, private val knownIp: () -> String?) {
     private val http = Pinning.client(computer.fingerprint)
     /** Adresse qui a répondu en dernier. */
     var workingIp: String? = null
         private set
 
-    private fun hosts(): List<String> = listOfNotNull(workingIp, knownIp, computer.ip, computer.host).distinct()
+    /** L'ordinateur a changé d'adresse : on repart de celle trouvée par Bonjour. */
+    fun forgetIp() { workingIp = null }
+
+    private fun hosts(): List<String> = listOfNotNull(workingIp, knownIp(), computer.ip, computer.host).distinct()
 
     private fun url(host: String, path: String): String {
         val h = if (host.contains(':')) "[$host]" else host

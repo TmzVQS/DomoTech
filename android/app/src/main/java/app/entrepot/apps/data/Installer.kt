@@ -194,7 +194,9 @@ class Installer(private val context: Context, private val catalog: Catalog, priv
                             if (n < 0) break
                             out.write(buf, 0, n)
                             done += n
-                            if (done - last >= 256 * 1024) { last = done; set(app.repo, Task.Downloading(done, total)) }
+                            // Affichage au plus 4 fois par seconde
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (now - last >= 250) { last = now; set(app.repo, Task.Downloading(done, total)) }
                         }
                         if (total > 0 && done != total) throw UserMessage("Téléchargement incomplet. Réessaie.")
                     }

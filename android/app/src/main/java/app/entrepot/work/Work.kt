@@ -19,6 +19,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.entrepot.EntrepotApp
@@ -36,9 +37,13 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val progress = if (app.sync.photosLeft() > 0) runCatching {
             setForeground(foreground("Envoi des photos et vidéos…"))
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+                var shown = ""
                 while (true) {
                     kotlinx.coroutines.delay(2000)
                     val what = app.sync.states.value.values.filterIsInstance<app.entrepot.data.ComputerState.Sending>().firstOrNull()?.what ?: continue
+                    // Même texte (longue vidéo) : pas de notification refaite pour rien
+                    if (what == shown) continue
+                    shown = what
                     runCatching { setForeground(foreground("Envoi : $what")) }
                 }
             }
@@ -114,24 +119,34 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
         const val PHOTO_TAG = "nouvelle-photo"
 
+        /**
+         * Programme un envoi à la place de celui qui attend ; un envoi déjà en cours n'est jamais coupé
+         * (une photo prise pendant l'envoi d'une longue vidéo la ferait repartir de zéro) : le nouveau le suit.
+         */
+        private fun enqueue(context: Context, name: String, work: androidx.work.OneTimeWorkRequest) {
+            val wm = WorkManager.getInstance(context)
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                val states = runCatching { wm.getWorkInfosForUniqueWork(name).get().map { it.state } }.getOrDefault(emptyList())
+                if (WorkInfo.State.RUNNING !in states) wm.enqueueUniqueWork(name, ExistingWorkPolicy.REPLACE, work)
+                else if (WorkInfo.State.BLOCKED !in states) wm.enqueueUniqueWork(name, ExistingWorkPolicy.APPEND_OR_REPLACE, work)
+            }
+        }
+
         /** Bouton « Envoyer les photos maintenant » : tout de suite (sur le Wi-Fi), même appli fermée ensuite. */
         fun photosNow(context: Context) {
-            WorkManager.getInstance(context).enqueueUniqueWork("envoi-photos", ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(wifi).addTag(PHOTO_TAG)
+            enqueue(context, "envoi-photos", OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(wifi).addTag(PHOTO_TAG)
                     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.MINUTES).build())
         }
 
         /** Nouvelle photo : envoi dès que possible sur le Wi-Fi (après 2 min, pour grouper une rafale). */
         fun photos(context: Context) {
-            WorkManager.getInstance(context).enqueueUniqueWork("envoi-photos", ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(wifi).addTag(PHOTO_TAG).setInitialDelay(2, TimeUnit.MINUTES)
+            enqueue(context, "envoi-photos", OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(wifi).addTag(PHOTO_TAG).setInitialDelay(2, TimeUnit.MINUTES)
                     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.MINUTES).build())
         }
 
         /** Envoi dès que possible (signal d'une appli, retour sur le Wi-Fi). */
         fun now(context: Context) {
-            WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(wifi).addTag(NOW)
+            enqueue(context, NOW, OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(wifi).addTag(NOW)
                     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.MINUTES).build())
         }
     }
@@ -203,7 +218,8 @@ class PhotoWatch(context: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result {
         val store = (applicationContext as EntrepotApp).store
         if (store.photosOn && store.photosInstant && triggeredContentUris.isNotEmpty()) SyncWorker.photos(applicationContext)
-        watch(applicationContext) // la surveillance ne sert qu'une fois : on la relance
+        // La surveillance ne sert qu'une fois : la suivante s'ajoute après celle-ci (la remplacer l'annulerait en plein travail)
+        start(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE)
         return Result.success()
     }
 
@@ -211,7 +227,15 @@ class PhotoWatch(context: Context, params: WorkerParameters) : CoroutineWorker(c
         private const val NAME = "galerie"
 
         /** (Re)lance la surveillance, ou l'arrête si l'envoi immédiat des photos est coupé. */
-        fun watch(context: Context) {
+        fun watch(context: Context) = start(context, ExistingWorkPolicy.REPLACE)
+
+        /**
+         * Au démarrage de l'appli : surveillance déjà en place gardée. C'est souvent elle qui vient de réveiller
+         * l'appli pour une nouvelle photo : la remplacer ici l'annulait avant qu'elle ne programme l'envoi.
+         */
+        fun keep(context: Context) = start(context, ExistingWorkPolicy.KEEP)
+
+        private fun start(context: Context, policy: ExistingWorkPolicy) {
             val store = (context.applicationContext as EntrepotApp).store
             val wm = WorkManager.getInstance(context)
             if (!store.photosOn || !store.photosInstant) { wm.cancelUniqueWork(NAME); return }
@@ -221,7 +245,7 @@ class PhotoWatch(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 .setTriggerContentUpdateDelay(java.time.Duration.ofSeconds(30))
                 .setTriggerContentMaxDelay(java.time.Duration.ofMinutes(2))
                 .build()
-            wm.enqueueUniqueWork(NAME, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<PhotoWatch>().setConstraints(c).build())
+            wm.enqueueUniqueWork(NAME, policy, OneTimeWorkRequestBuilder<PhotoWatch>().setConstraints(c).build())
         }
     }
 }

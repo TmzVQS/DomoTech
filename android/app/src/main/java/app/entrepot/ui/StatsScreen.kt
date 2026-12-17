@@ -108,6 +108,14 @@ class StatsNav(source: String, period: String, anchor: String) {
     var period by mutableStateOf(period)
     var anchor by mutableStateOf(anchor)
 
+    /** Jour de la dernière ouverture : si on regardait « aujourd'hui », on le suit quand la date change. */
+    private var openedOn = LocalDate.now()
+    fun followToday() {
+        val now = LocalDate.now()
+        if (now != openedOn && anchor == openedOn.toString()) anchor = now.toString()
+        openedOn = now
+    }
+
     companion object {
         val Saver = listSaver<StatsNav, String>({ listOf(it.source, it.period, it.anchor) }, { StatsNav(it[0], it[1], it[2]) })
     }
@@ -130,6 +138,8 @@ fun StatsScreen(app: EntrepotApp, nav: StatsNav = rememberStatsNav(), onBack: ((
     val today = LocalDate.now()
     var anchorText by nav::anchor
     var reload by remember { mutableIntStateOf(0) }
+    // Retour dans l'appli : date du jour et sauvegarde peut-être plus récente
+    androidx.lifecycle.compose.LifecycleStartEffect(Unit) { nav.followToday(); reload++; onStopOrDispose { } }
     val source = Source.byId(sourceId) ?: Source.NUTRIFOOD
     val period = Period.byId(periodId)
     val anchor = runCatching { LocalDate.parse(anchorText) }.getOrDefault(today)

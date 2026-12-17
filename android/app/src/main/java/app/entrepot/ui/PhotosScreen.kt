@@ -86,7 +86,10 @@ import kotlinx.coroutines.withContext
 
 /** Vignettes déjà lues (galerie du téléphone), gardées le temps que l'appli tourne. */
 private object Thumbs {
-    val cache = LruCache<Long, ImageBitmap>(400)
+    /** Au plus 48 Mo d'images ; la clé change quand la photo est modifiée (recadrée…). */
+    val cache = object : LruCache<String, ImageBitmap>(48 shl 20) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+    }
 }
 
 /** Ce que l'ordinateur choisi a, photo par photo. */
@@ -117,7 +120,7 @@ fun PhotosScreen(app: EntrepotApp, onSettings: () -> Unit) {
     var checking by remember { mutableStateOf(false) }
     var sent by remember { mutableStateOf<Set<String>>(emptySet()) }
     var queued by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val selected = remember { androidx.compose.runtime.mutableStateListOf<Long>() }
+    var selected by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val hasKey = remember(revision, refresh) { app.secret.photoKey != null }
     val canRead = remember(revision, refresh) { PhotoLibrary.canRead(context) || PhotoLibrary.partial(context) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh++ }
@@ -150,15 +153,21 @@ fun PhotosScreen(app: EntrepotApp, onSettings: () -> Unit) {
         checking = false
     }
 
-    fun where(p: Photo): Where = when {
-        p.key in queued -> Where.QUEUED
-        there?.let { (names[p.id] ?: p.name).lowercase() in it } ?: (p.key in sent) -> Where.THERE
-        else -> Where.NOT_THERE
+    // Calculé une fois par changement, pas à chaque photo touchée ni à chaque image du défilement
+    val places = remember(all, names, there, sent, queued) {
+        all.orEmpty().associate { p ->
+            p.id to when {
+                p.key in queued -> Where.QUEUED
+                there?.let { (names[p.id] ?: p.name).lowercase() in it } ?: (p.key in sent) -> Where.THERE
+                else -> Where.NOT_THERE
+            }
+        }
     }
+    fun where(p: Photo): Where = places[p.id] ?: Where.NOT_THERE
 
     val list = all
-    val ofKind = list?.filter { it.video == videos }.orEmpty()
-    val shown = if (onlyMissing) ofKind.filter { where(it) == Where.NOT_THERE } else ofKind
+    val ofKind = remember(list, videos) { list?.filter { it.video == videos }.orEmpty() }
+    val shown = remember(ofKind, onlyMissing, places) { if (onlyMissing) ofKind.filter { where(it) == Where.NOT_THERE } else ofKind }
 
     Column(Modifier.fillMaxSize()) {
         Bar("Photos") {
@@ -227,10 +236,11 @@ fun PhotosScreen(app: EntrepotApp, onSettings: () -> Unit) {
                 FilterChip(selected = !onlyMissing, onClick = { onlyMissing = false }, label = { Text("Toutes") })
                 FilterChip(selected = onlyMissing, onClick = { onlyMissing = true }, label = { Text("Pas sur l'ordinateur") })
                 Spacer(Modifier.weight(1f))
+                val allShown = selected.isNotEmpty() && shown.all { it.id in selected }
                 if (shown.isNotEmpty()) TextButton(onClick = {
-                    val ids = shown.map { it.id }
-                    if (selected.containsAll(ids)) selected.removeAll(ids.toSet()) else selected.addAll(ids.filter { it !in selected })
-                }) { Text(if (selected.containsAll(shown.map { it.id }) && selected.isNotEmpty()) "Aucune" else "Tout") }
+                    val ids = shown.map { it.id }.toSet()
+                    selected = if (allShown) selected - ids else selected + ids
+                }) { Text(if (allShown) "Aucune" else "Tout") }
             }
         }
 
@@ -253,7 +263,7 @@ fun PhotosScreen(app: EntrepotApp, onSettings: () -> Unit) {
                     items(shown, key = { it.id * 2 + if (it.video) 1 else 0 }) { p ->
                         val isSel = p.id in selected
                         Tile(p, isSel, where(p),
-                            onClick = { if (isSel) selected.remove(p.id) else selected.add(p.id) },
+                            onClick = { selected = if (p.id in selected) selected - p.id else selected + p.id },
                             onLongClick = {
                                 // Appui long : ouvrir dans la galerie du téléphone, pour la voir en grand
                                 runCatching {
@@ -276,13 +286,13 @@ fun PhotosScreen(app: EntrepotApp, onSettings: () -> Unit) {
                         val again = chosen.count { where(it) == Where.THERE }
                         if (again > 0) Text("dont $again déjà sur l'ordinateur (renvoyée${if (again > 1) "s" else ""})", fontSize = 12.sp, color = c.onSurfaceVariant)
                     }
-                    TextButton(onClick = { selected.clear() }) { Text("Annuler") }
+                    TextButton(onClick = { selected = emptySet() }) { Text("Annuler") }
                     Button(enabled = hasKey, onClick = {
                         val keys = chosen.map { it.key }
                         PhotoLibrary.choose(context, target.fingerprint, keys)
                         SyncWorker.photosNow(context)
                         queued = queued + keys
-                        selected.clear()
+                        selected = emptySet()
                         Toast.makeText(context, "${keys.size} vers ${target.name} : dès que le téléphone est sur le Wi-Fi, même appli fermée.", Toast.LENGTH_LONG).show()
                     }, shape = RoundedCornerShape(12.dp)) {
                         Text(if (chosen.all { where(it) == Where.THERE }) "Renvoyer" else "Envoyer")
@@ -309,10 +319,10 @@ private fun Notice(text: String, button: String?, onClick: () -> Unit) {
 private fun Tile(p: Photo, selected: Boolean, where: Where, onClick: () -> Unit, onLongClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val bmp by produceState(Thumbs.cache.get(p.id), p.id, p.modified) {
+    val bmp by produceState(Thumbs.cache.get(p.key), p.key) {
         if (value == null) value = withContext(Dispatchers.IO) {
             runCatching { context.contentResolver.loadThumbnail(p.uri, Size(256, 256), null).asImageBitmap() }.getOrNull()
-                ?.also { Thumbs.cache.put(p.id, it) }
+                ?.also { Thumbs.cache.put(p.key, it) }
         }
     }
     val shape = RoundedCornerShape(8.dp)

@@ -32,6 +32,6 @@ class EntrepotApp : Application() {
         app.entrepot.apps.work.UpdateWorker.schedule(this, prefs.autoCheck.value)
         Alerts.createChannel(this)
         if (store.computer.value != null) SyncWorker.schedule(this)
-        app.entrepot.work.PhotoWatch.watch(this)
+        app.entrepot.work.PhotoWatch.keep(this)
     }
 }

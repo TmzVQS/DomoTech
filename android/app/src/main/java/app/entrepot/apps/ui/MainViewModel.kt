@@ -52,18 +52,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val messages = installer.messages
 
-    val rows: StateFlow<List<Row>?> = combine(app.catalog.apps, app.packagesChanged, installer.tasks, _refreshing) { apps, _, tasks, refreshing ->
-        if (apps.isEmpty() && (refreshing || prefs.lastCheck.value == 0L)) return@combine null
+    /** Versions installées : relues seulement quand le catalogue ou les applis changent, pas à chaque progrès d'un téléchargement. */
+    private val base = combine(app.catalog.apps, app.packagesChanged) { apps, _ ->
         // Dépôt n'est plus proposé : DomoTech le remplace
         apps.filter { it.packageName != "app.depot" }.map { a ->
             val info = Installed.info(app, a.packageName)
-            Row(a, Installed.label(app, a.packageName) ?: a.name, info, Versions.status(info?.version, a.version), tasks[a.repo])
+            Row(a, Installed.label(app, a.packageName) ?: a.name, info, Versions.status(info?.version, a.version), null)
         }
+    }
+
+    val rows: StateFlow<List<Row>?> = combine(base, installer.tasks, _refreshing) { list, tasks, refreshing ->
+        if (list.isEmpty() && (refreshing || prefs.lastCheck.value == 0L)) null
+        else list.map { r -> tasks[r.app.repo]?.let { r.copy(task = it) } ?: r }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    init {
-        // À l'ouverture : vérification si la dernière date de plus de 2 minutes
-        if (System.currentTimeMillis() - prefs.lastCheck.value > 2 * 60_000) refresh(force = true)
+    private var lastForced = 0L
+
+    /**
+     * À chaque ouverture (appli restée en mémoire comprise) : vérification si la dernière date de plus de 2 minutes.
+     * Complète au plus une fois par heure (GitHub n'accepte que 60 demandes par heure, et elle en coûte une par appli) ;
+     * entre deux, seules les applis qui ont reçu un envoi sont relues.
+     */
+    fun onOpened() {
+        val now = System.currentTimeMillis()
+        if (now - prefs.lastCheck.value in 0..2 * 60_000L) return
+        val full = now - lastForced !in 0..3_600_000L
+        if (full) lastForced = now
+        refresh(force = full)
     }
 
     private val _notices = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)

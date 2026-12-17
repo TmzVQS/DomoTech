@@ -91,7 +91,7 @@ class Store(private val context: Context) {
 
     /** Dernière réponse de cet ordinateur. */
     fun lastContact(fp: String): Long = sp.getLong("contact_$fp", 0)
-    fun setLastContact(fp: String, t: Long) { sp.edit().putLong("contact_$fp", t).apply(); changed() }
+    fun setLastContact(fp: String, t: Long) { sp.edit().putLong("contact_$fp", t).apply() } // sans changed() : l'état affiché suffit, et les dossiers seraient relus à chaque vérification
     /** Dernière réponse de n'importe quel ordinateur. */
     val lastContactAny: Long get() = _computers.value.maxOfOrNull { lastContact(it.fingerprint) } ?: 0
 

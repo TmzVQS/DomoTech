@@ -52,6 +52,18 @@ class Updater(private val context: Context) {
     @Volatile private var attempt = 0
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main)
 
+    private var lastCheck = 0L
+
+    /** À l'ouverture de l'écran : au plus une fois par heure, et jamais pendant un téléchargement ou une installation. */
+    suspend fun checkIfDue() {
+        val s = _state.value
+        if (!enabled || s is State.Downloading || s is State.Installing || s is State.Checking) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lastCheck > 0 && now - lastCheck < 3_600_000L && s !is State.Error) return
+        lastCheck = now
+        check()
+    }
+
     suspend fun check() = withContext(Dispatchers.IO) {
         if (!enabled) return@withContext
         _state.value = State.Checking
