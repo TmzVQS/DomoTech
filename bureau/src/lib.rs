@@ -1,5 +1,6 @@
 //! Entrepôt MacDroid, appli bureau : reçoit les sauvegardes du téléphone par le Wi-Fi.
 
+pub mod instance;
 pub mod pairing;
 pub mod server;
 pub mod state;

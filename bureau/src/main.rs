@@ -16,6 +16,15 @@ fn main() -> eframe::Result {
     }
     let dirs = directories::ProjectDirs::from("app", "entrepot", "Entrepot MacDroid");
     let config = dirs.as_ref().map(|d| d.config_dir().join("entrepot.json")).unwrap_or_else(|| default_root().join(".entrepot.json"));
+    let config_dir = config.parent().unwrap_or(std::path::Path::new(".")).to_path_buf();
+    // Lancé à l'ouverture de session : directement dans la barre de menus, sans fenêtre
+    let hidden = std::env::args().any(|a| a == "--cache");
+    let Some(mut instance) = entrepot::instance::acquire(&config_dir, std::time::Duration::from_secs(3)) else {
+        if !hidden {
+            entrepot::instance::show_other(&config_dir);
+        }
+        return Ok(());
+    };
     // Rendez-vous changés sur l'ordinateur, en attente du téléphone : à côté de la configuration
     entrepot::calendar::init(config.parent().unwrap_or(std::path::Path::new(".")));
     let mut identity = Identity::load_or_create(&config, &services::friendly_name(), &format!("{}.local", services::host_name())).expect("identité");
@@ -54,8 +63,6 @@ fn main() -> eframe::Result {
     }
     let watcher = services::watch_inbox(store.clone(), shared.clone());
     services::keep_awake_after_wake(wake.clone(), shared.clone());
-    // Lancé à l'ouverture de session : directement dans la barre de menus, sans fenêtre
-    let hidden = std::env::args().any(|a| a == "--cache");
     shared.log("DomoTech démarré, prêt à recevoir");
 
     let options = eframe::NativeOptions {
@@ -73,6 +80,12 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "DomoTech",
         options,
-        Box::new(move |cc| Ok(Box::new(EntrepotApp::new(cc, store, shared, identity, config, token, wake, keep, hidden)))),
+        Box::new(move |cc| {
+            let ctx = cc.egui_ctx.clone();
+            instance.on_show(move || entrepot::app::request_open(&ctx));
+            // Le verrou reste pris jusqu'à la fin du programme
+            std::mem::forget(instance);
+            Ok(Box::new(EntrepotApp::new(cc, store, shared, identity, config, token, wake, keep, hidden)))
+        }),
     )
 }

@@ -147,6 +147,7 @@ impl EntrepotApp {
         let tray = make_tray(&cc.egui_ctx);
         if hidden && tray.is_some() {
             cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            want_dock(false);
         } else {
             want_dock(true);
         }
@@ -1199,6 +1200,14 @@ fn run_update_check(u: &Arc<Mutex<Option<system::Update>>>, st: &Arc<Mutex<Updat
     if found.is_some() {
         *u.lock().unwrap() = found;
     }
+    ctx.request_repaint();
+}
+
+/// Demandée par une seconde instance : même chemin que « Ouvrir DomoTech » dans la barre de menus.
+pub fn request_open(ctx: &egui::Context) {
+    MENU_REQUEST.store(REQ_OPEN, Ordering::SeqCst);
+    want_dock(true);
+    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
     ctx.request_repaint();
 }
 
