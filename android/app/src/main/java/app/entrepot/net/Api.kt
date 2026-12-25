@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.os.Build
 import app.entrepot.data.Computer
 import app.entrepot.data.Errors
 import app.entrepot.data.Remote
@@ -21,6 +22,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.io.InputStream
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.security.MessageDigest
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
@@ -68,6 +71,21 @@ object Pinning {
 /** Ce que l'ordinateur dit de lui (`GET /v1/etat`). */
 data class Status(val name: String, val version: String?, val freeBytes: Long?, val wake: String? = null)
 
+/** Adresses de l'ordinateur sur lesquelles on peut vraiment se connecter. */
+object Addresses {
+    /**
+     * Sans les adresses IPv6 locales (« fe80::1%wlan0 ») : OkHttp les refuse, et l'ordinateur n'écoute qu'en IPv4.
+     * Le Mac annonçait sa propre boucle « fe80::1 », ce qui faisait planter Photos (1.1.0 et avant).
+     */
+    fun usable(hosts: List<String?>): List<String> = hosts.filterNotNull().filter { it.isNotBlank() && !it.contains('%') && !it.startsWith("fe80:", ignoreCase = true) }.distinct()
+
+    /** Parmi les adresses annoncées : IPv4 seulement, d'abord celle du même réseau que le téléphone. */
+    fun pick(all: List<InetAddress>, sameNetwork: (InetAddress) -> Boolean): String? {
+        val v4 = all.filter { it is Inet4Address && !it.isLoopbackAddress && !it.isLinkLocalAddress }
+        return (v4.firstOrNull(sameNetwork) ?: v4.firstOrNull())?.hostAddress
+    }
+}
+
 class Api(private val computer: Computer, private val knownIp: () -> String?) {
     private val http = Pinning.client(computer.fingerprint)
     /** Adresse qui a répondu en dernier. */
@@ -77,7 +95,7 @@ class Api(private val computer: Computer, private val knownIp: () -> String?) {
     /** L'ordinateur a changé d'adresse : on repart de celle trouvée par Bonjour. */
     fun forgetIp() { workingIp = null }
 
-    private fun hosts(): List<String> = listOfNotNull(workingIp, knownIp(), computer.ip, computer.host).distinct()
+    private fun hosts(): List<String> = Addresses.usable(listOf(workingIp, knownIp(), computer.ip, computer.host))
 
     private fun url(host: String, path: String): String {
         val h = if (host.contains(':')) "[$host]" else host
@@ -101,6 +119,9 @@ class Api(private val computer: Computer, private val knownIp: () -> String?) {
                 throw e
             } catch (e: IOException) {
                 last = e
+            } catch (e: IllegalArgumentException) {
+                // Adresse refusée par OkHttp : on passe à la suivante au lieu de planter
+                last = IOException("Adresse inutilisable : $h", e)
             }
         }
         throw last ?: IOException("Aucune adresse pour l'ordinateur")
@@ -263,12 +284,15 @@ object Network {
 
 /** Recherche de l'ordinateur jumelé sur le réseau (Bonjour `_entrepot._tcp`). */
 object Discovery {
-    data class Found(val ip: String, val port: Int)
+    /** [ip] null : annoncé, mais sans adresse utilisable (on garde celles déjà connues). */
+    data class Found(val ip: String?, val port: Int)
 
     /** Cherche pendant [timeoutMs] l'annonce dont l'empreinte est celle de l'ordinateur jumelé. */
     @Suppress("DEPRECATION")
     suspend fun find(context: Context, fingerprint: String, timeoutMs: Long = 4000): Found? {
         val nsd = context.getSystemService(NsdManager::class.java) ?: return null
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val routes = cm.getLinkProperties(cm.activeNetwork)?.routes.orEmpty().filter { !it.isDefaultRoute }
         var started: NsdManager.DiscoveryListener? = null
         try {
             return withTimeoutOrNull(timeoutMs) {
@@ -285,8 +309,10 @@ object Discovery {
                                 override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {}
                                 override fun onServiceResolved(info: NsdServiceInfo) {
                                     val fp = info.attributes["fp"]?.let { String(it) }
-                                    val ip = info.host?.hostAddress
-                                    if (!done && ip != null && fp.equals(fingerprint, ignoreCase = true)) {
+                                    @Suppress("NewApi")
+                                    val all = if (Build.VERSION.SDK_INT >= 34) info.hostAddresses else listOfNotNull(info.host)
+                                    val ip = Addresses.pick(all) { a -> routes.any { it.matches(a) } }
+                                    if (!done && fp.equals(fingerprint, ignoreCase = true)) {
                                         done = true
                                         cont.resume(Found(ip, info.port))
                                     }

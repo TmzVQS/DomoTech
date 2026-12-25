@@ -6,6 +6,7 @@ import app.entrepot.data.Plan
 import app.entrepot.data.Remote
 import app.entrepot.data.Schedule
 import app.entrepot.data.Source
+import app.entrepot.net.Addresses
 import app.entrepot.net.Pinning
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,6 +36,16 @@ class ModelTest {
         assertNull(Computer.parse("entrepot://jumeler?n=x&h=y&p=47470&t=AbCdEfGhIjKlMnOpQrStUvWxYz&fp=zz"))
         // Sans IP ni MAC : accepté (Bonjour retrouvera l'ordinateur)
         assertNotNull(Computer.parse("entrepot://jumeler?h=pc.local&p=47470&t=AbCdEfGhIjKlMnOpQrStUvWxYz&fp=$fp"))
+    }
+
+    @Test fun ignoresAddressesThatCannotWork() {
+        // Cas réel : le Mac annonçait « fe80::1 », Photos plantait à l'ouverture
+        assertEquals(listOf("192.168.1.20", "mac-1.local"), Addresses.usable(listOf("fe80::1%wlan0", "192.168.1.20", null, "192.168.1.20", "FE80::1", "mac-1.local")))
+        for (h in Addresses.usable(listOf("fe80::1%wlan0", "192.168.1.20", "mac-1.local"))) okhttp3.Request.Builder().url("https://$h:47470/v1/etat").build()
+        val all = listOf("fe80::1", "127.0.0.1", "10.2.0.2", "192.168.1.20").map { java.net.InetAddress.getByName(it) }
+        assertEquals("192.168.1.20", Addresses.pick(all) { it.hostAddress!!.startsWith("192.168.1.") })
+        assertEquals("10.2.0.2", Addresses.pick(all) { false })
+        assertNull(Addresses.pick(all.take(1)) { true })
     }
 
     @Test fun recognisesBackupFiles() {

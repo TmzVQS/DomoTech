@@ -125,6 +125,8 @@ pub fn start(rt: &tokio::runtime::Runtime, id: &Identity, ctx: Ctx, shared: Arc<
 /// Annonce `_entrepot._tcp` sur le réseau local, pour que le téléphone retrouve l'ordinateur même si son IP change.
 fn announce(id: &Identity, port: u16, ip: Option<&str>) -> anyhow::Result<mdns_sd::ServiceDaemon> {
     let daemon = mdns_sd::ServiceDaemon::new()?;
+    // Le serveur n'écoute qu'en IPv4 : ne pas annoncer d'IPv6 (« fe80::1 » faisait planter le téléphone) ni la boucle locale
+    daemon.disable_interface(vec![mdns_sd::IfKind::IPv6, mdns_sd::IfKind::LoopbackV4])?;
     let host = format!("{}.local.", host_name());
     let mut txt = HashMap::new();
     txt.insert("v".to_string(), env!("CARGO_PKG_VERSION").to_string());

@@ -140,7 +140,7 @@ class Sync(private val context: Context) {
     /** Retrouve un ordinateur par Bonjour (son IP a pu changer). True s'il est annoncé sur le réseau. */
     private suspend fun discover(c: Computer): Boolean {
         val found = Discovery.find(context, c.fingerprint) ?: return false
-        store.setLastIp(c.fingerprint, found.ip)
+        found.ip?.let { store.setLastIp(c.fingerprint, it) }
         api(c).forgetIp()
         return true
     }

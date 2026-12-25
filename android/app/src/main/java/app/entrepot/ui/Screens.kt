@@ -42,6 +42,7 @@ import app.entrepot.data.Schedule
 import app.entrepot.data.Source
 import app.entrepot.update.Updater
 import app.entrepot.work.SyncWorker
+import app.entrepot.net.Addresses
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.delay
@@ -497,7 +498,7 @@ fun SettingsScreen(app: EntrepotApp, section: String?, onOpen: (String) -> Unit,
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(pc.name, fontWeight = FontWeight.SemiBold)
-                            Small("Adresse ${store.lastIp(fp) ?: pc.ip ?: pc.host}, port ${pc.port}")
+                            Small("Adresse ${Addresses.usable(listOf(store.lastIp(fp), pc.ip, pc.host)).firstOrNull() ?: pc.host}, port ${pc.port}")
                             Small("Empreinte de sécurité ${fp.take(16)}…")
                             store.wake(fp)?.let { Small("Se réveille chaque nuit à ${hour(it)} pour recevoir") }
                         }
