@@ -262,13 +262,33 @@ pub fn install_update(u: &Update, progress: impl FnMut(u64, u64)) -> anyhow::Res
             let _ = std::fs::rename(&parked, &bundle);
             return Err(e.into());
         }
-        // Relance une fois cette appli fermée, puis rangement
-        std::process::Command::new("sh").arg("-c")
-            .arg(format!("sleep 1; open -n \"{}\"; rm -rf \"{}\"", target.display(), work.display())).spawn()?;
+        // Relance une fois cette appli fermée, puis rangement. Dans un groupe à part : lancée par macOS à l'ouverture
+        // de session, l'appli voit tout son groupe arrêté dès qu'elle se ferme (la relance était tuée avec elle)
+        use std::os::unix::process::CommandExt;
+        std::process::Command::new("/bin/sh").arg("-c").arg(RELAUNCH).arg("domotech-relance")
+            .arg(std::process::id().to_string()).arg(&target).arg(&work)
+            .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
+            .process_group(0).spawn()?;
         std::process::exit(0);
     }
     #[allow(unreachable_code)]
     Ok(())
+}
+
+/// Attend la fin de l'ancienne appli ($1, 20 s au plus), ouvre la nouvelle ($2, trois essais), efface le dossier de travail ($3).
+#[cfg(target_os = "macos")]
+const RELAUNCH: &str = r#"n=0; while kill -0 "$1" 2>/dev/null && [ $n -lt 100 ]; do sleep 0.2; n=$((n+1)); done
+for i in 1 2 3; do open -n "$2" && break; sleep 2; done
+rm -rf "$3""#;
+
+/// Efface ce qu'une mise à jour précédente a laissé à côté de l'appli (jusqu'à la 1.1.2, le rangement était interrompu).
+pub fn clean_update_leftovers() {
+    #[cfg(target_os = "macos")]
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")).and_then(|b| b.parent())
+        && dir.join(".domotech-maj").exists() {
+            let _ = std::fs::remove_dir_all(dir.join(".domotech-maj"));
+        }
 }
 
 /// Sort l'appli .app d'un zip (droits d'exécution compris) ; renvoie son chemin.

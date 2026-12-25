@@ -136,9 +136,10 @@ pub struct Event {
     pub reminders: Vec<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<i64>,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    /// Toujours écrits, même vides : sinon le téléphone garderait un départ effacé ici
+    #[serde(default)]
     pub departure: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(default)]
     pub travel_mode: String,
     #[serde(default)]
     pub updated: i64,
@@ -356,6 +357,20 @@ impl Rrule {
         })
     }
 
+    pub fn format(&self) -> String {
+        let join = |l: Vec<String>| l.join(",");
+        let mut s = format!("FREQ={}", match self.freq { Freq::Daily => "DAILY", Freq::Weekly => "WEEKLY", Freq::Monthly => "MONTHLY", Freq::Yearly => "YEARLY" });
+        if self.interval > 1 { s += &format!(";INTERVAL={}", self.interval); }
+        if !self.by_day.is_empty() {
+            s += &format!(";BYDAY={}", join(self.by_day.iter().map(|(n, d)| format!("{}{}", if *n != 0 { n.to_string() } else { String::new() }, CODES[d.num_days_from_monday() as usize])).collect()));
+        }
+        if !self.by_month_day.is_empty() { s += &format!(";BYMONTHDAY={}", join(self.by_month_day.iter().map(i32::to_string).collect())); }
+        if !self.by_month.is_empty() { s += &format!(";BYMONTH={}", join(self.by_month.iter().map(u32::to_string).collect())); }
+        if let Some(c) = self.count { s += &format!(";COUNT={c}"); }
+        if let Some(u) = self.until { s += &format!(";UNTIL={}T235959Z", u.format("%Y%m%d")); }
+        s
+    }
+
     fn periods_between(&self, a: NaiveDate, b: NaiveDate) -> i64 {
         match self.freq {
             Freq::Daily => (b - a).num_days(),
@@ -493,6 +508,10 @@ impl Rrule {
             (Freq::Daily, 1) => "Tous les jours".to_string(),
             (Freq::Daily, n) => format!("Tous les {n} jours"),
             (Freq::Weekly, 1) if self.by_day.len() == 5 => "Du lundi au vendredi".to_string(),
+            (Freq::Weekly, 1) if self.by_day.len() > 1 => {
+                let names = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+                format!("Chaque semaine : {}", self.by_day.iter().map(|(_, d)| names[d.num_days_from_monday() as usize]).collect::<Vec<_>>().join(", "))
+            }
             (Freq::Weekly, 1) => "Toutes les semaines".to_string(),
             (Freq::Weekly, 2) => "Une semaine sur deux".to_string(),
             (Freq::Weekly, n) => format!("Toutes les {n} semaines"),
@@ -522,7 +541,7 @@ pub fn simple_rule(freq: Option<Freq>, start: NaiveDate) -> String {
 
 // ---------- Jours fériés (comme Holidays.kt) ----------
 
-fn easter(year: i32) -> NaiveDate {
+pub fn easter(year: i32) -> NaiveDate {
     let (a, b, c) = (year % 19, year / 100, year % 100);
     let (d, e, f) = (b / 4, b % 4, (b + 8) / 25);
     let g = (b - f + 1) / 3;
@@ -680,6 +699,10 @@ fn save_pending(p: &Pending) {
         }
     }
 }
+
+/// Les essais qui enregistrent des rendez-vous partagent la même liste : un à la fois.
+#[cfg(test)]
+pub(crate) static TEST_LOCK: Mutex<()> = Mutex::new(());
 
 /// Lit ou modifie les modifications en attente (enregistrées aussitôt).
 pub fn with_pending<T>(f: impl FnOnce(&mut Pending) -> T) -> T {
@@ -855,6 +878,7 @@ mod tests {
 
     #[test]
     fn modifications_en_attente() {
+        let _seul = TEST_LOCK.lock().unwrap();
         let dir = tempfile::tempdir().unwrap();
         init(dir.path());
         let s = parse(&snapshot_json()).unwrap();

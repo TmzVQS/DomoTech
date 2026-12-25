@@ -25,6 +25,7 @@ fn main() -> eframe::Result {
         }
         return Ok(());
     };
+    std::thread::spawn(entrepot::system::clean_update_leftovers);
     // Rendez-vous changés sur l'ordinateur, en attente du téléphone : à côté de la configuration
     entrepot::calendar::init(config.parent().unwrap_or(std::path::Path::new(".")));
     let mut identity = Identity::load_or_create(&config, &services::friendly_name(), &format!("{}.local", services::host_name())).expect("identité");

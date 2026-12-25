@@ -13,6 +13,7 @@ pub mod datasets;
 pub mod photos;
 pub mod gallery;
 pub mod look;
+pub mod phrase;
 pub mod system;
 pub mod calendar;
 pub mod calview;

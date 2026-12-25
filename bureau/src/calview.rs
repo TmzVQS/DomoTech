@@ -4,6 +4,7 @@
 use crate::look::Weight;
 use crate::calendar::{self, Cal, Event, Freq, Occ, Snapshot};
 use crate::look::{self, card, card_title, pal};
+use crate::phrase::{self, Parsed};
 use crate::store::{Source, Store};
 use chrono::{Datelike, Duration, Local, Months, NaiveDate, NaiveDateTime, NaiveTime};
 use eframe::egui::{self, Color32, RichText, Sense, Vec2};
@@ -51,6 +52,34 @@ fn reminder_label(m: i32) -> String {
     }
 }
 
+fn mode_label(m: &str) -> &'static str {
+    match m { "car" => "en voiture", "bike" => "à vélo", "foot" => "à pied", _ => "" }
+}
+
+/// « 8h – 10h », « Toute la journée », « 23h → dimanche 27 décembre 1h ».
+fn when_label(e: &Event) -> String {
+    if e.all_day {
+        let last = (e.end - Duration::days(1)).date();
+        return if last <= e.start.date() { "toute la journée".into() } else { format!("jusqu'au {}", day_long(last).to_lowercase()) };
+    }
+    if e.end.date() == e.start.date() { format!("{} – {}", hm(e.start), hm(e.end)) } else { format!("{} → {} {}", hm(e.start), day_long(e.end.date()).to_lowercase(), hm(e.end)) }
+}
+
+/// Le texte avec ce qui a été compris en couleur.
+fn highlighted(ui: &egui::Ui, text: &str, p: &Parsed, font: egui::FontId) -> egui::text::LayoutJob {
+    let c = pal(ui);
+    let mut job = egui::text::LayoutJob::default();
+    let on = |i: usize| p.spans.iter().any(|s| s.contains(&i));
+    let chars: Vec<(usize, char)> = text.chars().enumerate().collect();
+    for run in chars.chunk_by(|a, b| on(a.0) == on(b.0)) {
+        let lit = on(run[0].0);
+        let mut f = egui::TextFormat::simple(font.clone(), if lit { c.accent } else { c.text });
+        if lit { f.background = c.accent_soft; }
+        job.append(&run.iter().map(|x| x.1).collect::<String>(), 0.0, f);
+    }
+    job
+}
+
 /// Formulaire d'un rendez-vous.
 struct Editor {
     /// Évènement modifié (None : nouveau).
@@ -69,6 +98,11 @@ struct Editor {
     repeat: Option<Freq>,
     /// Règle d'origine gardée telle quelle si l'on ne change pas la répétition.
     keep_rule: Option<String>,
+    /// Premier jour pour lequel cette règle a été écrite (autre jour choisi : règle simple refaite).
+    rule_day: NaiveDate,
+    /// D'où l'on part, et comment (« car », « bike », « foot ») : le téléphone calcule le temps de trajet.
+    departure: String,
+    travel_mode: String,
     reminders: Vec<i32>,
     error: Option<String>,
     ask_delete: bool,
@@ -84,8 +118,44 @@ impl Editor {
         Editor {
             original: None, on_phone: false, calendar: cal, title: String::new(), location: String::new(), notes: String::new(), all_day: false,
             date: day, last_day: day, start: "9:00".into(), end: format!("{}:{:02}", end.hour(), end.minute()), repeat: None, keep_rule: None,
+            rule_day: day, departure: String::new(), travel_mode: String::new(),
             reminders: snap.default_reminders.clone(), error: None, ask_delete: false,
         }
+    }
+
+    /// Formulaire rempli par une phrase (`day` : jour pris si elle n'en donne pas).
+    fn from_phrase(snap: &Snapshot, day: NaiveDate, p: &Parsed) -> Editor {
+        let mut ed = Editor::new(snap, day);
+        ed.fill(snap, day, p);
+        ed
+    }
+
+    fn fill(&mut self, snap: &Snapshot, day: NaiveDate, p: &Parsed) {
+        let today = Local::now().date_naive();
+        // « de 8h à 10h » sans jour, avec un autre jour choisi dans le mois : c'est ce jour-là
+        let p = &if p.day_guessed && day != today { Parsed { date: None, ..p.clone() } } else { p.clone() };
+        let (start, end) = p.range(day, snap.default_duration.clamp(5, 24 * 60));
+        self.title = p.title.clone();
+        self.all_day = p.time.is_none();
+        self.date = start.date();
+        self.last_day = if self.all_day { (end - Duration::days(1)).date() } else { end.date() }.max(self.date);
+        if !self.all_day {
+            self.start = format!("{}:{:02}", start.hour(), start.minute());
+            self.end = format!("{}:{:02}", end.hour(), end.minute());
+        }
+        if let Some(r) = &p.rrule {
+            self.repeat = Some(r.freq);
+            self.keep_rule = Some(r.format());
+            self.rule_day = self.date;
+        }
+        if !p.location.is_empty() { self.location = p.location.clone(); }
+        if !p.departure.is_empty() { self.departure = p.departure.clone(); }
+        if !p.travel_mode.is_empty() { self.travel_mode = p.travel_mode.clone(); }
+        self.reminders = match p.reminder_min {
+            Some(m) => vec![m],
+            None if self.all_day => snap.default_reminder_all_day.into_iter().collect(),
+            None => snap.default_reminders.clone(),
+        };
     }
 
     fn edit(e: &Event, on_phone: bool) -> Editor {
@@ -95,7 +165,8 @@ impl Editor {
             original: Some(e.clone()), on_phone, calendar: e.calendar, title: e.title.clone(), location: e.location.clone(), notes: e.notes.clone(),
             all_day: e.all_day, date: e.start.date(), last_day: last.max(e.start.date()),
             start: format!("{}:{:02}", e.start.hour(), e.start.minute()), end: format!("{}:{:02}", e.end.hour(), e.end.minute()),
-            repeat: rule.as_ref().map(|r| r.freq), keep_rule: rule.map(|_| e.rrule.clone()), reminders: e.reminders.clone(), error: None, ask_delete: false,
+            repeat: rule.as_ref().map(|r| r.freq), keep_rule: rule.map(|_| e.rrule.clone()),
+            rule_day: e.start.date(), departure: e.departure.clone(), travel_mode: e.travel_mode.clone(), reminders: e.reminders.clone(), error: None, ask_delete: false,
         }
     }
 
@@ -135,7 +206,7 @@ impl Editor {
         });
         let original_freq = self.keep_rule.as_deref().and_then(calendar::Rrule::parse).map(|r| r.freq);
         let rrule = match (&self.keep_rule, self.repeat) {
-            (Some(r), f) if f == original_freq && self.original.as_ref().is_some_and(|o| o.start.date() == self.date) => r.clone(),
+            (Some(r), f) if f == original_freq && self.rule_day == self.date => r.clone(),
             (_, f) => calendar::simple_rule(f, self.date),
         };
         let mut reminders = self.reminders.clone();
@@ -143,7 +214,7 @@ impl Editor {
         reminders.dedup();
         Ok(Event {
             calendar: self.calendar, title: self.title.trim().into(), location: self.location.trim().into(), notes: self.notes.trim().into(),
-            all_day: self.all_day, start, end, rrule, reminders, ..base
+            all_day: self.all_day, start, end, rrule, reminders, departure: self.departure.trim().into(), travel_mode: self.travel_mode.clone(), ..base
         })
     }
 }
@@ -163,6 +234,28 @@ pub struct CalendarPage {
     selected: NaiveDate,
     editor: Option<Editor>,
     message: Option<String>,
+    /// Rendez-vous écrit en une phrase, et ce qui en a été compris (relu quand le texte ou la minute change).
+    phrase: String,
+    understood: Understood,
+}
+
+/// Dernière phrase lue : l'analyse ne tourne que si le texte ou la minute a changé.
+#[derive(Default)]
+struct Understood {
+    key: (String, i64),
+    parsed: Parsed,
+}
+
+impl Understood {
+    fn read(&mut self, text: &str) -> Parsed {
+        let now = Local::now().naive_local();
+        let minute = now.and_utc().timestamp() / 60;
+        if self.key.0 != text || self.key.1 != minute {
+            self.parsed = phrase::parse(text, now);
+            self.key = (text.to_string(), minute);
+        }
+        self.parsed.clone()
+    }
 }
 
 impl Default for CalendarPage {
@@ -171,6 +264,7 @@ impl Default for CalendarPage {
         CalendarPage {
             password: String::new(), remember: true, data: None, loading: None, session_password: None, last_check: None,
             month: today.with_day(1).unwrap(), selected: today, editor: None, message: None,
+            phrase: std::env::var("ENTREPOT_PHRASE_ESSAI").ok().filter(|_| cfg!(debug_assertions)).unwrap_or_default(), understood: Understood::default(),
         }
     }
 }
@@ -321,6 +415,11 @@ impl CalendarPage {
         }
         ui.add_space(10.0);
 
+        if snap.calendars.iter().any(|c| c.can_edit()) {
+            self.phrase_card(ui, snap);
+            ui.add_space(12.0);
+        }
+
         // Barre : mois, navigation, nouveau
         ui.horizontal(|ui| {
             if ui.add(egui::Button::new("‹").min_size(Vec2::new(32.0, 30.0))).on_hover_text("Mois précédent").clicked() {
@@ -426,6 +525,67 @@ impl CalendarPage {
         self.editor_window(ui.ctx(), snap);
     }
 
+    /// « Dentiste de Lyon à Paris mardi de 8h à 10h » : compris au fil de la frappe, ajouté avec Entrée.
+    fn phrase_card(&mut self, ui: &mut egui::Ui, snap: &Snapshot) {
+        let p = pal(ui);
+        let mut add = false;
+        let mut more = false;
+        card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let font = egui::FontId::proportional(16.0);
+            let understood = &mut self.understood;
+            let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, _wrap: f32| {
+                let parsed = understood.read(buf.as_str());
+                let mut job = highlighted(ui, buf.as_str(), &parsed, egui::FontId::proportional(16.0));
+                job.wrap.max_width = f32::INFINITY;
+                ui.fonts_mut(|f| f.layout_job(job))
+            };
+            let field = ui.add(egui::TextEdit::singleline(&mut self.phrase).font(font).background_color(p.track).margin(egui::Margin::symmetric(10, 8)).desired_width(f32::INFINITY)
+                .hint_text("Écrivez le rendez-vous : Dentiste de Lyon à Paris mardi de 8h à 10h").layouter(&mut layouter));
+            if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { add = true; }
+            if field.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) { self.phrase.clear(); }
+            if self.phrase.trim().is_empty() { return; }
+            let parsed = self.understood.read(&self.phrase);
+            let ed = Editor::from_phrase(snap, self.selected, &parsed);
+            ui.add_space(4.0);
+            match ed.build() {
+                Ok(e) => {
+                    ui.label(RichText::new(&e.title).size(15.0).semibold());
+                    ui.label(format!("{} · {}", day_long(e.start.date()), when_label(&e)));
+                    let mut trip = vec![];
+                    if !e.location.is_empty() { trip.push(format!("Lieu : {}", e.location)); }
+                    if !e.departure.is_empty() { trip.push(format!("Départ : {}", e.departure)); }
+                    if !e.travel_mode.is_empty() { trip.push(cap(mode_label(&e.travel_mode))); }
+                    if !trip.is_empty() { ui.label(trip.join(" · ")); }
+                    if let Some(r) = calendar::Rrule::parse(&e.rrule) { ui.label(format!("Répétition : {}", r.describe())); }
+                    if let Some(m) = parsed.reminder_min { ui.label(format!("Rappel : {}", reminder_label(m))); }
+                }
+                Err(_) if parsed.title.is_empty() => { ui.label(RichText::new("Ajoutez un titre, par exemple « Dentiste ».").color(p.weak)); }
+                Err(m) => { ui.colored_label(p.bad, m); }
+            }
+            for h in &parsed.hints { ui.colored_label(p.warn, h); }
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if look::primary(ui, "Ajouter").clicked() { add = true; }
+                if ui.button("Plus d'options").on_hover_text("Ouvre le formulaire déjà rempli : calendrier, rappels, notes…").clicked() { more = true; }
+                if ui.button("Effacer").clicked() { self.phrase.clear(); }
+            });
+        });
+        if !(add || more) || self.phrase.trim().is_empty() { return; }
+        let ed = Editor::from_phrase(snap, self.selected, &self.understood.read(&self.phrase));
+        if more {
+            self.editor = Some(ed);
+            self.phrase.clear();
+        } else if let Ok(e) = ed.build() {
+            let day = e.start.date();
+            self.message = Some(format!("« {} » ajouté : {} · {}. Il partira au téléphone à son prochain passage.", e.title, day_long(day), when_label(&e)));
+            calendar::save_event(e);
+            self.selected = day;
+            self.month = day.with_day(1).unwrap();
+            self.phrase.clear();
+        }
+    }
+
     fn day_panel(&mut self, ui: &mut egui::Ui, snap: &Snapshot, days: &std::collections::BTreeMap<NaiveDate, Vec<Occ>>, waiting: &std::collections::HashSet<String>) {
         let p = pal(ui);
         let list = match days.get(&self.selected) {
@@ -461,6 +621,10 @@ impl CalendarPage {
                         ui.label(RichText::new(sub.join(" · ")).size(12.0).color(p.weak));
                         if !o.event.location.is_empty() {
                             ui.label(RichText::new(format!("Lieu : {}", o.event.location)).size(12.0).color(p.weak));
+                        }
+                        if !o.event.departure.is_empty() || !o.event.travel_mode.is_empty() {
+                            let from = if o.event.departure.is_empty() { "Trajet".into() } else { format!("Départ : {}", o.event.departure) };
+                            ui.label(RichText::new(format!("{from} {}", mode_label(&o.event.travel_mode)).trim().to_string()).size(12.0).color(p.weak));
                         }
                         if let Some(r) = calendar::Rrule::parse(&o.event.rrule) {
                             ui.label(RichText::new(format!("Répétition : {}", r.describe())).size(12.0).color(p.weak));
@@ -533,6 +697,17 @@ impl CalendarPage {
             if ed.original.is_none() && ed.title.is_empty() {
                 t.request_focus();
             }
+            // Une phrase écrite dans le titre : proposée, jamais appliquée d'office
+            if ed.original.is_none() {
+                let parsed = self.understood.read(&ed.title);
+                if parsed.understood() && !parsed.title.is_empty()
+                    && let Ok(e) = Editor::from_phrase(snap, ed.date, &parsed).build() {
+                        let place = if e.location.is_empty() { String::new() } else { format!(" · {}", e.location) };
+                        if ui.button(RichText::new(format!("Remplir : {} · {}{place}", day_long(e.start.date()), when_label(&e))).color(p.accent)).clicked() {
+                            ed.fill(snap, ed.date, &parsed);
+                        }
+                    }
+            }
             let editable: Vec<&Cal> = snap.calendars.iter().filter(|c| c.can_edit()).collect();
             if editable.len() > 1 {
                 ui.horizontal_wrapped(|ui| {
@@ -586,6 +761,10 @@ impl CalendarPage {
                     }
                 }
             });
+            if ed.rule_day == ed.date
+                && let Some(r) = ed.keep_rule.as_deref().and_then(calendar::Rrule::parse).filter(|r| Some(r.freq) == ed.repeat) {
+                    ui.label(RichText::new(r.describe()).size(12.0).color(p.weak));
+                }
             if !ed.all_day {
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Rappels :");
@@ -598,6 +777,15 @@ impl CalendarPage {
                 });
             }
             ui.add(egui::TextEdit::singleline(&mut ed.location).hint_text("Lieu (adresse, ville…)").desired_width(f32::INFINITY));
+            ui.add(egui::TextEdit::singleline(&mut ed.departure).hint_text("Départ (vide : départ habituel du téléphone)").desired_width(f32::INFINITY));
+            if !ed.location.trim().is_empty() || !ed.departure.trim().is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Trajet :");
+                    for (m, l) in [("", "Comme d'habitude"), ("car", "En voiture"), ("bike", "À vélo"), ("foot", "À pied")] {
+                        if ui.selectable_label(ed.travel_mode == m, l).clicked() { ed.travel_mode = m.into(); }
+                    }
+                });
+            }
             ui.add(egui::TextEdit::multiline(&mut ed.notes).hint_text("Notes").desired_rows(2).desired_width(f32::INFINITY));
             if let Some(e) = &ed.error {
                 ui.colored_label(p.bad, e);
@@ -639,5 +827,58 @@ impl CalendarPage {
         if close || !open {
             self.editor = None;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// La phrase jusqu'à l'évènement envoyé au téléphone.
+    #[test]
+    fn phrase_vers_evenement() {
+        let snap = Snapshot {
+            calendars: vec![Cal { id: 3, name: "Perso".into(), color: 0, kind: "LOCAL".into(), read_only: false, visible: true }],
+            default_calendar: 3, default_duration: 45, default_reminders: vec![30], default_reminder_all_day: Some(-540), ..Default::default()
+        };
+        let today = Local::now().date_naive();
+        let far = today + Duration::days(9);
+        let make = |s: &str, day| Editor::from_phrase(&snap, day, &phrase::parse(s, Local::now().naive_local())).build().unwrap();
+        // Pas de jour écrit : le jour choisi dans le mois
+        let e = make("Dentiste de Lyon à Paris de 8h à 10h en voiture", far);
+        assert_eq!((e.title.as_str(), e.departure.as_str(), e.location.as_str(), e.travel_mode.as_str()), ("Dentiste", "Lyon", "Paris", "car"));
+        assert_eq!((e.start, e.end, e.calendar), (far.and_hms_opt(8, 0, 0).unwrap(), far.and_hms_opt(10, 0, 0).unwrap(), 3));
+        let e = make("Dentiste demain 9h", far);
+        assert_eq!((e.start.date(), (e.end - e.start).num_minutes(), e.reminders), (today + Duration::days(1), 45, vec![30]));
+        let e = make("Kiné un mardi sur deux à 18h", far);
+        assert_eq!(e.rrule, "FREQ=WEEKLY;INTERVAL=2;BYDAY=TU");
+        let e = make("Garde de 22h à 6h", far);
+        assert_eq!((e.end - e.start).num_hours(), 8);
+        let e = make("Anniversaire de Paul", far);
+        assert_eq!((e.all_day, e.start.date(), (e.end - e.start).num_days(), e.reminders), (true, far, 1, vec![-540]));
+        // Départ effacé : écrit vide, pour que le téléphone l'efface aussi
+        assert_eq!(serde_json::to_value(make("Dentiste demain 9h", far)).unwrap()["departure"], "");
+    }
+
+    /// Comme au clavier : cliquer dans le champ, écrire, Entrée. Le rendez-vous est enregistré et le champ vidé.
+    #[test]
+    fn ecrire_puis_entree() {
+        let _seul = calendar::TEST_LOCK.lock().unwrap();
+        let snap = Snapshot { calendars: vec![Cal { id: 3, name: "Perso".into(), color: 0, kind: "LOCAL".into(), read_only: false, visible: true }], ..Default::default() };
+        let ctx = egui::Context::default();
+        look::install(&ctx);
+        let mut page = CalendarPage::default();
+        let pos = egui::pos2(200.0, 40.0);
+        let click = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        let key = |k| egui::Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+        for events in [vec![], vec![egui::Event::PointerMoved(pos)], vec![click(true)], vec![click(false)], vec![egui::Event::Text("Garage de Lyon à Paris de 8h à 10h".into())], vec![key(egui::Key::Enter)], vec![]] {
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(900.0, 600.0))), events, ..Default::default() };
+            ctx.run_ui(input, |ui| page.phrase_card(ui, &snap)).textures_delta.clear();
+        }
+        let saved = calendar::with_pending(|p| p.ops.iter().filter_map(|o| o.event.clone()).find(|e| e.title == "Garage"));
+        calendar::with_pending(|p| p.ops.retain(|o| o.event.as_ref().is_none_or(|e| e.title != "Garage")));
+        let e = saved.expect("enregistré");
+        assert_eq!((e.departure.as_str(), e.location.as_str(), hm(e.start).as_str(), hm(e.end).as_str()), ("Lyon", "Paris", "8h", "10h"));
+        assert!(page.phrase.is_empty() && page.message.is_some_and(|m| m.contains("Garage")));
     }
 }

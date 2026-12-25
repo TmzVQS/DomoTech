@@ -39,6 +39,7 @@ sha2 = "0.11.3"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "fs", "io-util", "sync", "time"] }
 ureq = "3.5.2"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+fancy-regex = "0.22.0"
 
 [dev-dependencies]
 http-body-util = "0.1.5"

@@ -474,9 +474,15 @@ une simple mise à jour).
   l'accueil (une fois par minute au plus) et quand Calendrimoi le prévient (`SAUVEGARDE_PRETE`, aussi à son ouverture).
   Calendrimoi applique les ops d'id > dernier appliqué (la version la plus récente gagne, `updated`), puis sa
   sauvegarde porte `"ordinateurs": {pc: dernier id}` : l'ordinateur oublie alors ces ops.
+- **Rendez-vous en une phrase (1.2.0)** : `bureau/src/phrase.rs` = même logique que `QuickParse.kt` + `Villes.kt` de
+  Calendrimoi, **à garder identiques** (mêmes phrases d'essai dans `phrase.rs` et `PlaceParseTest.kt`). « de X à Y » n'est
+  un trajet que si X est une ville connue (`bureau/assets/villes.txt`), a la forme d'un nom de lieu, ou si la phrase a un
+  mot de voyage (« Train ») : sinon « Anniversaire de Paul à Nice » partirait de Paul. Sans jour écrit : le jour choisi.
 - Ordinateur : nom DomoTech, fichiers `DomoTech-Mac.zip`, `DomoTech.exe`, `DomoTech-x86_64.AppImage`. La mise à jour
   se télécharge et s'installe (AppImage remplacée, .exe renommé puis remplacé, .app remplacée dans son dossier),
   puis l'appli se relance ; le lancement automatique est repointé à chaque démarrage.
+  Mac : la commande qui relance l'appli doit rester dans **son propre groupe** (`process_group(0)`). Lancée par macOS à
+  l'ouverture de session, l'appli voit tout son groupe arrêté dès qu'elle se ferme (relance tuée jusqu'à la 1.1.2).
 
 
 ## MeloDyx sur iPhone (2026-12-07)
