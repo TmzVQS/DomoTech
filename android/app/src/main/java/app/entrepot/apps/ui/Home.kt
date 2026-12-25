@@ -53,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,7 +82,7 @@ fun AppsScreen(vm: MainViewModel, onSettings: () -> Unit) {
     val lastCheck by vm.prefs.lastCheck.collectAsStateWithLifecycle()
     val owners by vm.prefs.owners.collectAsStateWithLifecycle()
     val owner = owners.joinToString(", ").ifBlank { "personne" }
-    var detail by remember { mutableStateOf<String?>(null) }
+    var detail by rememberSaveable { mutableStateOf<String?>(null) }
     // Autorisation d'installer : relue à chaque retour dans l'appli (on revient des réglages d'Android)
     var canInstall by remember { mutableStateOf(vm.canInstall()) }
     LifecycleResumeEffect(Unit) { canInstall = vm.canInstall(); onPauseOrDispose {} }
@@ -286,19 +287,26 @@ fun TaskLine(vm: MainViewModel, row: Row, start: androidx.compose.ui.unit.Dp = 6
             Text("Téléchargement : ${formatBytes(t.done)} sur ${formatBytes(t.total)}", fontSize = 12.sp, lineHeight = 16.sp, color = c.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp))
         }
-        is Installer.Task.Installing -> Row(Modifier.padding(start = start, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Installation…", fontSize = 13.sp, lineHeight = 17.sp, color = c.primary, modifier = Modifier.weight(1f))
+        is Installer.Task.Installing -> TaskAsk("Installation…", start) {
             if (t.confirmable) TextButton(onClick = { vm.showConfirmation(row) }) { Text("Afficher la confirmation") }
         }
         Installer.Task.ReadyToInstall -> Text("Téléchargée · installation juste après celle en cours", fontSize = 13.sp, lineHeight = 17.sp, color = c.onSurfaceVariant,
             modifier = Modifier.padding(start = start, top = 6.dp))
-        Installer.Task.WaitingConfirmation -> Row(Modifier.padding(start = start, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Android attend ta confirmation", fontSize = 13.sp, lineHeight = 17.sp, color = c.primary, modifier = Modifier.weight(1f))
+        Installer.Task.WaitingConfirmation -> TaskAsk("Android attend ta confirmation", start) {
             TextButton(onClick = { vm.showConfirmation(row) }) { Text("Confirmer") }
         }
         null -> {}
     }
 }
+
+/** Texte et bouton d'une installation : côte à côte, ou l'un sous l'autre si la place manque (gros texte, petit écran). */
+@Composable
+private fun TaskAsk(text: String, start: androidx.compose.ui.unit.Dp, button: @Composable () -> Unit) =
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(start = start, top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.padding(end = 8.dp), fontSize = 13.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.primary)
+        button()
+    }
 
 /** « à l'instant », « il y a 5 min », « il y a 2 h », « hier »… */
 fun ago(t: Long, now: Long): String {

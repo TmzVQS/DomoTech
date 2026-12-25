@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fond de la fenêtre pendant l'ouverture : celui de l'appli, pour ne pas clignoter -->
+    <style name="Domo" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F2F2F7</item>
+    </style>
+</resources>

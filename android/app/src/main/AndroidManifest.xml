@@ -43,7 +43,7 @@
         android:roundIcon="@drawable/ic_launcher"
         android:label="DomoTech"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Domo">
 
         <activity
             android:name=".MainActivity"

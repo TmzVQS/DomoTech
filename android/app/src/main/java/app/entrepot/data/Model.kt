@@ -12,7 +12,7 @@ enum class Source(val id: String, val label: String, val example: String, val wh
         Regex("""^Moni-sport-.*\.monivie$""", RegexOption.IGNORE_CASE)),
     MELODYX("melodyx", "MeloDyx", "MeloDyx-auto-2026-12-01.json", "MeloDyx › Réglages › Sauvegarde automatique",
         Regex("""^MeloDyx-.*\.json$""", RegexOption.IGNORE_CASE)),
-    NUTRIFOOD("nutrifood", "NutriFood", "Nutrifood-2026-12-03.json", "NutriFood › Plus › Sauvegarde",
+    NUTRIFOOD("nutrifood", "NutriFood", "Nutrifood-2026-12-03.json", "NutriFood › Profil › Sauvegarde",
         Regex("""^Nutrifood-.*\.json$""", RegexOption.IGNORE_CASE)),
     MEDIFICHE("medifiche", "Medifiche", "Medifiche-2026-12-07_09h30.medifiche", "Medifiche › Réglages › Sauvegarde",
         Regex("""^Medifiche-.*\.medifiche$""", RegexOption.IGNORE_CASE)),

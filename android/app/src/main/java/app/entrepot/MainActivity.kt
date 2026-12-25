@@ -157,7 +157,7 @@ private fun Root(app: EntrepotApp) {
                                             place.tab == Tab.APPS -> AppsScreen(appsVm, onSettings = { open("reglages-applis") })
                                             place.tab == Tab.STATS -> StatsScreen(app, statsNav)
                                             place.tab == Tab.PHOTOS -> PhotosScreen(app, onSettings = { open("reglages") })
-                                            computer == null || !app.store.onboarded -> Onboarding(app) {}
+                                            computer == null || !app.store.onboarded -> Onboarding(app, onSettings = { open("reglages") }) {}
                                             else -> HomeScreen(app, onSettings = { open("reglages") }, onJournal = { open("journal") })
                                         }
                                     }

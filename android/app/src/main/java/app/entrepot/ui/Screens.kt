@@ -259,7 +259,7 @@ private fun shortDetail(s: ComputerState): String? = when (s) {
 // ---------------------------------------------------------------------- Premier lancement
 
 @Composable
-fun Onboarding(app: EntrepotApp, onDone: () -> Unit) {
+fun Onboarding(app: EntrepotApp, onSettings: () -> Unit, onDone: () -> Unit) {
     val store = app.store
     val ctx = LocalContext.current
     val c = MaterialTheme.colorScheme
@@ -298,8 +298,9 @@ fun Onboarding(app: EntrepotApp, onDone: () -> Unit) {
     val scanner = rememberScanner { accept(it) }
     val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { finish(app, onDone) }
 
-    TitledScroll("DomoTech") {
-        Text("Les sauvegardes de Moni-vie, Moni-sport, MeloDyx et NutriFood partent toutes seules vers ton ordinateur, par le Wi-Fi de la maison.",
+    // Réglages dès maintenant : apparence, mises à jour de DomoTech et à propos ne demandent pas d'ordinateur
+    TitledScroll("DomoTech", actions = { IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, "Réglages") } }) {
+        Text("Les sauvegardes de Moni-vie, Moni-sport, MeloDyx, NutriFood, Medifiche et Calendrimoi partent toutes seules vers ton ordinateur, par le Wi-Fi de la maison.",
             color = c.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 16.dp))
         Card {
             StepTitle(1, "Jumeler l'ordinateur", done = step > 1)
