@@ -58,7 +58,7 @@ et elles n'ont pas à connaître Entrepôt.
 | Moni-vie | choisi dans Réglages › Sauvegarde | `Moni-vie-AAAA-MM-JJ_HHhMM.monivie` (garde 7) | 1×/jour après une synchro | **Oui** : `MONIVIE1` + PBKDF2-SHA256 (210 000 it.) → AES-256-GCM, dans un zip `info.json` + `prefs.json` + `monivie.db` (SQLite) |
 | Moni-sport | choisi dans Réglages › Sauvegarde | `Moni-sport-AAAA-MM-JJ_HHhMM.monivie` (garde 7) | comme Moni-vie | **Oui**, même format que Moni-vie (`"edition": "sport"` dans `info.json`), son propre mot de passe ; reconnu à son **nom** (même en-tête `MONIVIE1`) |
 | MeloDyx | choisi dans Réglages (sauvegarde auto) | `MeloDyx-auto-AAAA-MM-JJ.json` (garde 4) | **1×/semaine**, à l'ouverture de l'appli | **Non** : JSON en clair (`format: "melodyx-backup"`) |
-| NutriFood | choisi dans Plus › Sauvegarde (sauvegarde automatique, depuis la 1.1.2) | `Nutrifood-AAAA-MM-JJ.json` (garde 14, celle du jour est remplacée) | **1×/jour** (WorkManager) + à la main | **Non** : JSON en clair (`"type": "nutrifood-sauvegarde"`, `version: 1`) |
+| NutriFood | choisi dans Profil › Sauvegarde (sauvegarde automatique, depuis la 1.1.2) | `Nutrifood-AAAA-MM-JJ.json` (garde 14, celle du jour est remplacée) | **1×/jour** (WorkManager) + à la main | **Non** : JSON en clair (`"type": "nutrifood-sauvegarde"`, `version: 1`) |
 
 Remarques :
 - Le téléphone ne garde que les 7 ou 4 dernières sauvegardes. **L'ordinateur
