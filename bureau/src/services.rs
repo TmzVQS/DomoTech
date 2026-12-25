@@ -72,6 +72,14 @@ pub fn mac_addr() -> Option<String> {
 /// Ouvre le port d'écoute : celui enregistré, sinon le suivant libre.
 pub fn bind(port: u16) -> std::io::Result<std::net::TcpListener> {
     let mut last = None;
+    // Ancienne copie de DomoTech en train de se fermer (mise à jour) : attendre un peu plutôt que changer de port
+    for _ in 0..10 {
+        match std::net::TcpListener::bind(("0.0.0.0", port)) {
+            Ok(l) => return Ok(l),
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => std::thread::sleep(std::time::Duration::from_millis(250)),
+            Err(_) => break,
+        }
+    }
     for p in std::iter::once(port).chain(DEFAULT_PORT..DEFAULT_PORT + 20) {
         match std::net::TcpListener::bind(("0.0.0.0", p)) {
             Ok(l) => return Ok(l),

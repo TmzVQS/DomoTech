@@ -57,9 +57,9 @@ fn main() -> eframe::Result {
     let wake = ctx.wake.clone();
     let running = services::start(&runtime, &identity, ctx, shared.clone());
     if running.port != identity.port {
+        shared.log(format!("Port {} déjà pris : DomoTech écoute sur le port {}", identity.port, running.port));
         identity.port = running.port;
         let _ = identity.save(&config);
-        shared.log(format!("Port {} déjà pris : DomoTech écoute sur le port {}", identity.port, running.port));
     }
     let watcher = services::watch_inbox(store.clone(), shared.clone());
     services::keep_awake_after_wake(wake.clone(), shared.clone());

@@ -498,7 +498,7 @@ fun SettingsScreen(app: EntrepotApp, section: String?, onOpen: (String) -> Unit,
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(pc.name, fontWeight = FontWeight.SemiBold)
-                            Small("Adresse ${Addresses.usable(listOf(store.lastIp(fp), pc.ip, pc.host)).firstOrNull() ?: pc.host}, port ${pc.port}")
+                            Small("Adresse ${Addresses.usable(listOf(store.lastIp(fp), pc.ip, pc.host)).firstOrNull() ?: pc.host}, port ${store.lastPort(fp) ?: pc.port}")
                             Small("Empreinte de sécurité ${fp.take(16)}…")
                             store.wake(fp)?.let { Small("Se réveille chaque nuit à ${hour(it)} pour recevoir") }
                         }

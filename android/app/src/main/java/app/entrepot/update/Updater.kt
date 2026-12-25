@@ -76,7 +76,7 @@ class Updater(private val context: Context) {
             ).execute().use { r ->
                 // Pas encore de version publiée : rien à installer
                 if (r.code == 404) null
-                else if (!r.isSuccessful) error("HTTP ${r.code}")
+                else if (!r.isSuccessful) error(httpText(r.code))
                 else JSONObject(r.body.string())
             } ?: return@withContext run { _state.value = State.UpToDate }
             val version = json.getString("tag_name").removePrefix("v")
@@ -108,7 +108,7 @@ class Updater(private val context: Context) {
                 .header("User-Agent", Http.userAgent)
                 .header("Accept", "application/vnd.github+json")
                 .build()
-        ).execute().use { r -> if (!r.isSuccessful) error("HTTP ${r.code}"); r.body.string() }
+        ).execute().use { r -> if (!r.isSuccessful) error(httpText(r.code)); r.body.string() }
         return changelog(org.json.JSONArray(body), current)
     }
 
@@ -153,7 +153,7 @@ class Updater(private val context: Context) {
             file.delete()
             Http.client.newCall(Request.Builder().url(release.apkUrl).header("User-Agent", Http.userAgent).build())
                 .execute().use { r ->
-                    if (!r.isSuccessful) error("HTTP ${r.code}")
+                    if (!r.isSuccessful) error(httpText(r.code))
                     val total = r.body.contentLength().takeIf { it > 0 } ?: release.sizeBytes
                     r.body.byteStream().use { input ->
                         part.outputStream().use { out ->
@@ -319,4 +319,11 @@ internal fun friendly(t: Throwable): String = when (t) {
         "Pas d'accès à Internet. Vérifie ta connexion, ou l'autorisation « Réseau » de DomoTech dans les réglages d'Android."
     is java.net.SocketTimeoutException -> "La connexion est trop lente ou a été coupée. Réessaie un peu plus tard."
     else -> t.message ?: t.javaClass.simpleName
+}
+
+/** Refus de GitHub expliqué en clair, plutôt qu'un code. */
+internal fun httpText(code: Int): String = when (code) {
+    403, 429 -> "Trop de vérifications en peu de temps : GitHub demande d'attendre environ une heure."
+    404 -> "Aucune version trouvée sur GitHub pour l'instant."
+    else -> "GitHub ne répond pas correctement (code $code). À réessayer un peu plus tard."
 }

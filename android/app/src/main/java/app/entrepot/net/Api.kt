@@ -86,7 +86,7 @@ object Addresses {
     }
 }
 
-class Api(private val computer: Computer, private val knownIp: () -> String?) {
+class Api(private val computer: Computer, private val knownPort: () -> Int? = { null }, private val knownIp: () -> String?) {
     private val http = Pinning.client(computer.fingerprint)
     /** Adresse qui a répondu en dernier. */
     var workingIp: String? = null
@@ -99,7 +99,7 @@ class Api(private val computer: Computer, private val knownIp: () -> String?) {
 
     private fun url(host: String, path: String): String {
         val h = if (host.contains(':')) "[$host]" else host
-        return "https://$h:${computer.port}$path"
+        return "https://$h:${knownPort() ?: computer.port}$path"
     }
 
     private fun request(host: String, path: String) = Request.Builder().url(url(host, path)).header("Authorization", "Bearer ${computer.token}")

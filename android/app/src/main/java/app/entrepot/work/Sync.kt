@@ -135,12 +135,14 @@ class Sync(private val context: Context) {
 
     /** Une seule connexion sécurisée par ordinateur, réutilisée (la refaire à chaque vérification coûte cher). */
     private val apis = java.util.concurrent.ConcurrentHashMap<Computer, Api>()
-    private fun api(c: Computer) = apis.getOrPut(c) { Api(c) { store.lastIp(c.fingerprint) } }
+    private fun api(c: Computer) = apis.getOrPut(c) { Api(c, { store.lastPort(c.fingerprint) }) { store.lastIp(c.fingerprint) } }
 
     /** Retrouve un ordinateur par Bonjour (son IP a pu changer). True s'il est annoncé sur le réseau. */
     private suspend fun discover(c: Computer): Boolean {
         val found = Discovery.find(context, c.fingerprint) ?: return false
         found.ip?.let { store.setLastIp(c.fingerprint, it) }
+        // Le port aussi peut changer (déjà pris au démarrage de l'ordinateur)
+        store.setLastPort(c.fingerprint, found.port)
         api(c).forgetIp()
         return true
     }

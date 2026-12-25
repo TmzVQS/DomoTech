@@ -59,6 +59,8 @@ class Store(private val context: Context) {
 
     /** Ajoute un ordinateur, ou le met à jour s'il est déjà jumelé (même empreinte : rejumelage). */
     fun addComputer(c: Computer) {
+        // Le QR code qu'on vient de lire donne le bon port
+        sp.edit().remove("port_${c.fingerprint}").apply()
         val list = _computers.value
         val i = list.indexOfFirst { it.fingerprint == c.fingerprint }
         if (i < 0) {
@@ -80,7 +82,7 @@ class Store(private val context: Context) {
     }
 
     fun removeComputer(fp: String) {
-        sp.edit().remove("envoyes_$fp").remove("ip_$fp").remove("contact_$fp").remove("reveil_$fp").remove("auto_$fp").remove("nom_perso_$fp").apply()
+        sp.edit().remove("envoyes_$fp").remove("ip_$fp").remove("port_$fp").remove("contact_$fp").remove("reveil_$fp").remove("auto_$fp").remove("nom_perso_$fp").apply()
         PhotoLibrary.forget(context, fp)
         writeComputers(_computers.value.filter { it.fingerprint != fp })
     }
@@ -88,6 +90,10 @@ class Store(private val context: Context) {
     /** Adresse IP trouvée par Bonjour (l'IP du QR code peut changer). */
     fun lastIp(fp: String): String? = sp.getString("ip_$fp", null)
     fun setLastIp(fp: String, ip: String?) = sp.edit().putString("ip_$fp", ip).apply()
+
+    /** Port annoncé par Bonjour (celui du QR code peut changer) ; null : celui du jumelage. */
+    fun lastPort(fp: String): Int? = sp.getInt("port_$fp", 0).takeIf { it in 1..65535 }
+    fun setLastPort(fp: String, port: Int) = sp.edit().putInt("port_$fp", port).apply()
 
     /** Dernière réponse de cet ordinateur. */
     fun lastContact(fp: String): Long = sp.getLong("contact_$fp", 0)
