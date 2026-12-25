@@ -1,55 +1,45 @@
 package app.entrepot
 
-import androidx.lifecycle.repeatOnLifecycle
-import app.entrepot.apps.ui.AppsScreen
-import app.entrepot.apps.ui.AppsSettings
-import app.entrepot.apps.ui.MainViewModel as AppsViewModel
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.material3.Text
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.rounded.Insights
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.CloudSync
-import androidx.compose.material.icons.Icons
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
+import androidx.lifecycle.repeatOnLifecycle
+import app.entrepot.apps.ui.AppsScreen
+import app.entrepot.apps.ui.AppsSettings
+import app.entrepot.apps.ui.MainViewModel as AppsViewModel
 import app.entrepot.data.Computer
-import app.entrepot.ui.DarkColors
-import app.entrepot.ui.HomeScreen
-import app.entrepot.ui.PhotosScreen
-import app.entrepot.ui.LightColors
+import app.entrepot.ui.*
 import app.entrepot.work.SyncWorker
-import app.entrepot.ui.JournalScreen
-import app.entrepot.ui.Onboarding
-import app.entrepot.ui.SettingsScreen
-import app.entrepot.ui.StatsScreen
-import app.entrepot.ui.rememberStatsNav
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); (application as EntrepotApp).updater.onAppVisible() }
@@ -96,57 +86,80 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            val dark = isSystemInDarkTheme()
-            val scheme = if (dark) DarkColors else LightColors
-            MaterialTheme(colorScheme = scheme) {
-                Surface(Modifier.fillMaxSize(), color = scheme.background) {
-                    Box(Modifier.safeDrawingPadding()) {
-                        val revision by app.store.revision.collectAsStateWithLifecycle()
-                        val computer by app.store.computer.collectAsStateWithLifecycle()
-                        var screen by rememberSaveable { mutableStateOf("accueil") }
-                        var tab by rememberSaveable { mutableStateOf("apps") }
-                        val statsNav = rememberStatsNav()
-                        @Suppress("UNUSED_EXPRESSION") revision
-                        BackHandler(enabled = screen != "accueil" || tab != "apps") { if (screen != "accueil") screen = "accueil" else tab = "apps" }
-                        val appsVm: AppsViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
-                        when (screen) {
-                            "reglages" -> SettingsScreen(app, onBack = { screen = "accueil" })
-                            "reglages-applis" -> AppsSettings(appsVm) { screen = "accueil" }
-                            "journal" -> JournalScreen(app, onBack = { screen = "accueil" })
-                            else -> BoxWithConstraints(Modifier.fillMaxSize()) {
-                                val content: @Composable () -> Unit = {
-                                    if (tab == "apps") AppsScreen(appsVm, onSettings = { screen = "reglages-applis" })
-                                    else if (tab == "stats") StatsScreen(app, statsNav)
-                                    else if (tab == "photos") PhotosScreen(app, onSettings = { screen = "reglages" })
-                                    else if (computer == null || !app.store.onboarded) Onboarding(app) { screen = "accueil" }
-                                    else HomeScreen(app, onSettings = { screen = "reglages" }, onJournal = { screen = "journal" })
-                                }
-                                if (maxWidth > maxHeight) {
-                                    // À l'horizontale : onglets sur le côté, toute la hauteur pour le contenu
-                                    Row(Modifier.fillMaxSize()) {
-                                        NavigationRail(containerColor = scheme.surfaceContainer, windowInsets = WindowInsets(0)) {
-                                            NavigationRailItem(selected = tab == "apps", onClick = { tab = "apps" },
-                                                icon = { Icon(Icons.Rounded.Apps, null) }, label = { Text("Apps") })
-                                            NavigationRailItem(selected = tab == "envois", onClick = { tab = "envois" },
-                                                icon = { Icon(Icons.Rounded.CloudSync, null) }, label = { Text("Envois") })
-                                            NavigationRailItem(selected = tab == "photos", onClick = { tab = "photos" },
-                                                icon = { Icon(Icons.Rounded.PhotoLibrary, null) }, label = { Text("Photos") })
-                                            NavigationRailItem(selected = tab == "stats", onClick = { tab = "stats" },
-                                                icon = { Icon(Icons.Rounded.Insights, null) }, label = { Text("Statistiques") })
+            val theme by app.store.theme.collectAsStateWithLifecycle()
+            val dark = when (theme) { "clair" -> false; "sombre" -> true; else -> isSystemInDarkTheme() }
+            LaunchedEffect(dark) {
+                val clear = android.graphics.Color.TRANSPARENT
+                val bars = androidx.activity.SystemBarStyle.auto(clear, clear) { dark }
+                enableEdgeToEdge(bars, bars)
+            }
+            MaterialTheme(colorScheme = if (dark) DarkColors else LightColors, typography = DomoType) { Root(app) }
+        }
+    }
+}
+
+/** Où l'on est : la profondeur (pour le sens du glissement), l'écran ouvert, l'onglet dessous. */
+private class Place(val depth: Int, val screen: String?, val tab: Tab) {
+    val key: String = screen?.let { "s$depth:$it" } ?: "tab:$tab"
+    override fun equals(other: Any?) = other is Place && other.key == key
+    override fun hashCode() = key.hashCode()
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Root(app: EntrepotApp) {
+    val revision by app.store.revision.collectAsStateWithLifecycle()
+    val computer by app.store.computer.collectAsStateWithLifecycle()
+    /** Écrans ouverts par-dessus l'onglet, du plus ancien au plus récent (« reglages/reglages.photos »). */
+    var path by rememberSaveable { mutableStateOf("") }
+    var tabId by rememberSaveable { mutableStateOf(Tab.APPS.id) }
+    val tab = Tab.byId(tabId)
+    val stack = path.split('/').filter { it.isNotEmpty() }
+    val statsNav = rememberStatsNav()
+    @Suppress("UNUSED_EXPRESSION") revision
+    fun open(screen: String) { if (screen !in path.split('/')) path = if (path.isEmpty()) screen else "$path/$screen" }
+    /** Ferme [screen] ; sans effet s'il est déjà en train de partir (deux appuis rapides). */
+    fun close(screen: String) { if (path.substringAfterLast('/') == screen) path = path.substringBeforeLast('/', "") }
+    BackHandler(enabled = stack.isNotEmpty() || tab != Tab.APPS) { if (stack.isNotEmpty()) close(stack.last()) else tabId = Tab.APPS.id }
+    val appsVm: AppsViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val holder = rememberSaveableStateHolder()
+    val c = MaterialTheme.colorScheme
+    val behind = rememberGraphicsLayer()
+    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val typing = WindowInsets.isImeVisible
+    CompositionLocalProvider(LocalContentColor provides c.onBackground) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(c.background).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+            val wide = maxWidth >= 840.dp
+            val root = stack.isEmpty()
+            Row(Modifier.fillMaxSize()) {
+                if (wide) SideTabs(tab) { path = ""; tabId = it.id }
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                    // Un écran ouvert arrive de la droite et repart par là, comme une feuille posée sur l'autre
+                    AnimatedContent(Place(stack.size, stack.lastOrNull(), tab), Modifier.fillMaxSize().then(if (root && !wide) Modifier.glassSource(behind) else Modifier), contentKey = { it.key }, label = "écran", transitionSpec = {
+                        val t = tween<IntOffset>(320, easing = SoftCurve)
+                        when {
+                            targetState.depth > initialState.depth -> (slideInHorizontally(t) { it } togetherWith slideOutHorizontally(t) { -it / 4 }).apply { targetContentZIndex = 1f }
+                            targetState.depth < initialState.depth -> (slideInHorizontally(t) { -it / 4 } togetherWith slideOutHorizontally(t) { it }).apply { targetContentZIndex = -1f }
+                            else -> EnterTransition.None togetherWith ExitTransition.None
+                        }.using(null)
+                    }) { place ->
+                        val s = place.screen
+                        CompositionLocalProvider(LocalBottomPad provides if (s == null && !wide) nav + 88.dp else nav + 24.dp) {
+                            // Grand écran : contenu centré, pas plus large qu'un grand téléphone
+                            Box(Modifier.fillMaxSize().background(c.background), contentAlignment = Alignment.TopCenter) {
+                                Box(Modifier.widthIn(max = 720.dp).fillMaxSize().then(if (s == null) Modifier.statusBarsPadding() else Modifier).imePadding()) {
+                                    // Chaque onglet garde son état (choix, défilement) quand on y revient
+                                    holder.SaveableStateProvider(place.key) {
+                                        when {
+                                            s == "journal" -> JournalScreen(app, onBack = { close(s) })
+                                            s == "reglages-applis" || s == "reglages.applis" -> AppsSettings(appsVm) { close(s) }
+                                            s != null -> SettingsScreen(app, s.substringAfter('.', "").ifEmpty { null }, onOpen = { open("reglages.$it") }, onBack = { close(s) })
+                                            place.tab == Tab.APPS -> AppsScreen(appsVm, onSettings = { open("reglages-applis") })
+                                            place.tab == Tab.STATS -> StatsScreen(app, statsNav)
+                                            place.tab == Tab.PHOTOS -> PhotosScreen(app, onSettings = { open("reglages") })
+                                            computer == null || !app.store.onboarded -> Onboarding(app) {}
+                                            else -> HomeScreen(app, onSettings = { open("reglages") }, onJournal = { open("journal") })
                                         }
-                                        Box(Modifier.weight(1f)) { content() }
-                                    }
-                                } else Column(Modifier.fillMaxSize()) {
-                                    Box(Modifier.weight(1f)) { content() }
-                                    NavigationBar(containerColor = scheme.surfaceContainer, windowInsets = WindowInsets(0)) {
-                                        NavigationBarItem(selected = tab == "apps", onClick = { tab = "apps" },
-                                                icon = { Icon(Icons.Rounded.Apps, null) }, label = { Text("Apps") })
-                                            NavigationBarItem(selected = tab == "envois", onClick = { tab = "envois" },
-                                            icon = { Icon(Icons.Rounded.CloudSync, null) }, label = { Text("Envois") })
-                                        NavigationBarItem(selected = tab == "photos", onClick = { tab = "photos" },
-                                            icon = { Icon(Icons.Rounded.PhotoLibrary, null) }, label = { Text("Photos") })
-                                        NavigationBarItem(selected = tab == "stats", onClick = { tab = "stats" },
-                                            icon = { Icon(Icons.Rounded.Insights, null) }, label = { Text("Statistiques") })
                                     }
                                 }
                             }
@@ -154,6 +167,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            if (root && !wide && !typing) FloatingTabs(tab, behind, Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(nav, 10.dp))) { tabId = it.id }
         }
     }
 }

@@ -117,6 +117,11 @@ class Store(private val context: Context) {
         get() = sp.getLong("envoi_dernier_auto", 0)
         set(v) = sp.edit().putLong("envoi_dernier_auto", v).apply()
 
+    private val _theme = MutableStateFlow(sp.getString("apparence", null) ?: "systeme")
+    /** Apparence choisie : « systeme », « clair » ou « sombre ». */
+    val theme: StateFlow<String> = _theme.asStateFlow()
+    fun setTheme(v: String) { sp.edit().putString("apparence", v).apply(); _theme.value = v }
+
     var onboarded: Boolean
         get() = sp.getBoolean("accueil", false)
         set(v) { sp.edit().putBoolean("accueil", v).apply(); changed() }

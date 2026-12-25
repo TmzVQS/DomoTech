@@ -43,16 +43,20 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -169,139 +173,122 @@ fun PhotosScreen(app: EntrepotApp, onSettings: () -> Unit) {
     val ofKind = remember(list, videos) { list?.filter { it.video == videos }.orEmpty() }
     val shown = remember(ofKind, onlyMissing, places) { if (onlyMissing) ofKind.filter { where(it) == Where.NOT_THERE } else ofKind }
 
-    Column(Modifier.fillMaxSize()) {
-        Bar("Photos") {
-            IconButton(onClick = { refresh++ }, enabled = !checking) { Icon(Icons.Rounded.Refresh, "Actualiser") }
-        }
-        Box(Modifier.fillMaxWidth().height(3.dp)) {
-            if (checking || list == null) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
-        }
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            Spacer(Modifier.height(8.dp))
-            // Photos ou Vidéos (comme le choix de l'appli dans Statistiques)
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(false to "Photos", true to "Vidéos").forEach { (v, label) ->
-                    val on = v == videos
-                    val n = list?.count { it.video == v }
-                    Column(
-                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp))
-                            .background(if (on) c.primaryContainer else c.surfaceContainer)
-                            .border(1.dp, if (on) c.primary.copy(alpha = 0.5f) else c.outlineVariant, RoundedCornerShape(14.dp))
-                            .clickable { videos = v }.padding(vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(if (v) Icons.Rounded.Videocam else Icons.Rounded.Image, null, tint = if (on) c.onPrimaryContainer else c.onSurfaceVariant, modifier = Modifier.size(22.dp))
-                        Text(label + (n?.let { " · $it" } ?: ""), fontSize = 13.5.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (on) c.onPrimaryContainer else c.onSurface)
+    val grid = rememberLazyGridState()
+    val far by remember { androidx.compose.runtime.derivedStateOf { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 130 } }
+    val chosen = list?.filter { it.id in selected }.orEmpty()
+    val sendBar = chosen.isNotEmpty() && target != null
+    val bottom = LocalBottomPad.current
+    val whole: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
+
+    Box(Modifier.fillMaxSize()) {
+        LazyVerticalGrid(
+            GridCells.Adaptive(104.dp), Modifier.fillMaxSize(), state = grid,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottom + if (sendBar) 88.dp else 0.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            item(key = "titre", span = whole) {
+                ScreenTitle("Photos", side = 16.dp) {
+                    IconButton(onClick = { refresh++ }, enabled = !checking) {
+                        if (checking || list == null) CircularProgressIndicator(strokeWidth = 2.5.dp) else Icon(Icons.Rounded.Refresh, "Actualiser")
                     }
                 }
             }
-        }
+            item(key = "choix", span = whole) {
+                Column(Modifier.padding(bottom = 7.dp)) {
+                    Segmented(listOf(false to "Photos", true to "Vidéos").map { (v, label) -> v to label + (list?.count { it.video == v }?.let { " · $it" } ?: "") }, videos) { videos = it }
 
-        // Ce qui manque avant de pouvoir envoyer
-        val blocker: (@Composable () -> Unit)? = when {
-            !canRead -> { { Notice("DomoTech a besoin de voir la galerie pour afficher les photos et les envoyer. Il ne les modifie ni ne les efface jamais.", "Autoriser l'accès aux photos") { ask.launch(PhotoLibrary.permissions()) } } }
-            target == null -> { { Notice("Jumelle d'abord un ordinateur (onglet Envois) : c'est lui qui reçoit les photos.", null) {} } }
-            !hasKey -> { { Notice("Choisis d'abord le mot de passe des photos : elles sont chiffrées sur le téléphone avant de partir, et seul ce mot de passe permet de les voir sur l'ordinateur.", "Choisir le mot de passe") { onSettings() } } }
-            else -> null
-        }
-        if (blocker != null) {
-            Column(Modifier.padding(16.dp)) { blocker() }
-            if (!canRead) return@Column
-        }
-
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            // Ordinateur qui reçoit (s'il y en a plusieurs)
-            if (computers.size > 1) {
-                Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    computers.forEach { co ->
-                        FilterChip(selected = co.fingerprint == target?.fingerprint, onClick = { targetFp = co.fingerprint; there = null },
-                            label = { Text(co.name, maxLines = 1) })
+                    // Ce qui manque avant de pouvoir envoyer
+                    Column(Modifier.padding(top = 12.dp)) {
+                        when {
+                            !canRead -> Notice("DomoTech a besoin de voir la galerie pour afficher les photos et les envoyer. Il ne les modifie ni ne les efface jamais.", "Autoriser l'accès aux photos") { ask.launch(PhotoLibrary.permissions()) }
+                            target == null -> Notice("Jumelle d'abord un ordinateur (onglet Envois) : c'est lui qui reçoit les photos.", null) {}
+                            !hasKey -> Notice("Choisis d'abord le mot de passe des photos : elles sont chiffrées sur le téléphone avant de partir, et seul ce mot de passe permet de les voir sur l'ordinateur.", "Choisir le mot de passe") { onSettings() }
+                        }
+                        if (!canRead || target == null || !hasKey) Spacer(Modifier.height(8.dp))
                     }
-                }
-            }
-            if (target != null && list != null) {
-                val onComputer = ofKind.count { where(it) == Where.THERE }
-                val waiting = ofKind.count { where(it) == Where.QUEUED }
-                Text(
-                    buildString {
-                        append("$onComputer sur ${ofKind.size} sur ${target.name}")
-                        if (waiting > 0) append(" · $waiting en attente d'envoi")
-                        append(if (there == null && !checking) " (d'après le téléphone : ordinateur pas joint)" else "")
-                    },
-                    fontSize = 13.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp),
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                FilterChip(selected = !onlyMissing, onClick = { onlyMissing = false }, label = { Text("Toutes") })
-                FilterChip(selected = onlyMissing, onClick = { onlyMissing = true }, label = { Text("Pas sur l'ordinateur") })
-                Spacer(Modifier.weight(1f))
-                val allShown = selected.isNotEmpty() && shown.all { it.id in selected }
-                if (shown.isNotEmpty()) TextButton(onClick = {
-                    val ids = shown.map { it.id }.toSet()
-                    selected = if (allShown) selected - ids else selected + ids
-                }) { Text(if (allShown) "Aucune" else "Tout") }
-            }
-        }
-
-        Box(Modifier.weight(1f)) {
-            when {
-                list == null -> {}
-                shown.isEmpty() -> Text(
-                    when {
-                        onlyMissing -> "Tout est déjà sur l'ordinateur."
-                        videos -> "Aucune vidéo dans la galerie."
-                        else -> "Aucune photo dans la galerie."
-                    },
-                    color = c.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(32.dp),
-                )
-                else -> LazyVerticalGrid(
-                    GridCells.Adaptive(104.dp), state = rememberLazyGridState(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    items(shown, key = { it.id * 2 + if (it.video) 1 else 0 }) { p ->
-                        val isSel = p.id in selected
-                        Tile(p, isSel, where(p),
-                            onClick = { selected = if (p.id in selected) selected - p.id else selected + p.id },
-                            onLongClick = {
-                                // Appui long : ouvrir dans la galerie du téléphone, pour la voir en grand
-                                runCatching {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(p.uri, if (p.video) "video/*" else "image/*")
-                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                    if (canRead) {
+                        // Ordinateur qui reçoit (s'il y en a plusieurs)
+                        if (computers.size > 1) {
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                computers.forEach { co ->
+                                    FilterChip(selected = co.fingerprint == target?.fingerprint, onClick = { targetFp = co.fingerprint; there = null },
+                                        label = { Text(co.name, maxLines = 1) })
                                 }
-                            })
+                            }
+                        }
+                        if (target != null && list != null) {
+                            val onComputer = ofKind.count { where(it) == Where.THERE }
+                            val waiting = ofKind.count { where(it) == Where.QUEUED }
+                            Small(
+                                buildString {
+                                    append("$onComputer sur ${ofKind.size} sur ${target.name}")
+                                    if (waiting > 0) append(" · $waiting en attente d'envoi")
+                                    append(if (there == null && !checking) " (d'après le téléphone : ordinateur pas joint)" else "")
+                                },
+                                Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 4.dp),
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(selected = !onlyMissing, onClick = { onlyMissing = false }, label = { Text("Toutes") })
+                                FilterChip(selected = onlyMissing, onClick = { onlyMissing = true }, label = { Text("Pas sur l'ordinateur") })
+                            }
+                            val allShown = selected.isNotEmpty() && shown.all { it.id in selected }
+                            if (shown.isNotEmpty()) TextButton(onClick = {
+                                val ids = shown.map { it.id }.toSet()
+                                selected = if (allShown) selected - ids else selected + ids
+                            }) { Text(if (allShown) "Aucune" else "Tout") }
+                        }
+                        if (list != null && shown.isEmpty()) Text(
+                            when {
+                                onlyMissing -> "Tout est déjà sur l'ordinateur."
+                                videos -> "Aucune vidéo dans la galerie."
+                                else -> "Aucune photo dans la galerie."
+                            },
+                            color = c.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(32.dp),
+                        )
+                        else if (list != null) Small("Touche pour choisir · appui long pour voir en grand", Modifier.padding(start = 4.dp, top = 4.dp))
                     }
                 }
+            }
+            if (canRead) items(shown, key = { it.id * 2 + if (it.video) 1 else 0 }) { p ->
+                Tile(p, p.id in selected, where(p),
+                    onClick = { selected = if (p.id in selected) selected - p.id else selected + p.id },
+                    onLongClick = {
+                        // Appui long : ouvrir dans la galerie du téléphone, pour la voir en grand
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(p.uri, if (p.video) "video/*" else "image/*")
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                        }
+                    })
             }
         }
+        MiniBar("Photos", far)
 
-        // Barre d'envoi
-        val chosen = list?.filter { it.id in selected }.orEmpty()
-        if (chosen.isNotEmpty() && target != null) {
-            Surface(color = c.surfaceContainer) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("${chosen.size} choisie${if (chosen.size > 1) "s" else ""}", fontWeight = FontWeight.Medium)
-                        val again = chosen.count { where(it) == Where.THERE }
-                        if (again > 0) Text("dont $again déjà sur l'ordinateur (renvoyée${if (again > 1) "s" else ""})", fontSize = 12.sp, color = c.onSurfaceVariant)
-                    }
-                    TextButton(onClick = { selected = emptySet() }) { Text("Annuler") }
-                    Button(enabled = hasKey, onClick = {
-                        val keys = chosen.map { it.key }
-                        PhotoLibrary.choose(context, target.fingerprint, keys)
-                        SyncWorker.photosNow(context)
-                        queued = queued + keys
-                        selected = emptySet()
-                        Toast.makeText(context, "${keys.size} vers ${target.name} : dès que le téléphone est sur le Wi-Fi, même appli fermée.", Toast.LENGTH_LONG).show()
-                    }, shape = RoundedCornerShape(12.dp)) {
-                        Text(if (chosen.all { where(it) == Where.THERE }) "Renvoyer" else "Envoyer")
-                    }
+        // Barre d'envoi, posée au-dessus des onglets
+        if (canRead && sendBar) {
+            val shape = RoundedCornerShape(30.dp)
+            Row(Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = bottom - 8.dp).widthIn(max = 520.dp).fillMaxWidth()
+                .shadow(14.dp, shape).background(if (isDark()) c.surfaceContainerHigh else c.surfaceContainerLowest, shape)
+                .pointerInput(Unit) { detectTapGestures { } }   // ne laisse pas passer l'appui vers les photos dessous
+                .padding(start = 6.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { selected = emptySet() }) { Icon(Icons.Rounded.Close, "Annuler", tint = c.onSurfaceVariant) }
+                Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                    Text("${chosen.size} choisie${if (chosen.size > 1) "s" else ""}", fontWeight = FontWeight.SemiBold)
+                    val again = chosen.count { where(it) == Where.THERE }
+                    if (again > 0) Small("dont $again déjà sur l'ordinateur (renvoyée${if (again > 1) "s" else ""})")
+                }
+                Button(enabled = hasKey, onClick = {
+                    val keys = chosen.map { it.key }
+                    PhotoLibrary.choose(context, target.fingerprint, keys)
+                    SyncWorker.photosNow(context)
+                    queued = queued + keys
+                    selected = emptySet()
+                    Toast.makeText(context, "${keys.size} vers ${target.name} : dès que le téléphone est sur le Wi-Fi, même appli fermée.", Toast.LENGTH_LONG).show()
+                }) {
+                    Text(if (chosen.all { where(it) == Where.THERE }) "Renvoyer" else "Envoyer")
                 }
             }
-        } else if (list != null && shown.isNotEmpty()) {
-            Text("Touche pour choisir · appui long pour voir en grand", fontSize = 12.sp, color = c.onSurfaceVariant,
-                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp))
         }
     }
 }
@@ -309,8 +296,8 @@ fun PhotosScreen(app: EntrepotApp, onSettings: () -> Unit) {
 @Composable
 private fun Notice(text: String, button: String?, onClick: () -> Unit) {
     Card {
-        Text(text, fontSize = 13.5.sp)
-        if (button != null) OutlinedButton(onClick = onClick, shape = RoundedCornerShape(12.dp), modifier = Modifier.padding(top = 8.dp)) { Text(button) }
+        Text(text, fontSize = 15.sp, lineHeight = 20.sp)
+        if (button != null) OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Text(button) }
     }
 }
 
@@ -325,13 +312,14 @@ private fun Tile(p: Photo, selected: Boolean, where: Where, onClick: () -> Unit,
                 ?.also { Thumbs.cache.put(p.key, it) }
         }
     }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(12.dp)
     Box(
         Modifier.aspectRatio(1f).clip(shape).background(c.surfaceContainerHighest)
             .then(if (selected) Modifier.border(3.dp, c.primary, shape) else Modifier)
+            .semantics { this.selected = selected; contentDescription = (if (p.video) "Vidéo " else "Photo ") + p.name }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
-        bmp?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().then(if (selected) Modifier.padding(3.dp).clip(RoundedCornerShape(6.dp)) else Modifier)) }
+        bmp?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().then(if (selected) Modifier.padding(3.dp).clip(RoundedCornerShape(9.dp)) else Modifier)) }
         if (p.video) Icon(Icons.Rounded.PlayArrow, null, tint = Color.White,
             modifier = Modifier.align(Alignment.Center).size(30.dp).background(Color.Black.copy(alpha = 0.4f), CircleShape).padding(3.dp))
         // État sur l'ordinateur

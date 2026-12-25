@@ -25,20 +25,18 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import app.entrepot.stats.LocalStats
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Button
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -130,7 +128,7 @@ private val APPS = listOf(Source.NUTRIFOOD, Source.MELODYX, Source.MONIVIE, Sour
 // ---------------------------------------------------------------------- écran
 
 @Composable
-fun StatsScreen(app: EntrepotApp, nav: StatsNav = rememberStatsNav(), onBack: (() -> Unit)? = null) {
+fun StatsScreen(app: EntrepotApp, nav: StatsNav = rememberStatsNav()) {
     val c = MaterialTheme.colorScheme
     val cache = remember { StatsCache(app) }
     var sourceId by nav::source
@@ -207,77 +205,53 @@ fun StatsScreen(app: EntrepotApp, nav: StatsNav = rememberStatsNav(), onBack: ((
         loading = false
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Bar("Statistiques", onBack) {
-            IconButton(onClick = { reload++ }, enabled = !loading) { Icon(Icons.Rounded.Refresh, "Actualiser") }
-        }
-        Box(Modifier.fillMaxWidth().height(3.dp)) {
-            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
-        }
-        Column(Modifier.verticalScroll(scroll).padding(horizontal = 16.dp)) {
-            Spacer(Modifier.height(8.dp))
+    TitledScroll("Statistiques", scroll, actions = {
+        IconButton(onClick = { reload++ }, enabled = !loading) { if (loading) CircularProgressIndicator(strokeWidth = 2.5.dp) else Icon(Icons.Rounded.Refresh, "Actualiser") }
+    }) {
             // Appli
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 APPS.forEach { s ->
                     val selected = s == source
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp))
-                            .background(if (selected) c.primaryContainer else c.surfaceContainer)
-                            .border(1.dp, if (selected) c.primary.copy(alpha = 0.5f) else c.outlineVariant, RoundedCornerShape(14.dp))
-                            .clickable { sourceId = s.id }.padding(vertical = 10.dp),
+                        Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(if (selected) c.primaryContainer else c.surfaceContainerLowest)
+                            .selectable(selected, role = androidx.compose.ui.semantics.Role.Tab) { sourceId = s.id }.padding(horizontal = 6.dp, vertical = 11.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Icon(s.icon(), null, tint = if (selected) c.onPrimaryContainer else c.onSurfaceVariant, modifier = Modifier.size(22.dp))
-                        Text(s.label, fontSize = 13.5.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selected) c.onPrimaryContainer else c.onSurface)
+                        IconBadge(s.icon(), s.tint())
+                        Spacer(Modifier.height(6.dp))
+                        OneLine(s.label, androidx.compose.ui.text.TextStyle(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) c.onPrimaryContainer else c.onSurface), 13.sp)
                     }
                 }
             }
             Spacer(Modifier.height(12.dp))
             // Période
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceContainerHighest).padding(3.dp)) {
-                Period.entries.forEach { p ->
-                    val selected = p == period
-                    Text(p.label, textAlign = TextAlign.Center, fontSize = 14.sp,
-                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                        color = if (selected) c.onSurface else c.onSurfaceVariant,
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
-                            .then(if (selected) Modifier.background(c.surfaceContainer).border(1.dp, c.outlineVariant, RoundedCornerShape(10.dp)) else Modifier)
-                            .clickable { periodId = p.id }.padding(vertical = 8.dp))
-                }
-            }
+            Segmented(Period.entries.map { it to it.label }, period) { periodId = it.id }
             // Navigation
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)) {
                 IconButton(onClick = { anchorText = shift(period, anchor, -1).toString() }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Période précédente") }
-                Text(title(period, from, to), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                Text(title(period, from, to), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                 IconButton(onClick = { anchorText = minOf(shift(period, anchor, 1), today).toString() }, enabled = to < today) {
                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Période suivante")
                 }
             }
             if (to < today) {
-                TextButton(onClick = { anchorText = today.toString() }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Revenir à aujourd'hui") }
+                TextButton(onClick = { anchorText = today.toString() }, modifier = Modifier.padding(bottom = 8.dp).align(Alignment.CenterHorizontally)) { Text("Revenir à aujourd'hui") }
             }
-            if (source.id == "nutrifood" && period != Period.DAY) {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { keepPartial = !keepPartial; app.store.keepPartial = keepPartial }
-                    .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(keepPartial, { keepPartial = it; app.store.keepPartial = it })
-                    Column(Modifier.weight(1f)) {
-                        Text("Compter les journées incomplètes", fontSize = 14.sp)
-                        Text("Une journée sous la moitié de l'objectif est sans doute notée à moitié : par défaut, elle n'entre pas dans les moyennes.",
-                            fontSize = 12.sp, color = c.onSurfaceVariant)
-                    }
-                }
+            if (source.id == "nutrifood" && period != Period.DAY) MenuCard {
+                SwitchRow("Compter les journées incomplètes", "Une journée sous la moitié de l'objectif est sans doute notée à moitié : par défaut, elle n'entre pas dans les moyennes.",
+                    keepPartial) { keepPartial = it; app.store.keepPartial = it }
             }
 
             error?.let { msg ->
                 Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surfaceContainerHighest).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.CloudOff, null, tint = c.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surfaceContainerLowest).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconBadge(Icons.Rounded.CloudOff, Tone.gray())
                     Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                        Text(msg, fontSize = 14.sp)
+                        Text(msg, fontSize = 14.sp, lineHeight = 19.sp)
                         page?.let {
                             if (!local) Text("Voici les statistiques enregistrées ${DateUtils.getRelativeTimeSpanString(it.fetchedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)}.",
-                                fontSize = 13.sp, color = c.onSurfaceVariant)
+                                fontSize = 13.sp, lineHeight = 17.sp, color = c.onSurfaceVariant)
                         }
                     }
                 }
@@ -291,11 +265,13 @@ fun StatsScreen(app: EntrepotApp, nav: StatsNav = rememberStatsNav(), onBack: ((
                 }
             }
             if (nothing) {
-                Card {
-                    Text("Aucune sauvegarde ${source.label} sur ce téléphone", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Indique le dossier où ${source.label} range ses sauvegardes (${source.where}). DomoTech les lit sans les modifier." +
-                        if (!local && computers.isNotEmpty()) " En attendant, les statistiques viennent de l'ordinateur." else "",
-                        fontSize = 14.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                MenuCard(inset = 16.dp) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        Text("Aucune sauvegarde ${source.label} sur ce téléphone", fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
+                        Text("Indique le dossier où ${source.label} range ses sauvegardes (${source.where}). DomoTech les lit sans les modifier." +
+                            if (!local && computers.isNotEmpty()) " En attendant, les statistiques viennent de l'ordinateur." else "",
+                            fontSize = 15.sp, lineHeight = 20.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                    }
                     FolderRow(app, source)
                 }
                 Spacer(Modifier.height(12.dp))
@@ -309,10 +285,9 @@ fun StatsScreen(app: EntrepotApp, nav: StatsNav = rememberStatsNav(), onBack: ((
                     anchorText = date
                 }
                 Text(if (local) "D'après la dernière sauvegarde du téléphone : ${p.file}" else "D'après la dernière sauvegarde reçue par l'ordinateur : ${p.file}",
-                    fontSize = 12.5.sp, color = c.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp))
+                    fontSize = 12.5.sp, lineHeight = 17.sp, color = c.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
-        }
     }
 }
 
@@ -322,14 +297,14 @@ private fun Report(app: EntrepotApp, p: StatsPage, kinds: MutableMap<String, Cha
     val r = p.report
     if (r.recap.isNotEmpty()) {
         Card {
-            Text("En bref", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text("En bref", fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             r.recap.forEach { line ->
                 Row(Modifier.padding(vertical = 3.dp)) {
                     // Puce centrée sur la première ligne, quelle que soit la taille du texte réglée sur le téléphone
-                    val top = with(LocalDensity.current) { (14.5.sp.toDp() * 1.45f - 6.dp) / 2 }
+                    val top = with(LocalDensity.current) { (20.sp.toDp() - 6.dp) / 2 }
                     Box(Modifier.padding(top = top).size(6.dp).clip(CircleShape).background(c.primary))
-                    Text(line, fontSize = 14.5.sp, modifier = Modifier.padding(start = 10.dp))
+                    Text(line, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 10.dp))
                 }
             }
         }
@@ -348,7 +323,7 @@ private fun Report(app: EntrepotApp, p: StatsPage, kinds: MutableMap<String, Cha
         val saved = kinds[ch.title] ?: app.store.chartKind(ch.title)?.let { ChartKind.byId(it) }
         val kind = saved?.takeIf { it in ch.kinds } ?: ch.kind
         Card {
-            Text(ch.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(ch.title, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
             if (ch.kinds.size > 1) {
                 Spacer(Modifier.height(8.dp))
                 KindPicker(kind, ch.kinds) {
@@ -362,7 +337,7 @@ private fun Report(app: EntrepotApp, p: StatsPage, kinds: MutableMap<String, Cha
         Spacer(Modifier.height(12.dp))
     }
     if (r.charts.size > first) {
-        TextButton(onClick = { all = !all }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { all = !all }, modifier = Modifier.fillMaxWidth()) {
             Text(if (all) "Afficher moins de graphiques" else "Afficher les ${r.charts.size - first} autres graphiques")
         }
         Spacer(Modifier.height(8.dp))
@@ -377,17 +352,17 @@ private fun Report(app: EntrepotApp, p: StatsPage, kinds: MutableMap<String, Cha
 private fun KpiCard(k: Kpi, previous: String, modifier: Modifier) {
     val c = MaterialTheme.colorScheme
     Card(modifier) {
-        Text(k.label, fontSize = 13.sp, color = c.onSurfaceVariant)
+        Text(k.label, fontSize = 13.sp, lineHeight = 17.sp, color = c.onSurfaceVariant)
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(k.value, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-            if (k.unit.isNotEmpty()) Text(" ${k.unit}", fontSize = 13.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(bottom = 3.dp))
+            Text(k.value, fontSize = 26.sp, lineHeight = 35.sp, fontWeight = FontWeight.Bold)
+            if (k.unit.isNotEmpty()) Text(" ${k.unit}", fontSize = 13.sp, lineHeight = 17.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(bottom = 3.dp))
         }
         k.delta?.let { d ->
             val pct = (d * 100).roundToInt()
             val good = when (k.better) { 1 -> d > 0; -1 -> d < 0; else -> true }
             val color = when {
                 pct == 0 || k.better == 0 -> c.onSurfaceVariant
-                good -> goodColor()
+                good -> Tone.good()
                 else -> c.error
             }
             val text = when {
@@ -396,13 +371,10 @@ private fun KpiCard(k: Kpi, previous: String, modifier: Modifier) {
                 d >= 1.0 -> "×${app.entrepot.stats.times(1 + d)} vs $previous"
                 else -> "${if (pct > 0) "+" else "−"}${abs(pct)} % vs $previous"
             }
-            Text(text, fontSize = 12.sp, color = color)
+            Text(text, fontSize = 12.sp, lineHeight = 16.sp, color = color)
         }
     }
 }
-
-@Composable
-private fun goodColor() = if (MaterialTheme.colorScheme.background.let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } < 0.5f) Palette.goodDark else Palette.good
 
 /** Mot de passe des sauvegardes Moni-vie ou Moni-sport (chiffrées), pour les lire sur le téléphone. */
 @Composable
@@ -411,17 +383,18 @@ private fun PasswordCard(app: String, wrong: Boolean, onOk: (String, Boolean) ->
     var pw by remember { mutableStateOf("") }
     var keep by remember { mutableStateOf(true) }
     Card {
-        Text("Les sauvegardes $app sont chiffrées", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text("Les sauvegardes $app sont chiffrées", fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
         Text("Entre le mot de passe choisi dans $app › Réglages › Sauvegarde. Il sert seulement à lire les sauvegardes sur ce téléphone.",
-            fontSize = 14.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+            fontSize = 14.sp, lineHeight = 19.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
         OutlinedTextField(pw, { pw = it }, singleLine = true, placeholder = { Text("Mot de passe") },
             visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { keep = !keep }) {
-            Checkbox(keep, { keep = it })
-            Text("Le retenir sur ce téléphone (chiffré)", fontSize = 14.sp)
+        if (wrong) Text("Mot de passe incorrect.", color = c.error, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+            .toggleable(keep, role = androidx.compose.ui.semantics.Role.Switch) { keep = it }) {
+            Text("Le retenir sur ce téléphone (chiffré)", fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f))
+            Switch(keep, null)
         }
-        if (wrong) Text("Mot de passe incorrect.", color = c.error, fontSize = 14.sp)
-        Button(onClick = { onOk(pw, keep) }, enabled = pw.isNotEmpty(), shape = RoundedCornerShape(12.dp), modifier = Modifier.padding(top = 6.dp)) { Text("Ouvrir") }
+        Button(onClick = { onOk(pw, keep) }, enabled = pw.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Ouvrir") }
     }
     Spacer(Modifier.height(12.dp))
 }

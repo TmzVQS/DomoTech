@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,9 +68,6 @@ object Series {
     private val dark = listOf(0xFF338CED, 0xFFE76624, 0xFF00A888, 0xFFD28E05, 0xFFE24D8B, 0xFF0AAC23, 0xFF9887EF, 0xFFEB6263).map { Color(it) }
     private val otherLight = Color(0xFFB4BAC3)
     private val otherDark = Color(0xFF5B616B)
-
-    @Composable
-    private fun isDark(): Boolean = MaterialTheme.colorScheme.background.let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } < 0.5f
 
     @Composable
     fun color(i: Int): Color = (if (isDark()) dark else light)[((i % 8) + 8) % 8]
@@ -120,25 +116,10 @@ fun slices(items: List<Triple<String, Double, String>>, other: Double, fmt: (Dou
     return out
 }
 
-/** Choix du dessin (petites pastilles). */
+/** Choix du dessin. */
 @Composable
 fun KindPicker(value: ChartKind, options: List<ChartKind>, onChange: (ChartKind) -> Unit) {
-    val c = MaterialTheme.colorScheme
-    Row(
-        Modifier.clip(RoundedCornerShape(10.dp)).background(c.surfaceContainerHighest).padding(3.dp).horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        options.forEach { k ->
-            val selected = k == value
-            Text(
-                k.label, fontSize = 13.sp, color = if (selected) c.onSurface else c.onSurfaceVariant,
-                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                    .then(if (selected) Modifier.background(c.surfaceContainer).border(1.dp, c.outlineVariant, RoundedCornerShape(8.dp)) else Modifier)
-                    .clickable { onChange(k) }.padding(horizontal = 11.dp, vertical = 6.dp),
-            )
-        }
-    }
+    Segmented(options.map { it to it.label }, value, onSelect = onChange)
 }
 
 /** Anneau (camembert évidé). [selected] : part mise en avant ; un toucher en choisit une. */
@@ -207,18 +188,18 @@ fun ChartView(chart: Chart, kind: ChartKind, onOpen: (String) -> Unit) {
     if (kind == ChartKind.PIE) {
         val parts = slices(chart.bars.map { Triple(it.label, it.value, it.tooltip) }, 0.0) { chart.format(it) }
         val total = parts.sumOf { it.value }
-        Text(selected?.let { parts.getOrNull(it)?.tooltip } ?: "Touche une part pour voir le détail", fontSize = 13.5.sp,
+        Text(selected?.let { parts.getOrNull(it)?.tooltip } ?: "Touche une part pour voir le détail", fontSize = 13.5.sp, lineHeight = 18.sp,
             color = if (selected != null) c.onSurface else c.onSurfaceVariant, modifier = Modifier.heightIn(min = 20.dp))
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Donut(parts, 150, selected, { selected = it }, chart.format(total) to "au total")
             Spacer(Modifier.width(16.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 parts.forEachIndexed { i, s ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { selected = if (selected == i) null else i }) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { selected = if (selected == i) null else i }.heightIn(min = 32.dp)) {
                         Swatch(s.color)
-                        Text("  ${s.label}", fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        Text("  ${(s.value / total.coerceAtLeast(1e-9) * 100).roundToInt()} %", fontSize = 13.sp, color = c.onSurfaceVariant)
+                        Text("  ${s.label}", fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        Text("  ${(s.value / total.coerceAtLeast(1e-9) * 100).roundToInt()} %", fontSize = 13.sp, lineHeight = 17.sp, color = c.onSurfaceVariant)
                     }
                 }
             }
@@ -233,7 +214,7 @@ fun ChartView(chart: Chart, kind: ChartKind, onOpen: (String) -> Unit) {
     val n = bars.size.coerceAtLeast(1)
     val sel = selected?.let { bars.getOrNull(it) }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp)) {
-        Text(sel?.tooltip ?: "Touche ou fais glisser pour voir les valeurs", fontSize = 13.5.sp,
+        Text(sel?.tooltip ?: "Touche ou fais glisser pour voir les valeurs", fontSize = 13.5.sp, lineHeight = 18.sp,
             color = if (sel != null) c.onSurface else c.onSurfaceVariant, modifier = Modifier.weight(1f))
         if (sel?.date != null && !sel.empty) TextButton(onClick = { onOpen(sel.date) }) { Text("Voir le détail") }
     }
@@ -272,7 +253,7 @@ fun ChartView(chart: Chart, kind: ChartKind, onOpen: (String) -> Unit) {
         for (k in 0..ticks) {
             val v = lo + step * k
             val yy = y(v)
-            if (k > 0) drawLine(c.surfaceContainerHighest, Offset(left, yy), Offset(right, yy), 1.dp.toPx())
+            if (k > 0) drawLine(c.outlineVariant, Offset(left, yy), Offset(right, yy), 1.dp.toPx())
             val t = measurer.measure(num(v, if (step < 1) 1 else 0), labelStyle)
             drawText(t, topLeft = Offset(left - 6.dp.toPx() - t.size.width, yy - t.size.height / 2f))
         }
@@ -325,7 +306,7 @@ fun ChartView(chart: Chart, kind: ChartKind, onOpen: (String) -> Unit) {
                 pts.forEach { (i, p) ->
                     if (i == selected) {
                         drawCircle(color, 5.5.dp.toPx(), p)
-                        drawCircle(c.surfaceContainer, 5.5.dp.toPx(), p, style = Stroke(2.dp.toPx()))
+                        drawCircle(c.surfaceContainerLowest, 5.5.dp.toPx(), p, style = Stroke(2.dp.toPx()))
                     } else if (few && kind != ChartKind.AREA) drawCircle(color, 3.dp.toPx(), p)
                 }
             }
@@ -362,9 +343,9 @@ fun SectionView(s: Section) {
     val c = MaterialTheme.colorScheme
     Card {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(s.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(s.title, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
         }
-        s.subtitle?.let { Text(it, fontSize = 12.5.sp, color = c.onSurfaceVariant) }
+        s.subtitle?.let { Text(it, fontSize = 12.5.sp, lineHeight = 17.sp, color = c.onSurfaceVariant) }
         Spacer(Modifier.height(10.dp))
         if (s.rows.isEmpty()) {
             Text("Rien à afficher", color = c.onSurfaceVariant)
@@ -378,7 +359,7 @@ fun SectionView(s: Section) {
             val shown = parts.map { if (it.label == "Autres") it.copy(tooltip = "Autres : ${(it.value / total.coerceAtLeast(1e-9) * 100).roundToInt()} %") else it }
             colors = s.rows.map { r -> shown.firstOrNull { it.label == r.label }?.color ?: Series.other() }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Donut(shown, 150, selected, { selected = it }) }
-            Text(selected?.let { shown.getOrNull(it)?.tooltip } ?: "Touche une part pour voir le détail", fontSize = 13.sp,
+            Text(selected?.let { shown.getOrNull(it)?.tooltip } ?: "Touche une part pour voir le détail", fontSize = 13.sp, lineHeight = 17.sp,
                 color = if (selected != null) c.onSurface else c.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         } else {
@@ -389,14 +370,12 @@ fun SectionView(s: Section) {
             if (i > 0) Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (s.pie) { Swatch(colors[i]); Spacer(Modifier.width(8.dp)) }
-                Text(r.label, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text(r.value, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
+                Text(r.label, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(r.value, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
             }
-            r.note?.let { Text(it, fontSize = 12.5.sp, color = c.onSurfaceVariant) }
+            r.note?.let { Text(it, fontSize = 12.5.sp, lineHeight = 17.sp, color = c.onSurfaceVariant) }
             r.share?.let { share ->
-                Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(5.dp).clip(CircleShape).background(c.surfaceContainerHighest)) {
-                    Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).height(5.dp).clip(CircleShape).background(colors[i]))
-                }
+                ColorBar(share, colors[i], Modifier.padding(top = 6.dp), 6.dp)
             }
         }
     }

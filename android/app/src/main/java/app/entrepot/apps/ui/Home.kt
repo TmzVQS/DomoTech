@@ -24,24 +24,28 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import app.entrepot.ui.Button
+import app.entrepot.ui.Card
+import app.entrepot.ui.ColorBar
+import app.entrepot.ui.GroupRow
+import app.entrepot.ui.IconBadge
+import app.entrepot.ui.IconButton
+import app.entrepot.ui.LocalBottomPad
+import app.entrepot.ui.Messages
+import app.entrepot.ui.OutlinedButton
+import app.entrepot.ui.ScreenTitle
+import app.entrepot.ui.SectionLabel
+import app.entrepot.ui.Small
+import app.entrepot.ui.TextButton
+import app.entrepot.ui.TitledList
+import app.entrepot.ui.Tone
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,7 +59,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,7 +72,7 @@ import app.entrepot.apps.data.Status
 import app.entrepot.apps.data.formatBytes
 import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun AppsScreen(vm: MainViewModel, onSettings: () -> Unit) {
     val rows by vm.rows.collectAsStateWithLifecycle()
@@ -94,48 +97,34 @@ fun AppsScreen(vm: MainViewModel, onSettings: () -> Unit) {
     var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(nextAllowed) { while (System.currentTimeMillis() < nextAllowed) { tick = System.currentTimeMillis(); delay(((nextAllowed - tick - 1) % 1000 + 1).coerceIn(20, 1000)) }; tick = System.currentTimeMillis() }
     val wait = ((nextAllowed - tick + 999) / 1000).coerceAtLeast(0)
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val status = when {
+        refreshing -> "Vérification…"
+        wait > 0 && lastCheck != 0L -> "Vérifié ${ago(lastCheck, now)} · prochaine possible dans $wait s"
+        lastCheck == 0L -> "Applis de $owner sur GitHub"
+        else -> "Vérifié ${ago(lastCheck, now)}"
+    }
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        snackbarHost = { SnackbarHost(snack) },
-        topBar = {
-            LargeTopAppBar(
-                title = {
-                    Column {
-                        Text("Apps")
-                        Text(
-                            when {
-                                refreshing -> "Vérification…"
-                                wait > 0 && lastCheck != 0L -> "Vérifié ${ago(lastCheck, now)} · prochaine possible dans $wait s"
-                                lastCheck == 0L -> "Applis de $owner sur GitHub"
-                                else -> "Vérifié ${ago(lastCheck, now)}"
-                            },
-                            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = vm::refreshByHand, enabled = !refreshing && wait == 0L) { Icon(Icons.Rounded.Refresh, "Vérifier maintenant") }
-                    IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, "Réglages des applis") }
-                },
-                scrollBehavior = scroll,
-            )
-        },
-    ) { pad ->
-        PullToRefreshBox(refreshing, onRefresh = vm::refreshByHand, modifier = Modifier.padding(pad).fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
+        PullToRefreshBox(refreshing, onRefresh = vm::refreshByHand, modifier = Modifier.fillMaxSize()) {
             val list = rows
-            when {
-                list == null && error == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                list.isNullOrEmpty() -> EmptyState(error, owner, vm::refreshByHand)
-                else -> {
-                    val updates = list.filter { it.status == Status.UPDATE }
-                    val installed = list.filter { it.status == Status.UP_TO_DATE || it.status == Status.NEWER }
-                    val others = list.filter { it.status == Status.NOT_INSTALLED }
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                        error?.let { e -> item(key = "error") { Banner(Icons.Rounded.CloudOff, e, "Réessayer", vm::refreshByHand) } }
+            val updates = list.orEmpty().filter { it.status == Status.UPDATE }
+            val installed = list.orEmpty().filter { it.status == Status.UP_TO_DATE || it.status == Status.NEWER }
+            val others = list.orEmpty().filter { it.status == Status.NOT_INSTALLED }
+            TitledList("Apps") {
+                item(key = "titre") {
+                    ScreenTitle("Apps") {
+                        IconButton(onClick = vm::refreshByHand, enabled = !refreshing && wait == 0L) { Icon(Icons.Rounded.Refresh, "Vérifier maintenant") }
+                        IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, "Réglages des applis") }
+                    }
+                    Small(status, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp))
+                }
+                when {
+                    list == null && error == null -> item(key = "attente") { Box(Modifier.fillParentMaxWidth().fillParentMaxHeight(.6f), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+                    list.isNullOrEmpty() -> item(key = "vide") { EmptyState(error, owner, Modifier.fillParentMaxWidth().fillParentMaxHeight(.6f), vm::refreshByHand) }
+                    else -> {
+                        error?.let { e -> item(key = "error") { Banner(Icons.Rounded.CloudOff, Tone.gray(), e, "Réessayer", vm::refreshByHand) } }
                         if (!canInstall) item(key = "perm") {
-                            Banner(Icons.Rounded.Warning, "Pour installer et mettre à jour, Android doit autoriser DomoTech à installer des applis.",
+                            Banner(Icons.Rounded.Warning, Tone.orange(), "Pour installer et mettre à jour, Android doit autoriser DomoTech à installer des applis.",
                                 "Autoriser", vm::openInstallPermission)
                         }
                         if (updates.isNotEmpty()) {
@@ -145,52 +134,54 @@ fun AppsScreen(vm: MainViewModel, onSettings: () -> Unit) {
                                     if (updates.size > 1 && idle.isNotEmpty()) TextButton(onClick = { vm.install(idle) }) { Text("Tout mettre à jour") }
                                 }
                             }
-                            items(updates, key = { "u-" + it.app.repo }) { AppRow(vm, it) { detail = it.app.repo } }
                         } else if (installed.isNotEmpty() && error == null) item(key = "ok") {
-                            Text("Toutes tes applis sont à jour.", Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                                color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                            androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.CheckCircle, null, Modifier.size(20.dp), tint = Tone.good())
+                                Text("Toutes tes applis sont à jour.", Modifier.padding(start = 8.dp), color = Tone.good(), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+                            }
                         }
-                        if (installed.isNotEmpty()) {
-                            item(key = "h-in") { Section("Installées") }
-                            items(installed, key = { "i-" + it.app.repo }) { AppRow(vm, it) { detail = it.app.repo } }
-                        }
-                        if (others.isNotEmpty()) {
-                            item(key = "h-new") { Section("À installer") }
-                            items(others, key = { "n-" + it.app.repo }) { AppRow(vm, it) { detail = it.app.repo } }
-                        }
+                        group("u-", updates, vm) { detail = it }
+                        if (installed.isNotEmpty()) item(key = "h-in") { Section("Installées") }
+                        group("i-", installed, vm) { detail = it }
+                        if (others.isNotEmpty()) item(key = "h-new") { Section("À installer") }
+                        group("n-", others, vm) { detail = it }
                     }
                 }
             }
         }
+        Messages(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomPad.current))
     }
     val sel = rows?.firstOrNull { it.app.repo == detail }
     if (sel != null) DetailSheet(vm, sel) { detail = null }
 }
 
+/** Les applis d'une partie de la liste, dans une même carte. */
+private fun androidx.compose.foundation.lazy.LazyListScope.group(prefix: String, rows: List<Row>, vm: MainViewModel, onOpen: (String) -> Unit) =
+    itemsIndexed(rows, key = { _, r -> prefix + r.app.repo }) { i, r -> AppRow(vm, r, i == 0, i == rows.lastIndex) { onOpen(r.app.repo) } }
+
 @Composable
 private fun Section(title: String, trailing: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-        trailing()
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        SectionLabel(title, Modifier.weight(1f))
+        Box(Modifier.padding(top = 12.dp)) { trailing() }
     }
 }
 
 @Composable
-private fun Banner(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, action: String, onAction: () -> Unit) {
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-            Spacer(Modifier.width(12.dp))
-            Text(text, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.weight(1f))
-            TextButton(onClick = onAction) { Text(action) }
+private fun Banner(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, text: String, action: String, onAction: () -> Unit) {
+    Card(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(icon, tint)
+            Spacer(Modifier.width(14.dp))
+            Text(text, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f))
         }
+        OutlinedButton(onClick = onAction, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Text(action) }
     }
 }
 
 @Composable
-private fun EmptyState(error: String?, owner: String, onRetry: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+private fun EmptyState(error: String?, owner: String, modifier: Modifier, onRetry: () -> Unit) {
+    Column(modifier.padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(if (error != null) Icons.Rounded.CloudOff else Icons.Rounded.Refresh, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
         Spacer(Modifier.height(12.dp))
         Text(error ?: "Aucune appli Android publiée par $owner pour l'instant.", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -218,27 +209,31 @@ private fun tint(name: String): Color {
 }
 
 @Composable
-private fun AppRow(vm: MainViewModel, row: Row, onClick: () -> Unit) {
+private fun AppRow(vm: MainViewModel, row: Row, first: Boolean, last: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(row)
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(row.label, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(statusLine(row), fontSize = 13.sp, color = if (row.status == Status.UPDATE) c.primary else c.onSurfaceVariant,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+    // Gros texte : le bouton passe sous le nom, pour ne pas l'écraser
+    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
+    GroupRow(first, last, inset = 78.dp, onClick = onClick, padding = PaddingValues(start = 16.dp, end = 12.dp, top = 11.dp, bottom = 11.dp)) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(row)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(row.label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(statusLine(row), fontSize = 13.sp, lineHeight = 17.sp, color = if (row.status == Status.UPDATE) c.primary else c.onSurfaceVariant,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (!large) { Spacer(Modifier.width(8.dp)); Action(vm, row) }
             }
-            Spacer(Modifier.width(8.dp))
-            Action(vm, row)
+            if (large) Box(Modifier.padding(start = 62.dp, top = 6.dp)) { Action(vm, row) }
+            // Aperçu de ce qu'apporte la mise à jour (tout le détail en touchant la ligne)
+            if (row.status == Status.UPDATE && row.task == null) {
+                val lines = remember(row.app, row.installed?.version) { changesPreview(row) }
+                if (lines.isNotEmpty()) Text(lines, fontSize = 13.sp, lineHeight = 17.sp, color = c.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 62.dp, top = 6.dp))
+            }
+            TaskLine(vm, row)
         }
-        // Aperçu de ce qu'apporte la mise à jour (tout le détail en touchant la ligne)
-        if (row.status == Status.UPDATE && row.task == null) {
-            val lines = remember(row.app, row.installed?.version) { changesPreview(row) }
-            if (lines.isNotEmpty()) Text(lines, fontSize = 13.sp, color = c.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 64.dp, top = 4.dp))
-        }
-        TaskLine(vm, row)
     }
 }
 
@@ -272,34 +267,34 @@ fun Action(vm: MainViewModel, row: Row) {
             }
             IconButton(onClick = { vm.cancel(row) }) { Icon(Icons.Rounded.Close, "Annuler") }
         }
-        row.status == Status.UPDATE -> FilledTonalButton(onClick = { vm.install(listOf(row)) }) { Text("Mettre à jour") }
-        row.status == Status.NOT_INSTALLED -> FilledTonalButton(onClick = { vm.install(listOf(row)) }) { Text("Installer") }
+        row.status == Status.UPDATE -> TextButton(onClick = { vm.install(listOf(row)) }) { Text("Mettre à jour") }
+        row.status == Status.NOT_INSTALLED -> TextButton(onClick = { vm.install(listOf(row)) }) { Text("Installer") }
         // Dépôt lui-même : déjà ouvert
         row.app.packageName != null && row.app.packageName != vm.app.packageName ->
-            OutlinedButton(onClick = { vm.open(row) }) { Text("Ouvrir") }
+            TextButton(onClick = { vm.open(row) }) { Text("Ouvrir") }
     }
 }
 
 /** Sous la ligne : progression du téléchargement, installation, confirmation à donner. */
 @Composable
-fun TaskLine(vm: MainViewModel, row: Row) {
+fun TaskLine(vm: MainViewModel, row: Row, start: androidx.compose.ui.unit.Dp = 62.dp) {
     val c = MaterialTheme.colorScheme
     when (val t = row.task) {
-        Installer.Task.Queued -> Text("En attente…", fontSize = 13.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 64.dp, top = 6.dp))
-        is Installer.Task.Downloading -> Column(Modifier.padding(start = 64.dp, top = 8.dp)) {
-            LinearProgressIndicator({ t.progress }, Modifier.fillMaxWidth())
-            Text("Téléchargement : ${formatBytes(t.done)} sur ${formatBytes(t.total)}", fontSize = 12.sp, color = c.onSurfaceVariant,
+        Installer.Task.Queued -> Text("En attente…", fontSize = 13.sp, lineHeight = 17.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(start = start, top = 6.dp))
+        is Installer.Task.Downloading -> Column(Modifier.padding(start = start, top = 8.dp)) {
+            ColorBar(t.progress, c.primary)
+            Text("Téléchargement : ${formatBytes(t.done)} sur ${formatBytes(t.total)}", fontSize = 12.sp, lineHeight = 16.sp, color = c.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp))
         }
-        is Installer.Task.Installing -> Row(Modifier.padding(start = 64.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Installation…", fontSize = 13.sp, color = c.primary, modifier = Modifier.weight(1f))
-            if (t.confirmable) TextButton(onClick = { vm.showConfirmation(row) }) { Text("Afficher la confirmation", fontSize = 13.sp) }
+        is Installer.Task.Installing -> Row(Modifier.padding(start = start, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Installation…", fontSize = 13.sp, lineHeight = 17.sp, color = c.primary, modifier = Modifier.weight(1f))
+            if (t.confirmable) TextButton(onClick = { vm.showConfirmation(row) }) { Text("Afficher la confirmation") }
         }
-        Installer.Task.ReadyToInstall -> Text("Téléchargée · installation juste après celle en cours", fontSize = 13.sp, color = c.onSurfaceVariant,
-            modifier = Modifier.padding(start = 64.dp, top = 6.dp))
-        Installer.Task.WaitingConfirmation -> Row(Modifier.padding(start = 64.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Android attend ta confirmation", fontSize = 13.sp, color = c.primary, modifier = Modifier.weight(1f))
-            TextButton(onClick = { vm.showConfirmation(row) }) { Text("Confirmer", fontSize = 13.sp) }
+        Installer.Task.ReadyToInstall -> Text("Téléchargée · installation juste après celle en cours", fontSize = 13.sp, lineHeight = 17.sp, color = c.onSurfaceVariant,
+            modifier = Modifier.padding(start = start, top = 6.dp))
+        Installer.Task.WaitingConfirmation -> Row(Modifier.padding(start = start, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Android attend ta confirmation", fontSize = 13.sp, lineHeight = 17.sp, color = c.primary, modifier = Modifier.weight(1f))
+            TextButton(onClick = { vm.showConfirmation(row) }) { Text("Confirmer") }
         }
         null -> {}
     }

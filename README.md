@@ -5,8 +5,9 @@
 > jour (tes réglages et ton jumelage sont gardés) ; tu peux ensuite désinstaller Dépôt. Sur l'ordinateur, télécharge
 > DomoTech une fois depuis la [dernière version](../../releases/latest) : il se mettra ensuite à jour tout seul.
 
-Trois onglets sur le téléphone : **Apps** (installer et mettre à jour les applis), **Envois** (sauvegardes et photos
-vers l'ordinateur) et **Statistiques**.
+Quatre onglets sur le téléphone : **Apps** (installer et mettre à jour les applis), **Envois** (sauvegardes et photos
+vers l'ordinateur), **Photos** (choisir des photos à envoyer) et **Statistiques**. Affichage clair ou sombre, au choix
+dans Réglages › Apparence.
 
 Les sauvegardes de **Moni-vie**, **Moni-sport**, **MeloDyx**, **NutriFood**, **Medifiche** et **Calendrimoi** partent toutes seules
 du téléphone Android vers ton ordinateur (Mac, Linux ou Windows), par le **Wi-Fi de
