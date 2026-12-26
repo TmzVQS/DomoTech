@@ -478,6 +478,18 @@ une simple mise à jour).
   Calendrimoi, **à garder identiques** (mêmes phrases d'essai dans `phrase.rs` et `PlaceParseTest.kt`). « de X à Y » n'est
   un trajet que si X est une ville connue (`bureau/assets/villes.txt`), a la forme d'un nom de lieu, ou si la phrase a un
   mot de voyage (« Train ») : sinon « Anniversaire de Paul à Nice » partirait de Paul. Sans jour écrit : le jour choisi.
+- **Calendrimoi embarqué (1.3.0)** : `calview.rs` (page, vues, recherche, options), `caledit.rs` (formulaire, une date d'une
+  série), `habits.rs` (= habitudes et recherche de Calendrimoi, à garder identiques), `travel.rs` (= `net/Travel.kt`),
+  `tripui.rs` (trajet et adresses à l'écran), `calsettings.rs` (réglages propres à l'ordinateur ; vides = ceux du téléphone).
+  - Trajets : OpenStreetMap (Nominatim puis Photon pour les adresses, OSRM pour la route), hors circulation. Seuls le
+    départ et le lieu partent. Rien n'est demandé tant qu'une ville est en train d'être écrite.
+  - Rappels (`reminders.rs`) : Linux = notification du bureau avec boutons. Mac et Windows = **notre propre petite
+    fenêtre** (second exemplaire lancé avec `--rappel`), car macOS refuse les notifications d'une appli sans compte
+    développeur Apple. Il faut que DomoTech tourne ; sous Linux, pas d'icône de zone de notification, donc fenêtre
+    ouverte ou réduite.
+  - Restent sur le téléphone : import et export `.ics`, création de calendriers et abonnements, position GPS.
+  - Essais : `cargo run --example calendrier_demo` fabrique un calendrier inventé ; `ENTREPOT_CAPTURE=<png>` (version
+    de développement) enregistre la fenêtre, même écran verrouillé.
 - Ordinateur : nom DomoTech, fichiers `DomoTech-Mac.zip`, `DomoTech.exe`, `DomoTech-x86_64.AppImage`. La mise à jour
   se télécharge et s'installe (AppImage remplacée, .exe renommé puis remplacé, .app remplacée dans son dossier),
   puis l'appli se relance ; le lancement automatique est repointé à chaque démarrage.

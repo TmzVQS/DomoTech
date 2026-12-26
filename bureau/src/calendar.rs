@@ -89,10 +89,26 @@ pub fn keyring_entry() -> Option<keyring::Entry> {
     keyring::Entry::new(KEYRING.0, KEYRING.1).ok()
 }
 
+/// Mot de passe lu une fois dans le trousseau, puis gardé en mémoire : sinon le trousseau est relu sans arrêt
+/// (et peut redemander l'autorisation).
+static PASSWORD: Mutex<Option<Option<String>>> = Mutex::new(None);
+
 /// Mot de passe de sauvegarde Calendrimoi retenu (trousseau, ou variable d'essai en développement).
 pub fn saved_password() -> Option<String> {
-    let dev = if cfg!(debug_assertions) { std::env::var("ENTREPOT_CALENDRIER_MDP").ok() } else { None };
-    dev.or_else(|| keyring_entry().and_then(|e| e.get_password().ok()))
+    if cfg!(debug_assertions)
+        && let Ok(p) = std::env::var("ENTREPOT_CALENDRIER_MDP") {
+            return Some(p);
+        }
+    PASSWORD.lock().unwrap().get_or_insert_with(|| keyring_entry().and_then(|e| e.get_password().ok())).clone()
+}
+
+/// Retient le mot de passe dans le trousseau. Faux si le trousseau refuse.
+pub fn remember_password(pw: &str) -> bool {
+    let ok = keyring_entry().is_some_and(|e| e.set_password(pw).is_ok());
+    if ok {
+        *PASSWORD.lock().unwrap() = Some(Some(pw.to_string()));
+    }
+    ok
 }
 
 // ---------- Données ----------
@@ -190,6 +206,15 @@ pub struct Snapshot {
     pub default_reminders: Vec<i32>,
     pub default_reminder_all_day: Option<i32>,
     pub show_holidays: bool,
+    /// Départ habituel et façon de se déplacer (« car », « bike », « foot »), choisis dans Calendrimoi.
+    pub home: String,
+    pub travel_mode: String,
+    /// Alerte « Il est l'heure de partir », et une autre 15 min avant.
+    pub leave_alert: bool,
+    pub leave_early: bool,
+    pub snooze_min: i64,
+    /// Rappels aussi pour les agendas reliés (Google…).
+    pub remind_linked: bool,
 }
 
 fn ms_to_local(ms: i64) -> Option<NaiveDateTime> {
@@ -254,6 +279,12 @@ pub fn parse(json_text: &[u8]) -> Result<Snapshot, Error> {
         default_reminders,
         default_reminder_all_day: Some(int("default_reminder_all_day").unwrap_or(-540) as i32).filter(|v| *v > -100_000),
         show_holidays: prefs["holidays"].as_bool().unwrap_or(true),
+        home: prefs["home_address"].as_str().unwrap_or_default().trim().to_string(),
+        travel_mode: prefs["travel_mode"].as_str().unwrap_or_default().to_string(),
+        leave_alert: prefs["leave_alert"].as_bool().unwrap_or(true),
+        leave_early: prefs["leave_early"].as_bool().unwrap_or(false),
+        remind_linked: prefs["remind_linked"].as_bool().unwrap_or(true),
+        snooze_min: int("snooze_min").unwrap_or(10).clamp(1, 24 * 60),
     })
 }
 
@@ -265,6 +296,29 @@ pub fn datetime(s: &str) -> Option<NaiveDateTime> {
 /// Lit une sauvegarde chiffrée.
 pub fn read(bytes: &[u8], password: &str) -> Result<Snapshot, Error> {
     parse(&decrypt(bytes, password)?)
+}
+
+/// Une sauvegarde lue : son fichier, sa date, son contenu.
+pub type Opened = (PathBuf, Option<std::time::SystemTime>, std::sync::Arc<Snapshot>);
+
+/// Dernière sauvegarde lue, partagée entre la fenêtre et les rappels (déchiffrée une seule fois).
+static CURRENT: Mutex<Option<Opened>> = Mutex::new(None);
+
+pub fn current() -> Option<Opened> {
+    CURRENT.lock().unwrap().clone()
+}
+
+/// Lit la sauvegarde `path`, sauf si c'est déjà celle qu'on a.
+pub fn open(path: &Path, password: &str) -> Result<Opened, Error> {
+    let stamp = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    if let Some(o) = current()
+        && o.0 == path && o.1 == stamp {
+            return Ok(o);
+        }
+    let snap = read(&std::fs::read(path).map_err(|e| Error::Damaged(e.to_string()))?, password)?;
+    let o: Opened = (path.to_path_buf(), stamp, std::sync::Arc::new(snap));
+    *CURRENT.lock().unwrap() = Some(o.clone());
+    Ok(o)
 }
 
 // ---------- Répétitions (comme Rrule.kt) ----------
@@ -528,17 +582,6 @@ impl Rrule {
     }
 }
 
-/// Règle simple pour le formulaire de l'ordinateur.
-pub fn simple_rule(freq: Option<Freq>, start: NaiveDate) -> String {
-    match freq {
-        None => String::new(),
-        Some(Freq::Daily) => "FREQ=DAILY".into(),
-        Some(Freq::Weekly) => format!("FREQ=WEEKLY;BYDAY={}", CODES[start.weekday().num_days_from_monday() as usize]),
-        Some(Freq::Monthly) => "FREQ=MONTHLY".into(),
-        Some(Freq::Yearly) => "FREQ=YEARLY".into(),
-    }
-}
-
 // ---------- Jours fériés (comme Holidays.kt) ----------
 
 pub fn easter(year: i32) -> NaiveDate {
@@ -700,6 +743,13 @@ fn save_pending(p: &Pending) {
     }
 }
 
+static VERSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Change à chaque ajout, modification ou suppression faite ici (pour savoir quand recalculer).
+pub fn version() -> u64 {
+    VERSION.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// Les essais qui enregistrent des rendez-vous partagent la même liste : un à la fois.
 #[cfg(test)]
 pub(crate) static TEST_LOCK: Mutex<()> = Mutex::new(());
@@ -711,6 +761,7 @@ pub fn with_pending<T>(f: impl FnOnce(&mut Pending) -> T) -> T {
     let before = p.clone();
     let out = f(p);
     if p.ops != before.ops || p.next != before.next || p.pc != before.pc {
+        VERSION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         save_pending(p);
     }
     out
@@ -744,6 +795,29 @@ pub fn delete_event(uid: &str, on_phone: bool) {
         p.next += 1;
         p.ops.push(Op { id, op: "delete".into(), uid: uid.to_string(), updated: now_ms(), event: None });
     });
+}
+
+/// Retire une seule date d'une série.
+pub fn delete_occurrence(e: &Event, day: NaiveDate) {
+    let mut e = e.clone();
+    if !e.exdates.contains(&day) {
+        e.exdates.push(day);
+    }
+    save_event(e);
+}
+
+/// Arrête la série avant `day` (« cette date et les suivantes »).
+pub fn delete_following(e: &Event, day: NaiveDate, on_phone: bool) {
+    match Rrule::parse(&e.rrule) {
+        Some(r) if day > e.start.date() => save_event(Event { rrule: Rrule { until: day.pred_opt(), count: None, ..r }.format(), ..e.clone() }),
+        _ => delete_event(&e.uid, on_phone),
+    }
+}
+
+/// Modifie une seule date d'une série : elle sort de la série et devient un évènement à part.
+pub fn save_occurrence(series: &Event, day: NaiveDate, edited: Event) {
+    delete_occurrence(series, day);
+    save_event(Event { uid: Event::new_uid(), rrule: String::new(), exdates: vec![], ..edited });
 }
 
 /// Oublie ce que le téléphone a déjà pris (d'après sa sauvegarde).
@@ -874,6 +948,29 @@ mod tests {
         let days = by_day(&occ, d(2026, 12, 14), d(2026, 12, 27));
         assert_eq!(days.get(&d(2026, 12, 23)).map(|l| l.len()), Some(1));
         assert!(!days.contains_key(&d(2026, 12, 24)));
+    }
+
+    #[test]
+    fn une_date_d_une_serie() {
+        let _seul = TEST_LOCK.lock().unwrap();
+        let s = parse(&snapshot_json()).unwrap();
+        with_pending(|p| { p.ops.clear(); p.pc = "essai-serie".into(); p.next = 1; });
+        let sport = |from, to| -> Vec<(NaiveDate, String)> {
+            occurrences(&s, &merged(&s), from, to).into_iter().filter(|o| o.event.title.starts_with("Sport")).map(|o| (o.start.date(), o.event.title.clone())).collect()
+        };
+        let series = s.events[1].clone();
+        // Le 21 déplacé au 22 : la série continue sans le 21
+        let moved = Event { title: "Sport déplacé".into(), start: datetime("2026-12-22T18:00").unwrap(), end: datetime("2026-12-22T19:00").unwrap(), ..series.clone() };
+        save_occurrence(&series, d(2026, 12, 21), moved);
+        assert_eq!(sport(d(2026, 12, 14), d(2026, 12, 28)), vec![(d(2026, 12, 22), "Sport déplacé".to_string()), (d(2026, 12, 28), "Sport".to_string())]);
+        // Le 4 janvier et les suivants retirés
+        let now = merged(&s).into_iter().find(|e| e.uid == "u2").unwrap();
+        delete_following(&now, d(2027, 1, 4), true);
+        assert_eq!(sport(d(2026, 12, 28), d(2027, 2, 1)), vec![(d(2026, 12, 28), "Sport".to_string())]);
+        // « Les suivants » depuis la première date : toute la série
+        delete_following(&now, d(2026, 12, 7), true);
+        assert!(!merged(&s).iter().any(|e| e.uid == "u2"));
+        with_pending(|p| p.ops.clear());
     }
 
     #[test]

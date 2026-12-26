@@ -166,6 +166,33 @@ fn fold(s: &str) -> Vec<char> {
         .collect()
 }
 
+/// Texte simplifié pour comparer ou chercher : minuscules, sans accents (même longueur).
+pub fn fold_text(s: &str) -> String {
+    fold(s).into_iter().collect()
+}
+
+/// Villes connues qui commencent par `start` (« saint et » → Saint-Étienne), les plus grandes d'abord.
+pub fn cities_starting(start: &str, limit: usize) -> Vec<&'static str> {
+    let start = plain(start);
+    if start.is_empty() { return vec![]; }
+    CITIES.lines().map(str::trim).filter(|c| { let p = plain(c); p != start && (p.starts_with(&start) || p.strip_prefix("le ").is_some_and(|p| p.starts_with(&start))) }).take(limit).collect()
+}
+
+/// Ville en train d'être écrite à la fin de la phrase (« Dentiste à Ly ») : où elle commence (en caractères) et les
+/// villes possibles. Rien dès qu'elle est écrite en entier.
+pub fn city_being_typed(text: &str) -> Option<(usize, Vec<&'static str>)> {
+    let folded = fold_text(text);
+    let m = re(r"^(?:.*\s)?(a|au|de|du|depuis|vers|jusqu'a)\s+([a-z][a-z' -]*)$").captures(&folded).ok()??;
+    let typed = m.get(2)?;
+    // « de », « du », « au » servent à tout : on attend trois lettres
+    let short = !matches!(m.get(1)?.as_str(), "a" | "depuis" | "vers");
+    if typed.as_str().chars().count() < if short { 3 } else { 2 } || ["midi", "minuit"].iter().any(|w| w.starts_with(typed.as_str())) {
+        return None;
+    }
+    let found = cities_starting(typed.as_str(), 5);
+    (!found.is_empty()).then(|| (folded[..typed.start()].chars().count(), found))
+}
+
 /// Expressions compilées une seule fois (l'analyse tourne à chaque lettre tapée).
 fn re(p: &str) -> Arc<Regex> {
     static CACHE: LazyLock<Mutex<HashMap<String, Arc<Regex>>>> = LazyLock::new(Default::default);
@@ -355,6 +382,23 @@ fn year_of(s: &str) -> Option<i32> {
 }
 
 // ---------- Analyse ----------
+
+/// Comme `parse`, à l'heure qu'il est ; relu seulement si le texte ou la minute a changé (appelé à chaque image).
+pub fn parse_cached(text: &str) -> Parsed {
+    static LAST: Mutex<Vec<(String, i64, Parsed)>> = Mutex::new(vec![]);
+    let now = chrono::Local::now().naive_local();
+    let minute = now.and_utc().timestamp() / 60;
+    let mut l = LAST.lock().unwrap();
+    if let Some(x) = l.iter().find(|x| x.0 == text && x.1 == minute) {
+        return x.2.clone();
+    }
+    let p = parse(text, now);
+    if l.len() >= 4 {
+        l.remove(0);
+    }
+    l.push((text.to_string(), minute, p.clone()));
+    p
+}
 
 pub fn parse(input: &str, now: NaiveDateTime) -> Parsed {
     let text: Vec<char> = input.chars().collect();
@@ -705,6 +749,19 @@ fn clean_title(text: &[char], used: &[bool]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn villes_pendant_la_frappe() {
+        let f = |s: &str| city_being_typed(s).map(|(i, l)| (s.chars().take(i).collect::<String>(), l[0]));
+        assert_eq!(f("Dentiste à Ly"), Some(("Dentiste à ".into(), "Lyon")));
+        assert_eq!(f("Réunion à Lyon"), None);
+        assert_eq!(f("Dentiste de Lyon à mars"), Some(("Dentiste de Lyon à ".into(), "Marseille")));
+        assert_eq!(f("Train depuis saint-ét").unwrap().1, "Saint-Étienne");
+        assert_eq!(f("Déjeuner à mid"), None);
+        assert_eq!(f("Rendez-vous de m"), None);
+        assert_eq!(f("Dentiste mardi à 9h"), None);
+    }
+
 
     fn d(m: u32, j: u32, y: i32) -> Option<NaiveDate> { NaiveDate::from_ymd_opt(y, m, j) }
     fn t(h: u32, m: u32) -> Option<NaiveTime> { NaiveTime::from_hms_opt(h, m, 0) }

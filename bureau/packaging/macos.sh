@@ -31,6 +31,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>NSHighResolutionCapable</key><true/>
     <!-- Appli de barre de menus : pas d'icône dans le Dock -->
     <key>LSUIElement</key><true/>
+    <!-- Les rappels du calendrier arrivent à l'heure même quand la fenêtre est fermée -->
+    <key>LSAppNapIsDisabled</key><true/>
     <key>NSLocalNetworkUsageDescription</key><string>DomoTech reçoit les sauvegardes de ton téléphone sur le Wi-Fi de la maison.</string>
     <key>NSBonjourServices</key><array><string>_entrepot._tcp</string></array>
 </dict>

@@ -204,6 +204,11 @@ pub fn dot(ui: &mut egui::Ui, color: Color32, radius: f32) {
     ui.painter().circle_filled(rect.center(), radius, color);
 }
 
+/// Champ de texte bien visible sur une carte (fond gris doux).
+pub fn field<'t>(ui: &egui::Ui, text: &'t mut String) -> egui::TextEdit<'t> {
+    egui::TextEdit::singleline(text).background_color(pal(ui).track).margin(Margin::symmetric(10, 6))
+}
+
 /// Bouton principal (plein, couleur d'accent).
 pub fn primary(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let p = pal(ui);
@@ -941,5 +946,29 @@ pub fn two_columns(ui: &mut egui::Ui, sections: &[Section]) {
                 }
             });
         }
+    });
+}
+
+/// Version de développement : `ENTREPOT_CAPTURE=<fichier.png>` enregistre la fenêtre après quelques secondes puis quitte
+/// (marche même écran verrouillé). `ENTREPOT_TAILLE=1080x760` choisit sa taille.
+pub fn dev_capture(ctx: &egui::Context) {
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    let Ok(file) = std::env::var("ENTREPOT_CAPTURE") else { return };
+    let id = egui::Id::unique("capture-essai");
+    let frame = ctx.data_mut(|d| { let n = d.get_temp_mut_or_insert_with(id, || (std::time::Instant::now(), false)); *n });
+    ctx.request_repaint_after(std::time::Duration::from_millis(200));
+    if let Some((w, h)) = std::env::var("ENTREPOT_TAILLE").ok().and_then(|t| { let (w, h) = t.split_once('x')?; Some((w.parse().ok()?, h.parse().ok()?)) }) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(w, h)));
+    }
+    if frame.1 || frame.0.elapsed().as_secs() < 6 {
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(id, (frame.0, true)));
+    ctx.request_screenshot(move |img: std::sync::Arc<egui::ColorImage>| {
+        let px: Vec<u8> = img.pixels().iter().flat_map(|c| c.to_array()).collect();
+        let _ = image::save_buffer(&file, &px, img.resolution()[0] as u32, img.resolution()[1] as u32, image::ColorType::Rgba8);
+        std::process::exit(0);
     });
 }

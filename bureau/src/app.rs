@@ -144,6 +144,8 @@ impl EntrepotApp {
         if cfg!(debug_assertions) && std::env::var("ENTREPOT_THEME").as_deref() == Ok("clair") {
             cc.egui_ctx.set_theme(egui::Theme::Light);
         }
+        crate::reminders::set_store(store.clone());
+        crate::reminders::start(shared.clone(), cc.egui_ctx.clone());
         let tray = make_tray(&cc.egui_ctx);
         if hidden && tray.is_some() {
             cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
@@ -835,6 +837,7 @@ impl EntrepotApp {
                     use notify::Watcher;
                     let _ = w.watch(&self.store.inbox(), notify::RecursiveMode::NonRecursive);
                 }
+                crate::reminders::set_store(self.store.clone());
                 self.identity.dossier = Some(new.clone());
                 self.save_identity();
                 self.loads.lock().unwrap().clear();
@@ -1057,6 +1060,11 @@ impl eframe::App for EntrepotApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         apply_dock();
         self.finish_move();
+        // Rappel cliqué : le calendrier, ce jour-là
+        if let Some(day) = crate::reminders::take_open() {
+            self.page = Page::Calendar;
+            self.calendar.go_to(day);
+        }
         match MENU_REQUEST.swap(0, Ordering::SeqCst) {
             REQ_OPEN => show_window(ctx),
             REQ_PAIR => {
@@ -1091,6 +1099,7 @@ impl eframe::App for EntrepotApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        look::dev_capture(ui.ctx());
         let p = pal(ui);
         // Fenêtre étroite : menu plus étroit, pour laisser la place au contenu
         let menu = if ui.available_width() < 900.0 { 170.0 } else { 220.0 };
@@ -1140,7 +1149,7 @@ impl eframe::App for EntrepotApp {
                             Page::Home => self.home(ui),
                             Page::Stats(s) => self.stats_page(ui, s),
                             Page::Photos => self.photos(ui),
-                            Page::Calendar => self.calendar.show(ui, &self.store),
+                            Page::Calendar => self.calendar.show(ui, &self.store, &self.shared),
                             Page::Pair => self.pair(ui),
                             Page::Journal => self.journal(ui),
                             Page::Settings => self.settings(ui),

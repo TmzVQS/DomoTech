@@ -9,6 +9,10 @@ use entrepot::store::Store;
 use std::sync::Arc;
 
 fn main() -> eframe::Result {
+    // Second exemplaire : seulement la petite fenêtre d'un rappel (ouverte par l'appli elle-même)
+    if std::env::args().nth(1).as_deref() == Some(entrepot::reminders::WINDOW_ARG) {
+        return entrepot::reminders::window();
+    }
     // Après une mise à jour : ancienne version effacée (Windows), lancement automatique pointé vers la nouvelle
     entrepot::system::clean_after_update();
     if entrepot::system::autostart_enabled() {
@@ -28,6 +32,7 @@ fn main() -> eframe::Result {
     std::thread::spawn(entrepot::system::clean_update_leftovers);
     // Rendez-vous changés sur l'ordinateur, en attente du téléphone : à côté de la configuration
     entrepot::calendar::init(config.parent().unwrap_or(std::path::Path::new(".")));
+    entrepot::calsettings::init(config.parent().unwrap_or(std::path::Path::new(".")));
     let mut identity = Identity::load_or_create(&config, &services::friendly_name(), &format!("{}.local", services::host_name())).expect("identité");
     // Le nom suit celui de l'ordinateur (s'il a été renommé)
     let nom = services::friendly_name();

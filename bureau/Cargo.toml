@@ -50,6 +50,10 @@ tower = "0.5.3"
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 tray-icon = "0.28.0"
 
+# Rappels du calendrier : notifications du bureau sous Linux (Mac et Windows : petite fenêtre à nous, voir reminders.rs)
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+notify-rust = "4.19.1"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSRunningApplication"] }
