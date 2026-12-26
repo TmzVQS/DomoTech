@@ -204,6 +204,18 @@ pub fn dot(ui: &mut egui::Ui, color: Color32, radius: f32) {
     ui.painter().circle_filled(rect.center(), radius, color);
 }
 
+/// Texte sur `rows` lignes au plus, terminé par « … » s'il ne tient pas (jamais une lettre coupée au bord).
+pub fn elided(painter: &egui::Painter, text: &str, font: FontId, color: Color32, width: f32, rows: usize) -> std::sync::Arc<egui::Galley> {
+    // Un mot plus large que la place serait coupé en morceaux sur plusieurs lignes : une seule ligne alors
+    let split = rows > 1 && text.split_whitespace().any(|w| painter.layout_no_wrap(w.to_string(), font.clone(), color).size().x > width);
+    let rows = if split { 1 } else { rows };
+    let mut job = egui::text::LayoutJob::simple(text.to_string(), font, color, width.max(0.0));
+    job.wrap.max_rows = rows.max(1);
+    // Une seule ligne : on remplit jusqu'au bord ; plusieurs : on coupe entre les mots
+    job.wrap.break_anywhere = rows <= 1;
+    painter.layout_job(job)
+}
+
 /// Champ de texte bien visible sur une carte (fond gris doux).
 pub fn field<'t>(ui: &egui::Ui, text: &'t mut String) -> egui::TextEdit<'t> {
     egui::TextEdit::singleline(text).background_color(pal(ui).track).margin(Margin::symmetric(10, 6))
@@ -433,7 +445,7 @@ pub fn nav_item(ui: &mut egui::Ui, icon: Icon, label: &str, selected: bool) -> e
     painter.rect_filled(tile, 6, if selected { Color32::from_white_alpha(46) } else { icon_color(icon) });
     draw_icon(painter, tile.shrink(3.0), icon, Color32::WHITE);
     let font = if selected { FontId::new(14.0, semibold()) } else { FontId::proportional(14.0) };
-    let galley = painter.layout(label.to_string(), font, if selected { Color32::WHITE } else { p.text }, r.width() - 46.0);
+    let galley = elided(painter, label, font, if selected { Color32::WHITE } else { p.text }, r.width() - 46.0, 1);
     painter.galley(Pos2::new(tile.right() + 10.0, r.center().y - galley.size().y / 2.0), galley, p.text);
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -950,25 +962,39 @@ pub fn two_columns(ui: &mut egui::Ui, sections: &[Section]) {
 }
 
 /// Version de développement : `ENTREPOT_CAPTURE=<fichier.png>` enregistre la fenêtre après quelques secondes puis quitte
-/// (marche même écran verrouillé). `ENTREPOT_TAILLE=1080x760` choisit sa taille.
+/// (marche même écran verrouillé). `ENTREPOT_TAILLE=1080x760` choisit sa taille ; plusieurs tailles séparées par des virgules
+/// redimensionnent la même fenêtre l'une après l'autre (`fichier-1080x760.png`…), pour vérifier que tout suit.
 pub fn dev_capture(ctx: &egui::Context) {
+    use std::time::{Duration, Instant};
     if !cfg!(debug_assertions) {
         return;
     }
     let Ok(file) = std::env::var("ENTREPOT_CAPTURE") else { return };
+    let sizes: Vec<(f32, f32)> = std::env::var("ENTREPOT_TAILLE").unwrap_or_default().split(',')
+        .filter_map(|t| { let (w, h) = t.split_once('x')?; Some((w.trim().parse().ok()?, h.trim().parse().ok()?)) }).collect();
     let id = egui::Id::unique("capture-essai");
-    let frame = ctx.data_mut(|d| { let n = d.get_temp_mut_or_insert_with(id, || (std::time::Instant::now(), false)); *n });
-    ctx.request_repaint_after(std::time::Duration::from_millis(200));
-    if let Some((w, h)) = std::env::var("ENTREPOT_TAILLE").ok().and_then(|t| { let (w, h) = t.split_once('x')?; Some((w.parse().ok()?, h.parse().ok()?)) }) {
-        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(w, h)));
+    // Taille en cours, depuis quand, capture déjà demandée
+    let (step, since, asked) = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || (0usize, Instant::now(), false)));
+    ctx.request_repaint_after(Duration::from_millis(200));
+    if let Some((w, h)) = sizes.get(step) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(*w, *h)));
     }
-    if frame.1 || frame.0.elapsed().as_secs() < 6 {
+    if asked || since.elapsed() < Duration::from_millis(if step == 0 { 6000 } else { 1500 }) {
         return;
     }
-    ctx.data_mut(|d| d.insert_temp(id, (frame.0, true)));
+    ctx.data_mut(|d| d.insert_temp(id, (step, since, true)));
+    let file = match sizes.get(step) {
+        Some((w, h)) if sizes.len() > 1 => format!("{}-{w}x{h}.png", file.trim_end_matches(".png")),
+        _ => file,
+    };
+    let (last, again) = (step + 1 >= sizes.len(), ctx.clone());
     ctx.request_screenshot(move |img: std::sync::Arc<egui::ColorImage>| {
         let px: Vec<u8> = img.pixels().iter().flat_map(|c| c.to_array()).collect();
         let _ = image::save_buffer(&file, &px, img.resolution()[0] as u32, img.resolution()[1] as u32, image::ColorType::Rgba8);
-        std::process::exit(0);
+        if last {
+            std::process::exit(0);
+        }
+        again.data_mut(|d| d.insert_temp(id, (step + 1, Instant::now(), false)));
+        again.request_repaint();
     });
 }

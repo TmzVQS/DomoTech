@@ -734,28 +734,36 @@ impl Gallery {
         let mut go: Option<usize> = None;
         let mut close = false;
         let busy = self.task.lock().unwrap().running.is_some();
+        // Fenêtre étroite : les boutons passent sous le nom, qui est raccourci s'il est trop long
+        let narrow = ui.available_width() < 800.0;
+        let mut actions = |ui: &mut egui::Ui| {
+            if ui.add_enabled(!busy, egui::Button::new(RichText::new("Supprimer…").color(p.bad))).clicked() {
+                self.confirm_delete = Some(vec![path.clone()]);
+            }
+            if ui.add_enabled(!busy, egui::Button::new("Enregistrer vers…")).clicked() {
+                self.save(vec![(path.clone(), name.clone())], ui.ctx(), shared);
+            }
+            if ui.add_enabled(pos + 1 < list.len(), egui::Button::new("  ›  ")).on_hover_text("Suivante (→)").clicked() {
+                go = Some(pos + 1);
+            }
+            if ui.add_enabled(pos > 0, egui::Button::new("  ‹  ")).on_hover_text("Précédente (←)").clicked() {
+                go = pos.checked_sub(1);
+            }
+        };
         ui.horizontal(|ui| {
             if ui.button("‹  Toutes les photos").clicked() {
                 close = true;
             }
             ui.add_space(8.0);
-            ui.label(RichText::new(&name).semibold());
-            ui.label(RichText::new(format!("{} / {}", pos + 1, list.len())).color(p.weak));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add_enabled(!busy, egui::Button::new(RichText::new("Supprimer…").color(p.bad))).clicked() {
-                    self.confirm_delete = Some(vec![path.clone()]);
-                }
-                if ui.add_enabled(!busy, egui::Button::new("Enregistrer vers…")).clicked() {
-                    self.save(vec![(path.clone(), name.clone())], ui.ctx(), shared);
-                }
-                if ui.add_enabled(pos + 1 < list.len(), egui::Button::new("  ›  ")).on_hover_text("Suivante (→)").clicked() {
-                    go = Some(pos + 1);
-                }
-                if ui.add_enabled(pos > 0, egui::Button::new("  ‹  ")).on_hover_text("Précédente (←)").clicked() {
-                    go = pos.checked_sub(1);
-                }
+                if !narrow { actions(ui); }
+                ui.label(RichText::new(format!("{} / {}", pos + 1, list.len())).color(p.weak));
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| ui.add(egui::Label::new(RichText::new(&name).semibold()).truncate()));
             });
         });
+        if narrow {
+            ui.horizontal(|ui| ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| actions(ui)));
+        }
         if self.confirm_delete.is_none() {
             ui.input(|i| {
                 if i.key_pressed(egui::Key::Escape) {
@@ -776,7 +784,7 @@ impl Gallery {
             self.full = Some((path.clone(), State::Pending));
             self.pool.push(path.clone(), true);
         }
-        let h = (ui.ctx().content_rect().height() - 190.0).max(280.0);
+        let h = (ui.ctx().content_rect().height() - if narrow { 262.0 } else { 190.0 }).max(280.0);
         let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::click());
         ui.painter().rect_filled(rect, 8, if ui.visuals().dark_mode { Color32::from_gray(12) } else { Color32::from_gray(30) });
         let fit = |w: usize, h: usize| {
@@ -800,7 +808,9 @@ impl Gallery {
         }
         if let Some(e) = failed {
             ui.painter().text(rect.center() - Vec2::new(0.0, 14.0), egui::Align2::CENTER_CENTER, e, egui::FontId::proportional(15.0), Color32::WHITE);
-            let b = ui.put(Rect::from_center_size(rect.center() + Vec2::new(0.0, 18.0), Vec2::new(280.0, 28.0)), egui::Button::new("Ouvrir avec l'appli de l'ordinateur"));
+            // Posé sur l'image sans déplacer la suite de la page (la légende reste dessous)
+            let place = Rect::from_center_size(rect.center() + Vec2::new(0.0, 18.0), Vec2::new(280.0, 28.0));
+            let b = ui.new_child(egui::UiBuilder::new().max_rect(place)).add_sized(place.size(), egui::Button::new("Ouvrir avec l'appli de l'ordinateur"));
             if b.clicked() {
                 self.open_outside(path.clone(), name.clone());
             }

@@ -73,7 +73,7 @@ fn main() -> eframe::Result {
 
     let options = eframe::NativeOptions {
         viewport: {
-            let v = eframe::egui::ViewportBuilder::default().with_title("DomoTech").with_inner_size([1080.0, 760.0]).with_min_inner_size([640.0, 480.0])
+            let v = eframe::egui::ViewportBuilder::default().with_title("DomoTech").with_inner_size([1200.0, 800.0]).with_min_inner_size([640.0, 480.0])
                 .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon-256.png")).unwrap_or_default());
             // Mac : barre de titre transparente, le menu monte sous les feux tricolores (comme les applis d'Apple)
             #[cfg(target_os = "macos")]

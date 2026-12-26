@@ -490,6 +490,10 @@ une simple mise à jour).
   - Restent sur le téléphone : import et export `.ics`, création de calendriers et abonnements, position GPS.
   - Essais : `cargo run --example calendrier_demo` fabrique un calendrier inventé ; `ENTREPOT_CAPTURE=<png>` (version
     de développement) enregistre la fenêtre, même écran verrouillé.
+  - Tailles de fenêtre (1.3.1) : cases du mois calculées sur la largeur **et** la hauteur (`columns`, `weeks`, `room`),
+    détail du jour à côté seulement s'il reste 900 px, sinon dessous ; un texte trop long finit par « … »
+    (`look::elided`), jamais coupé au bord. À vérifier avec `ENTREPOT_TAILLE=640x480,900x700,1080x760,1400x900`, qui
+    redimensionne la même fenêtre et enregistre une capture par taille (`ENTREPOT_JOUR_ESSAI=AAAA-MM-JJ` : jour montré).
 - Ordinateur : nom DomoTech, fichiers `DomoTech-Mac.zip`, `DomoTech.exe`, `DomoTech-x86_64.AppImage`. La mise à jour
   se télécharge et s'installe (AppImage remplacée, .exe renommé puis remplacé, .app remplacée dans son dossier),
   puis l'appli se relance ; le lancement automatique est repointé à chaque démarrage.

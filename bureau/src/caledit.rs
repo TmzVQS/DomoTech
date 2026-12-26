@@ -435,7 +435,7 @@ impl Editor {
             }
             if !self.all_day {
                 let before = self.range().ok();
-                if ui.add(look::field(ui, &mut self.start).desired_width(50.0).hint_text("9:00")).changed()
+                if ui.add(look::field(ui, &mut self.start).desired_width(66.0).hint_text("9:00")).changed()
                     && let (Some((s, e)), Some(t)) = (before, time(&self.start)) {
                         // La durée reste la même
                         let end = self.date.and_time(t) + (e - s);
@@ -450,7 +450,7 @@ impl Editor {
             tripui::date_button(ui, "fin", &mut d, Some(self.date));
             self.last_day = d;
             if !self.all_day {
-                ui.add(look::field(ui, &mut self.end).desired_width(50.0).hint_text("10:00"));
+                ui.add(look::field(ui, &mut self.end).desired_width(66.0).hint_text("10:00"));
                 let now = self.range().ok().map(|(s, e)| (s, (e - s).num_minutes()));
                 for m in [15, 30, 45, 60, 90, 120] {
                     if ui.selectable_label(now.is_some_and(|n| n.1 == m), calfmt::duration(m)).clicked()

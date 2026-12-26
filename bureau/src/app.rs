@@ -403,7 +403,7 @@ impl EntrepotApp {
             item(ui, Page::Calendar, look::Icon::Calendar, "Calendrier");
             item(ui, Page::Photos, look::Icon::Photo, "Photos");
             heading(ui, "Ordinateur");
-            item(ui, Page::Pair, look::Icon::Phone, "Jumeler un téléphone");
+            item(ui, Page::Pair, look::Icon::Phone, if ui.available_width() < 190.0 { "Jumeler" } else { "Jumeler un téléphone" });
             item(ui, Page::Journal, look::Icon::List, "Journal");
             item(ui, Page::Settings, look::Icon::Gear, "Réglages");
         });
@@ -483,7 +483,7 @@ impl EntrepotApp {
         });
         ui.add_space(14.0);
         let gap = 12.0;
-        let cols = if ui.available_width() > 700.0 { 3 } else { 1 };
+        let cols = if ui.available_width() >= 880.0 { 3 } else if ui.available_width() >= 480.0 { 2 } else { 1 };
         let w = (ui.available_width() - gap * (cols as f32 - 1.0)) / cols as f32;
         const ORDER: [Source; 6] = [Source::NutriFood, Source::MeloDyx, Source::MoniVie, Source::MoniSport, Source::Medifiche, Source::Calendrimoi];
         for chunk in ORDER.chunks(cols) {
@@ -533,7 +533,7 @@ impl EntrepotApp {
             ui.add_space(gap);
         }
         ui.add_space(2.0);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui.button("Ouvrir le dossier de DomoTech").clicked() {
                 open_path(&self.store.root());
             }
@@ -660,9 +660,10 @@ impl EntrepotApp {
             card(ui, |ui| {
                 card_title(ui, "Récapitulatif", None);
                 for line in &r.recap {
-                    ui.horizontal_wrapped(|ui| {
+                    // La suite d'une longue phrase s'aligne sous le texte, pas sous la puce
+                    ui.horizontal_top(|ui| {
                         ui.label(RichText::new("•").color(p.accent));
-                        ui.label(line);
+                        ui.add(egui::Label::new(line).wrap());
                     });
                 }
             });
@@ -1106,12 +1107,13 @@ impl eframe::App for EntrepotApp {
         egui::Panel::left("menu")
             .exact_size(menu)
             .resizable(false)
-            .frame(egui::Frame::new().fill(p.sidebar).inner_margin(egui::Margin { left: 10, right: 10, top: 0, bottom: 12 }))
+            .frame(egui::Frame::new().fill(p.sidebar).inner_margin(egui::Margin { left: 10, right: 10, top: 0, bottom: 4 }))
             .show(ui, |ui| {
                 // Fin trait entre le menu et le contenu
                 let r = ui.max_rect();
                 ui.painter().vline(r.right() + 10.0, ui.clip_rect().y_range(), egui::Stroke::new(1.0, p.border));
-                self.sidebar(ui)
+                // Fenêtre basse : le menu défile, « Réglages » reste accessible
+                egui::ScrollArea::vertical().id_salt("menu-defile").auto_shrink(false).show(ui, |ui| self.sidebar(ui));
             });
         // Mac : bande du haut (sous les feux tricolores) pour déplacer la fenêtre, double-clic pour l'agrandir
         #[cfg(target_os = "macos")]
@@ -1180,6 +1182,8 @@ fn apply_dock() {
     let app = NSApplication::sharedApplication(mtm);
     if req == 1 {
         app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+        // Captures d'essai : la fenêtre ne passe pas devant les autres
+        if cfg!(debug_assertions) && std::env::var_os("ENTREPOT_CAPTURE").is_some() { return; }
         #[allow(deprecated)]
         app.activateIgnoringOtherApps(true);
     } else {

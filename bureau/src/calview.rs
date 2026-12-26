@@ -141,7 +141,7 @@ impl Default for CalendarPage {
         let view = dev("ENTREPOT_VUE_ESSAI").unwrap_or_else(|| calsettings::get().view);
         CalendarPage {
             password: String::new(), remember: true, data: None, loading: None, session_password: None, last_check: None,
-            view: VIEWS.iter().find(|v| v.2 == view).map(|v| v.0).unwrap_or(View::Month), selected: Local::now().date_naive(),
+            view: VIEWS.iter().find(|v| v.2 == view).map(|v| v.0).unwrap_or(View::Month), selected: dev("ENTREPOT_JOUR_ESSAI").and_then(|d| d.parse().ok()).unwrap_or_else(|| Local::now().date_naive()),
             editor: None, detail: None, message: None, phrase: dev("ENTREPOT_PHRASE_ESSAI").unwrap_or_default(), use_habit: true, habit_title: String::new(),
             search: dev("ENTREPOT_RECHERCHE_ESSAI").unwrap_or_default(), options: dev("ENTREPOT_OPTIONS_ESSAI").is_some(), agenda_days: 60, cache: Cache::default(),
         }
@@ -236,6 +236,27 @@ fn lanes(list: &[(NaiveDateTime, NaiveDateTime)]) -> Vec<(usize, usize)> {
     }
     for g in group { out[g].1 = ends.len().max(1); }
     out
+}
+
+/// Largeur sous laquelle la recherche passe sous les vues.
+const TOOLBAR: f32 = 700.0;
+
+/// Hauteur de fenêtre qui reste sous la barre de navigation. Volontairement indépendante du défilement et de ce qui
+/// s'ouvre au-dessus (phrase, options) : les cases ne changent pas de taille pendant qu'on écrit.
+fn room(ui: &egui::Ui) -> f32 {
+    ui.ctx().content_rect().height() - if ui.available_width() < TOOLBAR { 333.0 } else { 295.0 }
+}
+
+/// Bords de 7 colonnes qui remplissent exactement `width` (au pixel près, sans reste à droite) : (début, largeur).
+fn columns(width: f32, gap: f32) -> [(f32, f32); 7] {
+    let x = |i: usize| (i as f32 * (width + gap) / 7.0).round();
+    std::array::from_fn(|i| (x(i), x(i + 1) - gap - x(i)))
+}
+
+/// Semaines à montrer pour un mois (4 à 6) : pas de ligne entière du mois suivant.
+fn weeks(month: NaiveDate) -> i64 {
+    let last = month + Months::new(1) - Duration::days(1);
+    ((last - monday(month)).num_days() + 7) / 7
 }
 
 fn monday(d: NaiveDate) -> NaiveDate {
@@ -418,6 +439,7 @@ impl CalendarPage {
         }
 
         // Vues, recherche, options
+        let full = ui.available_width();
         ui.horizontal_wrapped(|ui| {
             let before = self.view;
             look::segmented(ui, &mut self.view, &VIEWS.map(|v| (v.0, v.1)));
@@ -425,7 +447,13 @@ impl CalendarPage {
                 self.search.clear();
                 calsettings::update(|s| s.view = VIEWS.iter().find(|v| v.0 == self.view).unwrap().2.into());
             }
-            ui.add(look::field(ui, &mut self.search).hint_text("Rechercher").desired_width(190.0));
+            // Étroit : la recherche prend sa propre ligne, avec « Options » au bout
+            let width = ui.available_width();
+            let search = if full < TOOLBAR {
+                ui.end_row();
+                full - 130.0 - if self.search.is_empty() { 0.0 } else { 90.0 }
+            } else { (width - 210.0).clamp(90.0, 190.0) };
+            ui.add(look::field(ui, &mut self.search).hint_text("Rechercher").desired_width(search));
             if !self.search.is_empty() && ui.button("Effacer").clicked() { self.search.clear(); }
             if ui.selectable_label(self.options, "Options").on_hover_text("Calendriers affichés, départ habituel, rappels").clicked() { self.options = !self.options; }
         });
@@ -474,13 +502,32 @@ impl CalendarPage {
                 if narrow { short } else { format!("{short} {} · semaine {}", b.year(), a.iso_week().week()) }
             }
         };
+        // Ce qui tient à côté du titre : le bouton entier, le bouton court, ou une deuxième ligne
+        let title_w = ui.painter().layout_no_wrap(title.clone(), FontId::new(17.0, look::semibold()), p.text).size().x;
+        let left = title_w + 100.0 + if self.selected != today { 120.0 } else { 0.0 };
+        let room = ui.available_width() - left;
+        let new_label = if room > 215.0 { "+ Nouveau rendez-vous" } else { "+ Nouveau" };
+        if room < 120.0 {
+            ui.horizontal(|ui| {
+                if ui.add(egui::Button::new("‹").min_size(Vec2::new(32.0, 30.0))).on_hover_text("Avant").clicked() { self.selected = step(self.selected, -1); }
+                if ui.add(egui::Button::new("›").min_size(Vec2::new(32.0, 30.0))).on_hover_text("Après").clicked() { self.selected = step(self.selected, 1); }
+                ui.add(egui::Label::new(RichText::new(title).size(17.0).semibold()).truncate());
+            });
+            ui.horizontal(|ui| {
+                if self.selected != today && ui.button(RichText::new("Aujourd'hui").color(p.accent)).clicked() { self.selected = today; }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if can_add && look::primary(ui, "+ Nouveau rendez-vous").clicked() { self.editor = Some(Editor::on_day(snap, self.selected)); }
+                });
+            });
+            return;
+        }
         ui.horizontal(|ui| {
             if ui.add(egui::Button::new("‹").min_size(Vec2::new(32.0, 30.0))).on_hover_text("Avant").clicked() { self.selected = step(self.selected, -1); }
             ui.label(RichText::new(title).size(17.0).semibold());
             if ui.add(egui::Button::new("›").min_size(Vec2::new(32.0, 30.0))).on_hover_text("Après").clicked() { self.selected = step(self.selected, 1); }
             if self.selected != today && ui.add(egui::Button::new(RichText::new("Aujourd'hui").color(p.accent)).frame(false)).clicked() { self.selected = today; }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if can_add && look::primary(ui, if narrow { "+ Nouveau" } else { "+ Nouveau rendez-vous" }).clicked() {
+                if can_add && look::primary(ui, new_label).clicked() {
                     self.editor = Some(Editor::on_day(snap, self.selected));
                 }
             });
@@ -664,57 +711,104 @@ impl CalendarPage {
         let today = Local::now().date_naive();
         let month = self.selected.with_day(1).unwrap();
         let first = monday(month);
-        let days = self.cache.days(first, first + Duration::days(41));
-        let wide = ui.available_width() > 760.0;
-        let grid_w = if wide { (ui.available_width() - 14.0) * 0.64 } else { ui.available_width() };
+        let weeks = weeks(month);
+        let days = self.cache.days(first, first + Duration::days(weeks * 7 - 1));
+        // Le détail du jour se met à côté seulement si les cases restent assez larges pour être lues ; sinon dessous
+        let full = ui.available_width();
+        let wide = full >= 900.0;
+        let side = if wide { (full * 0.3).clamp(250.0, 340.0) } else { 0.0 };
+        let grid_w = if wide { full - side - 14.0 } else { full };
+        const GAP: f32 = 4.0;
+        // Les semaines remplissent la hauteur de la fenêtre ; dessous, on laisse dépasser le détail du jour
+        let free = room(ui) - 22.0 - if wide { 32.0 } else { 60.0 };
+        let ch = (free / weeks as f32 - GAP).floor().clamp(72.0, 150.0);
+        let cols = columns(grid_w, GAP);
+        // Cases étroites : le titre seul, sur un fond de couleur (l'heure est dans l'infobulle et le détail du jour)
+        let compact = cols[0].1 < 104.0;
         let mut clicked_day = None;
         let mut open_new = None;
-        let layout = if wide { egui::Layout::left_to_right(egui::Align::Min) } else { egui::Layout::top_down(egui::Align::Min) };
-        ui.with_layout(layout, |ui| {
-            ui.vertical(|ui| {
-                ui.set_width(grid_w);
-                let gap = 4.0;
-                let cw = ((grid_w - gap * 6.0) / 7.0).floor();
-                ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
+        let selected = self.selected;
+        let grid = |ui: &mut egui::Ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(GAP, GAP);
+            let (head, _) = ui.allocate_exact_size(Vec2::new(grid_w, 18.0), Sense::hover());
+            for ((x, w), d) in cols.iter().zip(DAYS) {
+                ui.painter().text(egui::pos2(head.left() + x + w / 2.0, head.center().y), Align2::CENTER_CENTER, cap(&d[..3]), FontId::new(11.5, look::semibold()), p.weak);
+            }
+            for w in 0..weeks {
                 ui.horizontal(|ui| {
-                    for d in DAYS {
-                        ui.add_sized([cw, 18.0], egui::Label::new(RichText::new(cap(&d[..3])).size(11.5).color(p.weak).semibold()));
+                    for (i, (_, cw)) in cols.iter().enumerate() {
+                        let d = first + Duration::days(w * 7 + i as i64);
+                        let (rect, resp) = ui.allocate_exact_size(Vec2::new(*cw, ch), Sense::click());
+                        let painter = ui.painter_at(rect);
+                        let in_month = d.month() == month.month();
+                        let bg = if d == selected { p.accent_soft } else if resp.hovered() { p.track } else { p.card };
+                        painter.rect_filled(rect, 8.0, bg);
+                        let num_color = if d == today { p.accent } else if in_month { p.text } else { p.weak };
+                        painter.text(rect.left_top() + Vec2::new(7.0, 5.0), Align2::LEFT_TOP, d.day().to_string(), FontId::proportional(if d == today { 14.5 } else { 13.0 }), num_color);
+                        let list = days.get(&d).map(Vec::as_slice).unwrap_or_default();
+                        let label = |o: &Occ| if o.event.all_day || o.start.date() != d { o.event.title.clone() } else { format!("{} {}", hm(o.start), o.event.title) };
+                        // Autant de rendez-vous que la case en contient ; la dernière ligne dit combien il en reste
+                        const LINE: f32 = 17.0;
+                        let fits = (((ch - 28.0) / LINE).floor() as usize).max(1);
+                        let shown = if list.len() > fits { fits - 1 } else { list.len() };
+                        let text = if in_month { p.text } else { p.weak };
+                        for (k, o) in list.iter().take(shown).enumerate() {
+                            let y = rect.top() + 26.0 + k as f32 * LINE;
+                            let c = color(o.color());
+                            if compact {
+                                let bar = egui::Rect::from_min_size(egui::pos2(rect.left() + 3.0, y), Vec2::new(cw - 6.0, LINE - 2.0));
+                                painter.rect_filled(bar, 4, c.gamma_multiply(if in_month { 0.24 } else { 0.12 }));
+                                let g = look::elided(&painter, &o.event.title, FontId::proportional(10.5), text, bar.width() - 6.0, 1);
+                                painter.galley(egui::pos2(bar.left() + 3.0, bar.center().y - g.size().y / 2.0), g, text);
+                            } else {
+                                painter.circle_filled(egui::pos2(rect.left() + 10.0, y + 7.0), 3.5, c);
+                                let g = look::elided(&painter, &label(o), FontId::proportional(11.5), text, cw - 18.0 - 5.0, 1);
+                                painter.galley(egui::pos2(rect.left() + 18.0, y), g, text);
+                            }
+                        }
+                        if list.len() > shown {
+                            let more = list.len() - shown;
+                            let more = if compact { format!("+{more}") } else { format!("+{more} autre{}", plural(more)) };
+                            painter.text(egui::pos2(rect.left() + if compact { 6.0 } else { 18.0 }, rect.top() + 26.0 + shown as f32 * LINE), Align2::LEFT_TOP, more, FontId::proportional(11.0), p.weak);
+                        }
+                        if resp.clicked() { clicked_day = Some(d); }
+                        if resp.double_clicked() { open_new = Some(d); }
+                        resp.on_hover_ui(|ui| {
+                            for o in list { ui.label(label(o)); }
+                            ui.label(RichText::new("Double-clic : nouveau rendez-vous ce jour-là").size(12.0).color(p.weak));
+                        });
                     }
                 });
-                for w in 0..6 {
-                    ui.horizontal(|ui| {
-                        for i in 0..7 {
-                            let d = first + Duration::days(w * 7 + i);
-                            let (rect, resp) = ui.allocate_exact_size(Vec2::new(cw, 84.0), Sense::click());
-                            let painter = ui.painter_at(rect);
-                            let in_month = d.month() == month.month();
-                            let bg = if d == self.selected { p.accent_soft } else if resp.hovered() { p.track } else { p.card };
-                            painter.rect_filled(rect, 8.0, bg);
-                            let num_color = if d == today { p.accent } else if in_month { p.text } else { p.weak };
-                            painter.text(rect.left_top() + Vec2::new(7.0, 5.0), Align2::LEFT_TOP, d.day().to_string(), FontId::proportional(if d == today { 14.5 } else { 13.0 }), num_color);
-                            if let Some(list) = days.get(&d) {
-                                let max = 3usize;
-                                for (k, o) in list.iter().take(max).enumerate() {
-                                    let y = rect.top() + 26.0 + k as f32 * 17.0;
-                                    painter.circle_filled(egui::pos2(rect.left() + 10.0, y + 7.0), 3.5, color(o.color()));
-                                    let label = if o.event.all_day || o.start.date() != d { o.event.title.clone() } else { format!("{} {}", hm(o.start), o.event.title) };
-                                    // Une ligne, coupée au bord de la case (le dessin est limité à la case)
-                                    painter.text(egui::pos2(rect.left() + 18.0, y), Align2::LEFT_TOP, label, FontId::proportional(11.5), if in_month { p.text } else { p.weak });
-                                }
-                                if list.len() > max {
-                                    painter.text(egui::pos2(rect.left() + 18.0, rect.top() + 26.0 + max as f32 * 17.0), Align2::LEFT_TOP, format!("+{}", list.len() - max), FontId::proportional(11.0), p.weak);
-                                }
-                            }
-                            if resp.clicked() { clicked_day = Some(d); }
-                            if resp.double_clicked() { open_new = Some(d); }
-                            resp.on_hover_text("Double-clic : nouveau rendez-vous ce jour-là");
-                        }
-                    });
-                }
+            }
+        };
+        if wide {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 14.0;
+                ui.allocate_ui_with_layout(Vec2::new(grid_w, 0.0), egui::Layout::top_down(egui::Align::Min), grid);
+                ui.allocate_ui_with_layout(Vec2::new(side, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.set_width(side);
+                    self.day_card(ui);
+                    ui.add_space(10.0);
+                    self.next_card(ui);
+                });
             });
-            ui.add_space(14.0);
-            ui.vertical(|ui| self.day_panel(ui));
-        });
+        } else {
+            ui.scope(grid);
+            ui.add_space(10.0);
+            if full >= 560.0 {
+                // Assez de place pour les deux cartes côte à côte
+                let half = (full - 12.0) / 2.0;
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 12.0;
+                    ui.allocate_ui_with_layout(Vec2::new(half, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| self.day_card(ui));
+                    ui.allocate_ui_with_layout(Vec2::new(half, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| self.next_card(ui));
+                });
+            } else {
+                self.day_card(ui);
+                ui.add_space(10.0);
+                self.next_card(ui);
+            }
+        }
         if let Some(d) = clicked_day {
             self.selected = d;
             if let Some(ed) = &mut self.editor { ed.pick_day(d); }
@@ -750,7 +844,8 @@ impl CalendarPage {
         }
     }
 
-    fn day_panel(&mut self, ui: &mut egui::Ui) {
+    /// Le jour choisi, en détail.
+    fn day_card(&mut self, ui: &mut egui::Ui) {
         let p = pal(ui);
         let day = self.selected;
         let list = self.cache.days(day, day).get(&day).cloned().unwrap_or_default();
@@ -762,7 +857,10 @@ impl CalendarPage {
                 self.row(ui, o);
             }
         });
-        ui.add_space(10.0);
+    }
+
+    fn next_card(&mut self, ui: &mut egui::Ui) {
+        let p = pal(ui);
         let now = Local::now().naive_local();
         let next: Vec<Occ> = self.cache.days(now.date(), now.date() + Duration::days(14)).iter()
             .flat_map(|(d, l)| l.iter().filter(move |o| o.start.date() == *d || *d == now.date())).filter(|o| o.end > now).take(8).cloned().collect();
@@ -781,11 +879,13 @@ impl CalendarPage {
     /// Semaine ou jour, heure par heure : cliquer un trou pour ajouter, un rendez-vous pour l'ouvrir.
     fn timeline(&mut self, ui: &mut egui::Ui, snap: &Snapshot, days: &[NaiveDate]) {
         const HOUR: f32 = 46.0;
-        const LEFT: f32 = 44.0;
+        // Fenêtre étroite : les heures prennent moins de place, les jours en gagnent
+        let left = if ui.available_width() < 560.0 { 34.0 } else { 44.0 };
         let p = pal(ui);
         let now = Local::now().naive_local();
         let map = self.cache.days(days[0], days[days.len() - 1]);
-        let cw = ((ui.available_width() - LEFT - 12.0) / days.len() as f32).floor();
+        let cw = ((ui.available_width() - left - 12.0) / days.len() as f32).floor();
+        let free = room(ui);
         let mut opened: Option<Occ> = None;
         let mut new_at: Option<NaiveDateTime> = None;
         let mut picked = None;
@@ -793,8 +893,12 @@ impl CalendarPage {
             let cw = cw - 36.0 / days.len() as f32;
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             // Jours, puis ce qui dure toute la journée
+            let top = ui.cursor().top();
             ui.horizontal_top(|ui| {
-                ui.add_space(LEFT);
+                ui.add_space(left);
+                // Bandeaux « toute la journée » : bas et sans grandes marges, pour que le titre se lise même étroit
+                ui.spacing_mut().button_padding = Vec2::new(4.0, 2.0);
+                ui.spacing_mut().interact_size.y = 20.0;
                 for d in days {
                     ui.allocate_ui_with_layout(Vec2::new(cw, 24.0), egui::Layout::top_down(egui::Align::Center), |ui| {
                         ui.set_width(cw);
@@ -806,28 +910,28 @@ impl CalendarPage {
                         for o in map.get(d).into_iter().flatten().filter(|o| o.event.all_day) {
                             let c = color(o.color());
                             let b = egui::Button::new(RichText::new(&o.event.title).size(11.5).color(p.text)).fill(c.gamma_multiply(0.22)).stroke(Stroke::NONE).corner_radius(5).truncate().min_size(Vec2::new(cw - 4.0, 18.0));
-                            if ui.add(b).clicked() && !o.is_holiday() { opened = Some(o.clone()); }
+                            if ui.add(b).on_hover_text(&o.event.title).clicked() && !o.is_holiday() { opened = Some(o.clone()); }
                             ui.add_space(2.0);
                         }
                     });
                 }
             });
             ui.add_space(4.0);
-            let height = (ui.ctx().content_rect().height() - 330.0).clamp(300.0, 24.0 * HOUR);
+            let height = (free - (ui.cursor().top() - top) - 68.0).clamp(260.0, 24.0 * HOUR);
             // Ouvre sur la matinée, ou plus tôt s'il y a un rendez-vous avant
             let earliest = map.iter().flat_map(|(d, l)| l.iter().filter(move |o| !o.event.all_day && o.start.date() == *d)).map(|o| o.start.hour()).min().unwrap_or(8).min(8);
             egui::ScrollArea::vertical().id_salt(("heures", days[0], days.len())).max_height(height).min_scrolled_height(height).auto_shrink(false).vertical_scroll_offset_once(ui, ("defile", days[0], days.len()), earliest as f32 * HOUR - 8.0).show(ui, |ui| {
-                let (rect, resp) = ui.allocate_exact_size(Vec2::new(LEFT + cw * days.len() as f32, 24.0 * HOUR), Sense::click());
+                let (rect, resp) = ui.allocate_exact_size(Vec2::new(left + cw * days.len() as f32, 24.0 * HOUR), Sense::click());
                 let painter = ui.painter_at(rect);
                 let line = Stroke::new(1.0, p.border);
                 for h in 0..24 {
                     let y = rect.top() + h as f32 * HOUR;
-                    painter.hline(rect.left() + LEFT..=rect.right(), y, line);
-                    if h > 0 { painter.text(egui::pos2(rect.left() + LEFT - 8.0, y), Align2::RIGHT_CENTER, format!("{h}h"), FontId::proportional(11.0), p.weak); }
+                    painter.hline(rect.left() + left..=rect.right(), y, line);
+                    if h > 0 { painter.text(egui::pos2(rect.left() + left - 8.0, y), Align2::RIGHT_CENTER, format!("{h}h"), FontId::proportional(11.0), p.weak); }
                 }
                 let mut over = false;
                 for (i, d) in days.iter().enumerate() {
-                    let x = rect.left() + LEFT + i as f32 * cw;
+                    let x = rect.left() + left + i as f32 * cw;
                     painter.vline(x, rect.y_range(), line);
                     let (d0, d1) = (d.and_time(NaiveTime::MIN), d.and_time(NaiveTime::MIN) + Duration::days(1));
                     let list: Vec<&Occ> = map.get(d).into_iter().flatten().filter(|o| !o.event.all_day).collect();
@@ -844,15 +948,20 @@ impl CalendarPage {
                         painter.rect_filled(r, 5, c.gamma_multiply(if resp.hovered() { 0.38 } else { 0.24 }));
                         painter.rect_filled(egui::Rect::from_min_size(r.min, Vec2::new(3.0, r.height())), 2, c);
                         let inside = ui.painter_at(r.shrink2(Vec2::new(2.0, 0.0)));
-                        let at = r.min + Vec2::new(8.0, 3.0);
-                        // Colonne étroite : une seule ligne, coupée au bord, plutôt que des mots en morceaux
-                        let width = if r.width() < 80.0 { f32::INFINITY } else { r.width() - 12.0 };
-                        let g = painter.layout(o.event.title.clone(), FontId::proportional(12.5), p.text, width);
+                        // Case étroite : petite police, début seulement, et « … » plutôt que des lettres coupées
+                        let tight = r.width() < 84.0;
+                        let at = r.min + Vec2::new(if tight { 5.0 } else { 8.0 }, 3.0);
+                        let width = r.right() - 3.0 - at.x;
+                        let size = if tight { 11.0 } else { 12.5 };
+                        let rows = ((r.height() - 5.0) / (size * 1.25)).floor() as usize;
+                        let g = look::elided(&painter, &o.event.title, FontId::proportional(size), p.text, width, rows);
                         let below = g.size().y;
                         inside.galley(at, g, p.text);
                         if r.height() > below + 18.0 {
                             let place = if o.event.location.is_empty() || days.len() > 1 { String::new() } else { format!(" · {}", o.event.location) };
-                            inside.text(at + Vec2::new(0.0, below + 1.0), Align2::LEFT_TOP, format!("{}{place}", when(false, o.start, o.end)), FontId::proportional(11.0), p.weak);
+                            let hours = if tight { hm(o.start) } else { format!("{}{place}", when(false, o.start, o.end)) };
+                            let g = look::elided(&painter, &hours, FontId::proportional(11.0), p.weak, width, 1);
+                            inside.galley(at + Vec2::new(0.0, below + 1.0), g, p.weak);
                         }
                         if resp.on_hover_text(format!("{}\n{}", o.event.title, when(false, o.start, o.end))).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { opened = Some((*o).clone()); }
                     }
@@ -864,7 +973,7 @@ impl CalendarPage {
                 }
                 // Un trou : à la demi-heure
                 let at = |pos: egui::Pos2| {
-                    let i = ((pos.x - rect.left() - LEFT) / cw).floor();
+                    let i = ((pos.x - rect.left() - left) / cw).floor();
                     let half = ((pos.y - rect.top()) / HOUR * 2.0).floor() as u32;
                     (i >= 0.0 && (i as usize) < days.len() && half < 48).then(|| days[i as usize].and_hms_opt(half / 2, half % 2 * 30, 0).unwrap())
                 };
@@ -942,7 +1051,8 @@ impl CalendarPage {
                     if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { go = Some((hovered.unwrap_or(month), hovered.is_some())); }
                 }
             });
-            ui.add_space(12.0);
+            // Même écart en hauteur qu'en largeur
+            ui.add_space(12.0 - ui.spacing().item_spacing.y);
         }
         if let Some((d, day)) = go {
             self.selected = d;
@@ -1116,6 +1226,25 @@ impl ScrollOnce for egui::ScrollArea {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn colonnes_sans_reste() {
+        // Toutes les largeurs possibles : les cases vont jusqu'au bord et diffèrent d'un pixel au plus
+        for width in 414..=1240 {
+            let c = columns(width as f32, 4.0);
+            assert_eq!(c[6].0 + c[6].1, width as f32);
+            let (min, max) = c.iter().fold((f32::MAX, 0f32), |(a, b), x| (a.min(x.1), b.max(x.1)));
+            assert!(max - min <= 1.0 && min >= 50.0, "{width} : {c:?}");
+        }
+    }
+
+    #[test]
+    fn semaines_du_mois() {
+        let m = |y, m| weeks(NaiveDate::from_ymd_opt(y, m, 1).unwrap());
+        assert_eq!(m(2027, 2), 4); // février de 28 jours commençant un lundi
+        assert_eq!(m(2026, 12), 5);
+        assert_eq!(m(2026, 8), 6); // 1er août un samedi, 31 un lundi
+    }
     use crate::calendar::datetime;
 
     fn snap() -> Snapshot {
