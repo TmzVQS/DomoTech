@@ -251,7 +251,7 @@ enum Essai {
             }
         }
         print("ouverte en", Int(Date().timeIntervalSince1970 * 1000) - debut, "ms"); fflush(stdout)
-        if lit("MAJ") != nil { Task { try? await Task.sleep(for: .seconds(5)); print("maj", await Modele.ici.fait("maj.installe") as Any, Modele.ici.erreur as Any); fflush(stdout) } }
+        if lit("MAJ") != nil { Task { try? await Task.sleep(for: .seconds(5)); print("maj", await Modele.ici.fait("maj.installe") as Any, Modele.ici.message as Any); fflush(stdout) } }
         // Mesures fenêtre fermée
         if lit("FERME") != nil { Task { try? await Task.sleep(for: .seconds(5)); Fenetre.fenetre?.close() } }
         guard let f = lit("CAPTURE") else { return }
