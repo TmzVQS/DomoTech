@@ -257,6 +257,7 @@ impl Store {
     /// qui ne sont pas des sauvegardes ne sont jamais touchés. Renvoie le nombre de fichiers rangés.
     pub fn reorganize(&self) -> usize {
         let root = self.root();
+        clean_parts(&root, 0);
         let mut files: Vec<PathBuf> = Source::ALL.iter().flat_map(|s| self.files(*s)).collect();
         if let Ok(rd) = fs::read_dir(&root) {
             files.extend(rd.flatten().map(|e| e.path()).filter(|p| p.is_file()));
@@ -561,6 +562,26 @@ fn move_file(from: &Path, to: &Path) -> io::Result<()> {
             fs::remove_file(from)
         }
     }
+}
+
+/// Efface les réceptions coupées net (ordinateur éteint en plein envoi) : fichiers `.part` de plus d'un jour.
+fn clean_parts(dir: &Path, depth: usize) {
+    for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let Ok(t) = e.file_type() else { continue };
+        if t.is_dir() && depth < 5 {
+            clean_parts(&e.path(), depth + 1);
+        } else if t.is_file() && e.file_name().to_string_lossy().ends_with(".part") {
+            let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|m| m.elapsed().ok()).is_some_and(|a| a.as_secs() > 86_400);
+            if old {
+                let _ = fs::remove_file(e.path());
+            }
+        }
+    }
+}
+
+/// Dossier de DomoTech tant qu'on n'en a pas choisi un autre.
+pub fn default_root() -> PathBuf {
+    directories::UserDirs::new().map(|d| d.home_dir().to_path_buf()).unwrap_or_else(|| PathBuf::from(".")).join("Entrepôt MacDroid")
 }
 
 #[cfg(test)]

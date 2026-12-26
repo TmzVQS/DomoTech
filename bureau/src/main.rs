@@ -10,8 +10,8 @@ use std::sync::Arc;
 
 fn main() -> eframe::Result {
     // Second exemplaire : seulement la petite fenêtre d'un rappel (ouverte par l'appli elle-même)
-    if std::env::args().nth(1).as_deref() == Some(entrepot::reminders::WINDOW_ARG) {
-        return entrepot::reminders::window();
+    if std::env::args().nth(1).as_deref() == Some(entrepot::rappel::WINDOW_ARG) {
+        return entrepot::rappel::window();
     }
     // Après une mise à jour : ancienne version effacée (Windows), lancement automatique pointé vers la nouvelle
     entrepot::system::clean_after_update();

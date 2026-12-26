@@ -76,12 +76,7 @@ impl Identity {
             std::fs::create_dir_all(dir)?;
         }
         let tmp = file.with_extension("tmp");
-        std::fs::write(&tmp, serde_json::to_string_pretty(self)?)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
-        }
+        write_private(&tmp, serde_json::to_string_pretty(self)?.as_bytes())?;
         std::fs::rename(&tmp, file)?;
         Ok(())
     }
@@ -90,6 +85,22 @@ impl Identity {
     pub fn new_pairing(&mut self) {
         self.jeton = new_token();
     }
+}
+
+/// Écrit un fichier lisible par soi seul, dès sa création (jamais lisible par un autre compte, même un instant).
+pub fn write_private(file: &Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let _ = std::fs::remove_file(file);
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600);
+    }
+    let mut f = o.open(file)?;
+    f.write_all(data)?;
+    f.sync_all()
 }
 
 /// Le texte du QR code (section 4 de la conception).
@@ -168,5 +179,16 @@ mod tests {
         assert!(same_token(&id.jeton, &id.jeton.clone()));
         assert!(!same_token(&id.jeton, &id2.jeton));
         assert!(!same_token("a", "ab"));
+    }
+
+    /// Le fichier d'identité (jeton, clé du certificat) n'est lisible que par soi.
+    #[cfg(unix)]
+    #[test]
+    fn identity_file_is_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let f = tmp.path().join("entrepot.json");
+        Identity::generate("Mac", "mac.local").unwrap().save(&f).unwrap();
+        assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600);
     }
 }

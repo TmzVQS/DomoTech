@@ -144,7 +144,7 @@ async fn photo_put(State(ctx): State<Ctx>, Path(nom): Path<String>, Query(q): Qu
         drop(body);
         return (StatusCode::OK, Json(json!({ "nom": name, "resultat": "déjà présent" }))).into_response();
     }
-    let part = dir.join(format!(".{stored}.part"));
+    let part = dir.join(format!(".{stored}.{}.part", unique()));
     let mut file = match std::fs::File::create(&part) {
         Ok(f) => f,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
@@ -232,6 +232,13 @@ async fn stats(State(ctx): State<Ctx>, Path(source): Path<String>, Query(q): Que
     }
 }
 
+/// Nom à soi pour chaque réception : deux envois du même fichier en même temps ne se mélangent pas.
+fn unique() -> String {
+    let mut b = [0u8; 4];
+    rand::fill(&mut b);
+    hex::encode(b)
+}
+
 fn is_disk_full(e: &std::io::Error) -> bool {
     matches!(e.raw_os_error(), Some(28) | Some(112)) || e.kind() == std::io::ErrorKind::StorageFull
 }
@@ -282,7 +289,7 @@ async fn depot(State(ctx): State<Ctx>, Path((source, nom)): Path<(String, String
 }
 
 async fn receive(ctx: &Ctx, src: Source, name: &str, dir: &std::path::Path, expected: &str, body: Body) -> Result<Outcome, (StatusCode, String)> {
-    let part = dir.join(format!("{name}.part"));
+    let part = dir.join(format!(".{name}.{}.part", unique()));
     let cleanup = |p: &std::path::Path| {
         let _ = std::fs::remove_file(p);
     };
