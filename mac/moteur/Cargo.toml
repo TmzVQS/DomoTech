@@ -1,6 +1,6 @@
 [package]
 name = "domotech-moteur"
-version = "2.1.0"
+version = "2.2.0"
 edition = "2024"
 description = "Relie l'appli Mac en Swift au moteur de DomoTech, et garde la santé reçue de l'iPhone"
 license = "GPL-3.0-or-later"
