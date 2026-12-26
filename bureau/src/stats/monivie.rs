@@ -71,7 +71,7 @@ pub struct Data {
     pub sport: bool,
 }
 
-/// Lit une sauvegarde déchiffrée (zip) : la base est ouverte en lecture seule depuis un fichier temporaire, effacé ensuite.
+/// Lit une sauvegarde déchiffrée (zip) : la base est ouverte en mémoire, rien n'est écrit sur le disque.
 pub fn read(zip_bytes: &[u8]) -> Result<Data, Error> {
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes)).map_err(|e| Error::Damaged(e.to_string()))?;
     let mut get = |name: &str| -> Option<Vec<u8>> {
@@ -92,28 +92,30 @@ pub fn read(zip_bytes: &[u8]) -> Result<Data, Error> {
         .unwrap_or_else(|| DEFAULT_ORDER.iter().map(|s| s.to_string()).collect());
     let db = get("monivie.db").ok_or(Error::Damaged("monivie.db".into()))?;
 
-    let tmp = tempfile_path();
-    std::fs::write(&tmp, &db).map_err(|e| Error::Damaged(e.to_string()))?;
-    let result = read_db(&tmp, &order);
-    let _ = std::fs::remove_file(&tmp);
-    let mut data = result.map_err(|e| Error::Damaged(e.to_string()))?;
+    let mut data = open_db(&db).and_then(|c| read_db(&c, &order)).map_err(|e| Error::Damaged(e.to_string()))?;
     data.app_version = info["app"].as_str().unwrap_or("").to_string();
     data.sport = info["edition"].as_str() == Some("sport");
     Ok(data)
 }
 
-fn tempfile_path() -> std::path::PathBuf {
-    let mut b = [0u8; 8];
-    rand::fill(&mut b);
-    std::env::temp_dir().join(format!("entrepot-monivie-{}.db", hex::encode(b)))
+/// Ouvre la base en mémoire, en lecture seule : la santé déchiffrée n'est jamais écrite sur le disque.
+pub fn open_db(db: &[u8]) -> rusqlite::Result<rusqlite::Connection> {
+    // Base laissée en mode « WAL » par le téléphone : SQLite refuse de l'ouvrir en mémoire, on l'annonce en mode normal
+    let mut db = db.to_vec();
+    if db.len() > 20 && db[18] == 2 {
+        db[18] = 1;
+        db[19] = 1;
+    }
+    let mut conn = rusqlite::Connection::open_in_memory()?;
+    conn.deserialize_read_exact("main", &db[..], db.len(), true)?;
+    Ok(conn)
 }
 
 fn rank(source: &str, order: &[String]) -> usize {
     order.iter().position(|g| source == g || source.starts_with(&format!("{g}:"))).unwrap_or(usize::MAX)
 }
 
-fn read_db(path: &std::path::Path, order: &[String]) -> rusqlite::Result<Data> {
-    let conn = rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+fn read_db(conn: &rusqlite::Connection, order: &[String]) -> rusqlite::Result<Data> {
     // (mesure, jour) → [(rang de la source, valeur)]
     let mut raw: HashMap<(String, NaiveDate), Vec<(usize, f64)>> = HashMap::new();
     {
@@ -479,5 +481,20 @@ mod tests {
         // Moni-vie : les mesures de santé restent en tête
         let vie = Data { sport: false, ..data };
         assert_eq!(report(&vie, Period::Week, day, day).kpis[0].label, "Pas");
+    }
+
+    /// Une base en mode WAL (en-tête 2, 2) s'ouvre quand même en mémoire.
+    #[test]
+    fn opens_a_wal_database_in_memory() {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path().join("x.db");
+        let c = rusqlite::Connection::open(&p).unwrap();
+        c.pragma_update(None, "journal_mode", "WAL").unwrap();
+        c.execute_batch("CREATE TABLE t (a); INSERT INTO t VALUES (7);").unwrap();
+        c.close().unwrap();
+        let bytes = std::fs::read(&p).unwrap();
+        assert_eq!(bytes[18], 2);
+        let n: i64 = open_db(&bytes).unwrap().query_row("SELECT a FROM t", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 7);
     }
 }

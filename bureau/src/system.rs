@@ -187,7 +187,7 @@ pub fn check_update() -> Option<Update> {
 }
 
 /// Télécharge [url] dans [dest], en signalant l'avancement (octets reçus, total).
-fn download(url: &str, dest: &std::path::Path, mut progress: impl FnMut(u64, u64)) -> anyhow::Result<()> {
+pub fn download(url: &str, dest: &std::path::Path, mut progress: impl FnMut(u64, u64)) -> anyhow::Result<()> {
     use std::io::{Read, Write};
     let mut res = ureq::get(url).header("User-Agent", USER_AGENT).call()?;
     let total = res.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(0);
@@ -246,33 +246,45 @@ pub fn install_update(u: &Update, progress: impl FnMut(u64, u64)) -> anyhow::Res
     #[cfg(target_os = "macos")]
     {
         // Mac : le zip contient « DomoTech.app » ; il remplace l'appli actuelle dans le même dossier
-        let exe = std::env::current_exe()?;
-        let bundle = exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")).ok_or_else(|| anyhow::anyhow!("pas lancée depuis une appli .app"))?.to_path_buf();
-        let dir = bundle.parent().ok_or_else(|| anyhow::anyhow!("dossier de l'appli introuvable"))?.to_path_buf();
-        let work = dir.join(".domotech-maj");
-        let _ = std::fs::remove_dir_all(&work);
-        std::fs::create_dir_all(&work)?;
+        let (bundle, work) = mac_update_dirs()?;
         let zip_path = work.join("maj.zip");
         download(url, &zip_path, progress)?;
-        let new_app = unzip_app(&zip_path, &work)?;
-        let target = dir.join(new_app.file_name().unwrap());
-        let parked = work.join("ancienne.app");
-        std::fs::rename(&bundle, &parked)?;
-        if let Err(e) = std::fs::rename(&new_app, &target) {
-            let _ = std::fs::rename(&parked, &bundle);
-            return Err(e.into());
-        }
-        // Relance une fois cette appli fermée, puis rangement. Dans un groupe à part : lancée par macOS à l'ouverture
-        // de session, l'appli voit tout son groupe arrêté dès qu'elle se ferme (la relance était tuée avec elle)
-        use std::os::unix::process::CommandExt;
-        std::process::Command::new("/bin/sh").arg("-c").arg(RELAUNCH).arg("domotech-relance")
-            .arg(std::process::id().to_string()).arg(&target).arg(&work)
-            .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
-            .process_group(0).spawn()?;
-        std::process::exit(0);
+        replace_app(&zip_path, &work, &bundle)?;
     }
     #[allow(unreachable_code)]
     Ok(())
+}
+
+/// L'appli .app en cours d'utilisation, et un dossier de travail neuf à côté d'elle (même disque).
+#[cfg(target_os = "macos")]
+pub fn mac_update_dirs() -> anyhow::Result<(PathBuf, PathBuf)> {
+    let exe = std::env::current_exe()?;
+    let bundle = exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")).ok_or_else(|| anyhow::anyhow!("pas lancée depuis une appli .app"))?.to_path_buf();
+    let work = bundle.parent().ok_or_else(|| anyhow::anyhow!("dossier de l'appli introuvable"))?.join(".domotech-maj");
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work)?;
+    Ok((bundle, work))
+}
+
+/// Remplace l'appli par celle du zip, puis la relance (ne revient pas si tout s'est bien passé).
+#[cfg(target_os = "macos")]
+pub fn replace_app(zip_path: &std::path::Path, work: &std::path::Path, bundle: &std::path::Path) -> anyhow::Result<()> {
+    let new_app = unzip_app(zip_path, work)?;
+    let target = bundle.with_file_name(new_app.file_name().unwrap());
+    let parked = work.join("ancienne.app");
+    std::fs::rename(bundle, &parked)?;
+    if let Err(e) = std::fs::rename(&new_app, &target) {
+        let _ = std::fs::rename(&parked, bundle);
+        return Err(e.into());
+    }
+    // Relance une fois cette appli fermée, puis rangement. Dans un groupe à part : lancée par macOS à l'ouverture
+    // de session, l'appli voit tout son groupe arrêté dès qu'elle se ferme (la relance était tuée avec elle)
+    use std::os::unix::process::CommandExt;
+    std::process::Command::new("/bin/sh").arg("-c").arg(RELAUNCH).arg("domotech-relance")
+        .arg(std::process::id().to_string()).arg(&target).arg(work)
+        .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
+        .process_group(0).spawn()?;
+    std::process::exit(0);
 }
 
 /// Attend la fin de l'ancienne appli ($1, 20 s au plus), ouvre la nouvelle ($2, trois essais), efface le dossier de travail ($3).

@@ -145,7 +145,7 @@ impl EntrepotApp {
             cc.egui_ctx.set_theme(egui::Theme::Light);
         }
         crate::reminders::set_store(store.clone());
-        crate::reminders::start(shared.clone(), cc.egui_ctx.clone());
+        crate::rappel::start(shared.clone(), cc.egui_ctx.clone());
         let tray = make_tray(&cc.egui_ctx);
         if hidden && tray.is_some() {
             cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
@@ -1062,7 +1062,7 @@ impl eframe::App for EntrepotApp {
         apply_dock();
         self.finish_move();
         // Rappel cliqué : le calendrier, ce jour-là
-        if let Some(day) = crate::reminders::take_open() {
+        if let Some(day) = crate::rappel::take_open() {
             self.page = Page::Calendar;
             self.calendar.go_to(day);
         }
@@ -1343,6 +1343,5 @@ fn make_tray(_ctx: &egui::Context) -> Option<Tray> {
 }
 
 /// Le chemin par défaut du dossier de l'Entrepôt.
-pub fn default_root() -> PathBuf {
-    directories::UserDirs::new().map(|d| d.home_dir().to_path_buf()).unwrap_or_else(|| PathBuf::from(".")).join("Entrepôt MacDroid")
-}
+
+pub use crate::store::default_root;

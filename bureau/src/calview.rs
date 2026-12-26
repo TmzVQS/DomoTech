@@ -1,21 +1,21 @@
 //! Page « Calendrier » : Calendrimoi sur l'ordinateur. Rendez-vous écrit en une phrase, vues Mois / Semaine / Jour /
 //! Agenda / Année, recherche, temps de trajet. Ce qui est changé ici part au téléphone à son prochain passage.
 
-use crate::caledit::{self, color, Done, Editor};
+use crate::caledit::{color, Done, Editor};
+use crate::calform::{propose, Cache};
 use crate::calendar::{self, Cal, Event, Occ, Opened, Snapshot};
 use crate::calfmt::{self, cap, day_long, day_plain, hm, month_year, weekday, when, when_label, DAYS, MONTHS};
 use crate::calsettings::{self, Settings};
-use crate::habits::{self, Habit};
+use crate::habits;
 use crate::look::{self, card, card_title, pal, Weight};
 use crate::phrase::{self, Parsed};
-use crate::reminders;
+use crate::rappel;
 use crate::state::Shared;
 use crate::store::{Source, Store};
 use crate::travel;
 use crate::tripui;
 use chrono::{Datelike, Duration, Local, Months, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 use eframe::egui::{self, Align2, Color32, FontId, RichText, Sense, Stroke, Vec2};
-use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -30,72 +30,6 @@ enum View {
 
 const VIEWS: [(View, &str, &str); 5] =
     [(View::Month, "Mois", "mois"), (View::Week, "Semaine", "semaine"), (View::Day, "Jour", "jour"), (View::Agenda, "Agenda", "agenda"), (View::Year, "Année", "annee")];
-
-type Days = Arc<BTreeMap<NaiveDate, Vec<Occ>>>;
-
-/// Ce qui se calcule à partir de la sauvegarde : refait seulement quand elle, les ajouts d'ici ou les réglages changent.
-#[derive(Default)]
-struct Cache {
-    key: Option<(usize, u64, BTreeMap<i64, bool>, i64)>,
-    snap: Arc<Snapshot>,
-    events: Arc<Vec<Event>>,
-    habits: Arc<Vec<Habit>>,
-    waiting: Arc<HashSet<String>>,
-    /// Lieux déjà utilisés, du plus récent au plus ancien.
-    places: Arc<Vec<String>>,
-    days: HashMap<(NaiveDate, NaiveDate), Days>,
-    found: Option<(String, Arc<Vec<Occ>>)>,
-}
-
-impl Cache {
-    fn update(&mut self, src: &Arc<Snapshot>, set: &Settings) {
-        let now = Local::now().naive_local();
-        let key = (Arc::as_ptr(src) as usize, calendar::version(), set.shown.clone(), now.and_utc().timestamp() / 3600);
-        if self.key.as_ref() == Some(&key) {
-            return;
-        }
-        let mut snap = (**src).clone();
-        set.apply(&mut snap);
-        let events = calendar::merged(&snap);
-        let mut recent: Vec<&Event> = events.iter().filter(|e| !e.location.trim().is_empty()).collect();
-        recent.sort_by_key(|e| std::cmp::Reverse(e.start));
-        let mut places: Vec<String> = vec![];
-        for e in recent {
-            if !places.iter().any(|p| p == e.location.trim()) {
-                places.push(e.location.trim().to_string());
-            }
-        }
-        *self = Cache {
-            key: Some(key),
-            habits: Arc::new(habits::habits(&snap, &events, now)),
-            waiting: Arc::new(calendar::waiting_uids(&snap)),
-            places: Arc::new(places),
-            events: Arc::new(events),
-            snap: Arc::new(snap),
-            days: HashMap::new(),
-            found: None,
-        };
-    }
-
-    /// Rendez-vous de chaque jour de la période.
-    fn days(&mut self, from: NaiveDate, to: NaiveDate) -> Days {
-        if self.days.len() > 24 {
-            self.days.clear();
-        }
-        let (snap, events) = (self.snap.clone(), self.events.clone());
-        self.days.entry((from, to)).or_insert_with(|| Arc::new(calendar::by_day(&calendar::occurrences(&snap, &events, from, to), from, to))).clone()
-    }
-
-    fn search(&mut self, q: &str) -> Arc<Vec<Occ>> {
-        if let Some((k, l)) = &self.found
-            && k == q {
-                return l.clone();
-            }
-        let l = Arc::new(habits::search(&self.snap, &self.events, q, Local::now().date_naive()));
-        self.found = Some((q.to_string(), l.clone()));
-        l
-    }
-}
 
 /// Rendez-vous regardé dans sa fenêtre, et la question posée (modifier ou supprimer une série).
 struct Detail {
@@ -146,51 +80,6 @@ impl Default for CalendarPage {
             search: dev("ENTREPOT_RECHERCHE_ESSAI").unwrap_or_default(), options: dev("ENTREPOT_OPTIONS_ESSAI").is_some(), agenda_days: 60, cache: Cache::default(),
         }
     }
-}
-
-/// Une phrase comprise, complétée par les habitudes.
-struct Proposal {
-    editor: Editor,
-    parsed: Parsed,
-    /// Jour ou heure pris dans les habitudes (ou qui le seraient).
-    predicted: Vec<String>,
-    /// Durée et lieu repris des habitudes.
-    from_habit: Vec<String>,
-}
-
-fn propose(snap: &Snapshot, all: &[Habit], day: NaiveDate, parsed: &Parsed, use_habit: bool, now: NaiveDateTime) -> Proposal {
-    let mut p = caledit::on_chosen_day(parsed, day);
-    // Un autre jour choisi dans le calendrier : c'est celui-là, pas le jour habituel
-    if p.date.is_none() && day != now.date() {
-        p.date = Some(day);
-    }
-    let habit = habits::habit_for(all, &p.title);
-    let (habitual, predicted) = habits::with_habit(&p, habit, now);
-    if use_habit {
-        p = habitual;
-    }
-    // Le jour est décidé : `fill` ne doit plus le remplacer
-    p.day_guessed = false;
-    let mut from_habit = vec![];
-    let minutes = habit.map(|h| h.duration_min).filter(|m| *m > 0 && p.time.is_some() && p.duration_min.is_none() && p.end_time.is_none());
-    if let Some(m) = minutes.filter(|m| *m != snap.default_duration) {
-        from_habit.push(calfmt::duration(m));
-    }
-    let mut ed = Editor::on_day(snap, day);
-    ed.fill(snap, day, &p, minutes.unwrap_or(snap.default_duration));
-    if let Some(h) = habit {
-        if ed.location.is_empty() && !h.location.is_empty() {
-            ed.location = h.location.clone();
-            from_habit.push(h.location.clone());
-        }
-        if p.reminder_min.is_none() && h.all_day == ed.all_day {
-            ed.reminders = h.reminders.clone();
-        }
-        if snap.calendars.iter().any(|c| c.id == h.calendar && c.can_edit()) {
-            ed.calendar = h.calendar;
-        }
-    }
-    Proposal { editor: ed, parsed: p, predicted, from_habit }
 }
 
 /// Le texte avec ce qui a été compris en couleur.
@@ -691,7 +580,7 @@ impl CalendarPage {
                 if look::toggle(ui, &mut leave, "Dire quand il est l'heure de partir (rendez-vous avec un lieu)").changed() { calsettings::update(|s| s.leave = Some(leave)); }
                 if leave && look::toggle(ui, &mut early, "Et aussi 15 minutes avant de partir").changed() { calsettings::update(|s| s.early = Some(early)); }
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button("Essayer").clicked() { reminders::try_one(shared.clone(), ui.ctx().clone()); }
+                    if ui.button("Essayer").clicked() { rappel::try_one(shared.clone(), ui.ctx().clone()); }
                     let open = if cfg!(target_os = "linux") { "tant que DomoTech est ouvert, même réduit" } else { "tant que DomoTech tourne, même fenêtre fermée" };
                     ui.label(RichText::new(format!("Les rappels arrivent {open}. Le téléphone continue aussi de prévenir.")).size(12.0).color(p.weak));
                 });

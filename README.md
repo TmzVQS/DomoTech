@@ -5,6 +5,9 @@
 > jour (tes réglages et ton jumelage sont gardés) ; tu peux ensuite désinstaller Dépôt. Sur l'ordinateur, télécharge
 > DomoTech une fois depuis la [dernière version](../../releases/latest) : il se mettra ensuite à jour tout seul.
 
+> 🍎 **iPhone et Mac ?** Une version Mac en Swift, avec Santé, Sport, Repas, Musique et Calendrier, est sur la
+> [branche macOS](https://github.com/TmzVQS/DomoTech/tree/macOS) (fichier `DomoTech-Swift.zip` des versions « pour Mac (Swift) »).
+
 Quatre onglets sur le téléphone : **Apps** (installer et mettre à jour les applis), **Envois** (sauvegardes et photos
 vers l'ordinateur), **Photos** (choisir des photos à envoyer) et **Statistiques**. Affichage clair ou sombre, au choix
 dans Réglages › Apparence.
