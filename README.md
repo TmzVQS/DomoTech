@@ -1,5 +1,28 @@
 # DomoTech
 
+> ## 🍎 Branche `macOS` : DomoTech pour Mac, en Swift
+>
+> Une vraie appli Mac (SwiftUI) avec tes données de l'**iPhone et de l'Apple Watch** : **Santé** (anneaux, sommeil,
+> cœur, poids, tendances…), **Sport** (séances, tracés, records), **Repas** (NutriFood), **Musique** (MéloDyx) et
+> **Calendrier** (Calendrimoi). Rien ne passe par Internet : l'iPhone envoie au Mac par le Wi-Fi, chiffré.
+>
+> <img src="docs/captures/mac-sante.png" width="49%" alt="Santé"> <img src="docs/captures/mac-nuit.png" width="49%" alt="Une nuit">
+> <img src="docs/captures/mac-sport.png" width="49%" alt="Sport"> <img src="docs/captures/mac-repas.png" width="49%" alt="Repas">
+> <img src="docs/captures/mac-calendrier.png" width="49%" alt="Calendrier"> *(données inventées)*
+>
+> **Installer** (Mac Apple Silicon, macOS 14 ou plus récent)
+> 1. Dans les [versions](../../releases), prends `DomoTech-Swift.zip` de la plus récente version « pour Mac (Swift) », ouvre-le et
+>    glisse DomoTech dans Applications.
+> 2. Elle n'est pas signée par Apple : à la première ouverture macOS la bloque. Va dans **Réglages Système ›
+>    Confidentialité et sécurité** et choisis **Ouvrir quand même**.
+> 3. Quitte l'ancienne DomoTech (elles ne peuvent pas tourner ensemble). Réglages, sauvegardes et téléphones reliés sont repris.
+> 4. Si macOS demande l'accès au **trousseau**, choisis **Toujours autoriser** (tes mots de passe de sauvegarde y sont). Il
+>    peut le redemander après une mise à jour.
+> 5. Pour la santé : sur l'iPhone, installe [Moni-vie](https://github.com/TmzVQS/Monivie/tree/iOS) 1.5.0 ou plus récent. Sur le
+>    Mac : **Relier › Relier l'iPhone** ; sur l'iPhone : **DomoTech sur Mac › Relier**. Vérifie que les deux codes sont identiques.
+>
+> L'appli Rust (Mac, Linux, Windows) décrite ci-dessous **continue d'exister** ; elle est sur la branche `main`.
+
 > **Entrepôt MacDroid s'appelle maintenant DomoTech**, et il réunit aussi **Dépôt** : un onglet **Apps** installe et
 > met à jour les applis Android de [TmzVQS](https://github.com/TmzVQS). Si tu avais Entrepôt, il suffit de le mettre à
 > jour (tes réglages et ton jumelage sont gardés) ; tu peux ensuite désinstaller Dépôt. Sur l'ordinateur, télécharge

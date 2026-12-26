@@ -23,3 +23,5 @@
   parcours de premier lancement testé comme un débutant avant chaque release.
 - Ne jamais committer de sauvegardes réelles ni de clés (`*.monivie`,
   `MeloDyx-*.json`, `Nutrifood-*.json`, `*.jks`, `keystore.properties`).
+- **Branche `macOS`** : appli Mac en Swift (`mac/`), voir la dernière section de la conception. Publication :
+  `mac/release.sh x.y.z "notes"` (étiquette `macos-v…`, jamais « latest »). Ne jamais committer `mac/*.cle`.

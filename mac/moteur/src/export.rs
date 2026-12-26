@@ -125,7 +125,7 @@ fn jour_de_nuit(fin: DateTime<Local>) -> NaiveDate {
 
 fn attributs(e: &BytesStart) -> HashMap<String, String> {
     e.attributes().with_checks(false).flatten()
-        .filter_map(|a| Some((String::from_utf8_lossy(a.key.as_ref()).into_owned(), a.unescape_value().ok()?.into_owned())))
+        .filter_map(|a| Some((String::from_utf8_lossy(a.key.as_ref()).into_owned(), a.normalized_value(quick_xml::XmlVersion::Implicit1_0).ok()?.into_owned())))
         .collect()
 }
 

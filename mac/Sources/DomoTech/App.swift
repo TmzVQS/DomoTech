@@ -131,7 +131,7 @@ struct Racine: View {
     var body: some View {
         Group {
             if let b = m.bloque { Bloque(texte: b) }
-            else if !m.pret { ProgressView("Démarrage…").frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else if !m.pret { Demarrage() }
             else { interieur }
         }
         .frame(minWidth: 780, minHeight: 520)
@@ -184,6 +184,19 @@ struct Racine: View {
     }
 }
 
+/// Le moteur lit la clé de la santé dans le trousseau : macOS peut demander l'accord de la personne (après une mise à jour).
+private struct Demarrage: View {
+    @State private var long = false
+    var body: some View {
+        VStack(spacing: 14) {
+            ProgressView("Démarrage…")
+            if long { Text("macOS demande peut-être l'accès au trousseau : vos mots de passe de sauvegarde et la clé de vos données de santé y sont rangés. Entrez le mot de passe du Mac et choisissez « Toujours autoriser ».").foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 440) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task { try? await Task.sleep(for: .seconds(3)); long = true }
+    }
+}
+
 private struct Bloque: View {
     let texte: String
     var body: some View {
@@ -217,8 +230,30 @@ private struct Bandeau: View {
 enum Essai {
     nonisolated static func lit(_ k: String) -> String? { ProcessInfo.processInfo.environment["ENTREPOT_" + k] }
 
+    /// Heure de lancement du processus (ms).
+    static var debut: Int {
+        var i = kinfo_proc(), n = MemoryLayout<kinfo_proc>.stride, m: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        sysctl(&m, 4, &i, &n, nil, 0)
+        let t = i.kp_proc.p_starttime
+        return Int(t.tv_sec) * 1000 + Int(t.tv_usec) / 1000
+    }
+
     static func lance() {
         if let t = lit("TAILLE")?.split(separator: "x").compactMap({ Double($0) }), t.count == 2 { Fenetre.fenetre?.setContentSize(NSSize(width: t[0], height: t[1])) }
+        // Jumelage accepté tout seul (essais avec le simulateur) ; le code est écrit pour être comparé
+        if lit("JUMELAGE") != nil {
+            Task {
+                await Modele.ici.fait("iphone.ouvre")
+                while true {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    if let c = try? await Moteur.appel("etat").jumelage.code.s { print("CODE \(c)"); fflush(stdout); await Modele.ici.fait("iphone.repond", ["oui": true]); break }
+                }
+            }
+        }
+        print("ouverte en", Int(Date().timeIntervalSince1970 * 1000) - debut, "ms"); fflush(stdout)
+        if lit("MAJ") != nil { Task { try? await Task.sleep(for: .seconds(5)); print("maj", await Modele.ici.fait("maj.installe") as Any, Modele.ici.erreur as Any); fflush(stdout) } }
+        // Mesures fenêtre fermée
+        if lit("FERME") != nil { Task { try? await Task.sleep(for: .seconds(5)); Fenetre.fenetre?.close() } }
         guard let f = lit("CAPTURE") else { return }
         Task {
             if let s = lit("ATTENTE").flatMap(Double.init) { try? await Task.sleep(for: .seconds(s)) } else { try? await Task.sleep(for: .seconds(4)) }

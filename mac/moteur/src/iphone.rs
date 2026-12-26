@@ -63,7 +63,7 @@ impl Jumelage {
 
     /// 1. L'iPhone donne son nom et l'empreinte de sa clé ; il reçoit la clé publique du Mac.
     fn commence(&mut self, nom: &str, engagement: Vec<u8>) -> Result<(String, Vec<u8>)> {
-        if !self.ouvert() { bail!("Sur le Mac : DomoTech › Relier › « Relier un iPhone »."); }
+        if !self.ouvert() { bail!("Sur le Mac : DomoTech › Relier › « Relier l'iPhone »."); }
         if engagement.len() != 32 { bail!("demande illisible"); }
         // Une demande déjà affichée n'est pas remplacée sous les yeux de la personne
         if self.demande.as_ref().is_some_and(|d| d.etat == Etat::Attente && d.depuis.elapsed().as_secs() < 120) { bail!("Un autre iPhone attend déjà une réponse sur le Mac."); }
@@ -297,6 +297,63 @@ fn recoit(c: &Ctx, clair: &[u8], e: &Entete) -> Result<String> {
     r
 }
 
+// ---------- Écoute ----------
+
+/// 32 connexions à la fois au plus, coupées après 3 min de silence (le temps de lire un très gros envoi) : un appareil du Wi-Fi qui en ouvre des centaines
+/// sans rien dire ne peut pas épuiser l'appli.
+pub struct Porte { pub ecoute: tokio::net::TcpListener, places: Arc<tokio::sync::Semaphore>, silence: Duration }
+
+impl Porte {
+    pub fn new(ecoute: tokio::net::TcpListener) -> Porte { Porte { ecoute, places: Arc::new(tokio::sync::Semaphore::new(32)), silence: Duration::from_secs(180) } }
+}
+
+pub struct Fil { io: tokio::net::TcpStream, _place: tokio::sync::OwnedSemaphorePermit, silence: Duration, reveil: std::pin::Pin<Box<tokio::time::Sleep>> }
+
+impl axum::serve::Listener for Porte {
+    type Io = Fil;
+    type Addr = std::net::SocketAddr;
+    async fn accept(&mut self) -> (Fil, Self::Addr) {
+        let place = self.places.clone().acquire_owned().await.expect("jamais fermé");
+        loop {
+            match self.ecoute.accept().await {
+                Ok((io, a)) => return (Fil { io, _place: place, silence: self.silence, reveil: Box::pin(tokio::time::sleep(self.silence)) }, a),
+                Err(_) => tokio::time::sleep(Duration::from_millis(500)).await,
+            }
+        }
+    }
+    fn local_addr(&self) -> std::io::Result<Self::Addr> { self.ecoute.local_addr() }
+}
+
+impl Fil {
+    /// Quelque chose a bougé : le délai repart ; sinon, coupe quand il est passé.
+    fn surveille<T>(&mut self, cx: &mut std::task::Context<'_>, r: std::task::Poll<std::io::Result<T>>) -> std::task::Poll<std::io::Result<T>> {
+        use std::{future::Future, task::Poll};
+        if r.is_ready() {
+            let t = tokio::time::Instant::now() + self.silence;
+            self.reveil.as_mut().reset(t);
+        } else if let Poll::Ready(()) = self.reveil.as_mut().poll(cx) {
+            return Poll::Ready(Err(std::io::ErrorKind::TimedOut.into()));
+        }
+        r
+    }
+}
+
+impl tokio::io::AsyncRead for Fil {
+    fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, b: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+        let r = std::pin::Pin::new(&mut self.io).poll_read(cx, b);
+        self.surveille(cx, r)
+    }
+}
+
+impl tokio::io::AsyncWrite for Fil {
+    fn poll_write(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, b: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
+        let r = std::pin::Pin::new(&mut self.io).poll_write(cx, b);
+        self.surveille(cx, r)
+    }
+    fn poll_flush(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> { std::pin::Pin::new(&mut self.io).poll_flush(cx) }
+    fn poll_shutdown(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> { std::pin::Pin::new(&mut self.io).poll_shutdown(cx) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -395,5 +452,22 @@ mod tests {
         let (r, tx) = requete("/v2/envoi", &cle, 15, "complet", "", &paquet("<HealthData></HealthData>"));
         assert_eq!(lit(envoie(&c, r).await.1, &tx)["ok"], false);
         assert_eq!(c.coffre.read().unwrap().as_ref().unwrap().vue().jours["steps"].len(), 1);
+    }
+
+    /// 40 connexions muettes : elles sont coupées, puis une vraie demande passe.
+    #[tokio::test]
+    async fn connexions_muettes_coupees() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut p = Porte::new(tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap());
+        p.silence = Duration::from_millis(300);
+        let a = p.ecoute.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(p, Router::new().route("/", get(|| async { "oui" }))).await });
+        let mut muettes = vec![];
+        for _ in 0..40 { muettes.push(tokio::net::TcpStream::connect(a).await.unwrap()); }
+        let mut s = tokio::net::TcpStream::connect(a).await.unwrap();
+        s.write_all(b"GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await.unwrap();
+        let mut r = String::new();
+        tokio::time::timeout(Duration::from_secs(5), s.read_to_string(&mut r)).await.unwrap().unwrap();
+        assert!(r.ends_with("oui"), "{r}");
     }
 }

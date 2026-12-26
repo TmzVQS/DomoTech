@@ -23,7 +23,7 @@ hex = "0.4.3"
 keyring = "4.2.0"
 mdns-sd = "0.22.1"
 notify = "9.0.0"
-quick-xml = "0.38"
+quick-xml = "0.41"
 rand = "0.10.4"
 ring = "0.17"
 rusqlite = { version = "0.43.0", features = ["bundled", "serialize"] }

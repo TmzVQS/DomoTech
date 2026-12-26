@@ -508,3 +508,38 @@ MeloDyx pour iPhone envoie lui-même sa sauvegarde à l'ordinateur (pas de DomoT
 L'ordinateur garde une sauvegarde par jour **et par appareil** (`store::device_of` : le nom avant la date) et, pour
 les statistiques, fusionne la plus récente de chaque appareil (`melodyx::merge_texts`, mêmes règles que
 `docs/SYNCHRO.md` de MeloDyx : écoutes réunies par date + titre, totaux au plus grand, playlists réunies).
+
+
+## DomoTech pour Mac en Swift (branche `macOS`, 2026-12-26)
+
+Demande de l'utilisateur : une appli Mac native, au visuel proche de Santé, pour suivre santé, sport et repas depuis
+l'iPhone. Elle remplace seulement Moni-vie et Moni-sport ; Calendrimoi, NutriFood et MéloDyx restent. **Pas d'onglet
+Photos** (AirDrop suffit). L'appli Rust reste l'appli de Mac/Linux/Windows sur `main`.
+
+- **Découpage** : `bureau/` (crate `entrepot`) sert de moteur sans sa fenêtre (`default-features = false`) ; `mac/moteur`
+  ajoute santé, sport et iPhone, et s'expose en C (`dt_demarre`, `dt_appel` en JSON, `dt_libere`) ; `mac/Sources` =
+  SwiftUI, Swift Charts, MapKit. Une correction du moteur va d'abord dans `bureau/`, sur les deux branches.
+- **Même dossier de réglages, trousseau, port et sauvegardes** que l'appli Rust : les téléphones restent reliés, mais une
+  seule des deux peut tourner (verrou `instance`).
+- **Santé** : HealthKit n'existe pas sur Mac, donc c'est Moni-vie iPhone (≥ 1.5.0) qui envoie. Rangée dans
+  `sante/sante.dat` et `sante/traces/`, AES-256-GCM, clé dans le trousseau. Clé perdue = renvoyer depuis l'iPhone.
+- **Protocole iPhone v2** (port 47823, `_domotech._tcp`, écrit en tête de `mac/moteur/src/iphone.rs`, côté iPhone dans
+  `MacLink.swift`) : l'iPhone s'engage sur sa clé (empreinte) avant de voir celle du Mac, puis code à 6 chiffres à
+  comparer ; chaque message a un numéro croissant et un sceau HMAC vérifié **avant** de lire le corps. 32 connexions au plus,
+  coupées après 3 min de silence.
+- **Mises à jour** : versions `macos-vX.Y.Z`, jamais « latest » (le téléphone et l'appli Rust y cherchent les leurs).
+  Fichier signé Ed25519 par `mac/signature-maj.cle` (**sur le Mac de publication seulement, à sauvegarder**) ; l'appli refuse
+  un fichier non signé. Publier : `mac/release.sh x.y.z "notes"`.
+- **Signature Apple** : aucune (ad hoc, avec « hardened runtime »). Le certificat de développement contient l'adresse
+  e-mail : ne jamais l'utiliser pour une version publique. Conséquences : « Ouvrir quand même » à la première ouverture,
+  accès au trousseau redemandé après une mise à jour, rappels dans notre propre petite fenêtre.
+- **Ce qui sort du Mac** : GitHub (mises à jour), OpenStreetMap (adresses et trajets, si demandé), Apple Plans (fond de
+  carte d'une séance : Apple voit la zone affichée). Jamais les données de santé.
+- **Audit (2.0.0)** : `cargo audit` sans vulnérabilité (`quick-xml` et `serde_json` mis à jour ; restent des paquets « non
+  maintenus », dont chrono). Requêtes sans sceau, tailles et numéros absurdes, chemins inconnus refusés sur l'appli en marche.
+  Mesuré : fenêtre ouverte en 0,65 s ; 64 Mo fenêtre ouverte, 49 Mo fermée ; processeur à 0,3-0,4 % au repos.
+- **Limites connues** : le jumelage Android de Moni-vie/Moni-sport (v1) n'a ni engagement ni protection contre le renvoi ;
+  l'appli Rust ne vérifie pas de signature sur ses mises à jour (seulement HTTPS et GitHub).
+- **Essais** : `ESSAI=1 mac/build.sh release` garde les variables `ENTREPOT_*` (`PAGE`, `TAILLE`, `CAPTURE`, `MESURE`,
+  `PERIODE`, `JUMELAGE`…) ; toujours avec un `HOME` à part. `cargo run --example sante_demo` invente 400 jours de santé.
+  Les tests ne doivent jamais lire le vrai trousseau (macOS ouvre une fenêtre et le test attend).

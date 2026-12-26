@@ -248,6 +248,8 @@ mod tests {
     #[test]
     fn calendrier_de_bout_en_bout() {
         let t = tempfile::tempdir().unwrap();
+        // Jamais le vrai trousseau dans un test (macOS ouvrirait sa fenêtre et le test l'attendrait)
+        unsafe { std::env::set_var("ENTREPOT_CALENDRIER_MDP", "test-calendrier") };
         let store = Store::new(t.path().join("racine"));
         store.ensure().unwrap();
         calendar::init(t.path());
@@ -259,7 +261,6 @@ mod tests {
         let data = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../bureau/tests/testdata/calendrimoi-essai.sauvegarde")).unwrap();
         store.put_bytes(Source::Calendrimoi, "Calendrimoi-2026-12-20.sauvegarde", &data, None).unwrap();
         assert!(ag.appel("motdepasse", &json!({ "mdp": "faux" }), &store).is_err());
-        *ag.session.lock().unwrap() = Some("test-calendrier".into());
         let e = ag.appel("etat", &json!({}), &store).unwrap();
         assert_eq!(e["etat"], "pret", "{e}");
         let p = ag.appel("phrase", &json!({ "texte": format!("Dentiste le {} à 9h30", dans.format("%d/%m/%Y")), "jour": Local::now().date_naive() }), &store).unwrap();

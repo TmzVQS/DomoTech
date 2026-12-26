@@ -59,9 +59,9 @@ fn main() -> anyhow::Result<()> {
         if km > 0.0 && i < 60 {
             // Boucle inventée au bord d'un lac
             let n = (min * 60.0 / 5.0) as usize;
-            let r = km / 6.283 / 111.0;
+            let r = km / std::f64::consts::TAU / 111.0;
             let pts: Vec<Point> = (0..n).map(|k| {
-                let x = k as f64 / n as f64 * 6.283;
+                let x = k as f64 / n as f64 * std::f64::consts::TAU;
                 let w = 1.0 + 0.18 * (3.0 * x).sin() + 0.07 * (7.0 * x).cos();
                 Point { lat: 45.895 + r * w * x.sin(), lon: 6.150 + r * w * x.cos() / 0.696, alt: Some(455.0 + 55.0 * (x * 2.0).sin() + 14.0 * (x * 9.0).sin()), fc: Some(138.0 + 26.0 * (x * 2.0 - 0.5).sin() + h.entre(-4.0, 4.0)), t: Some(debut + k as i64 * 5000) }
             }).collect();

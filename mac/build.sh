@@ -7,26 +7,34 @@ cd "$(dirname "$0")"
 export PATH="/opt/homebrew/opt/rustup/bin:$PATH" CARGO_TARGET_DIR="$PWD/build/cargo"
 VERSION=$(grep -m1 '^version' moteur/Cargo.toml | cut -d'"' -f2)
 MODE=${1:-debug}
+# ESSAI=1 ./build.sh release : version optimisée qui garde les variables d'essai (jamais publiée : pas de .zip)
+SWIFT_PLUS=()
+# Aucun chemin de ce Mac dans l'appli publiée
+[ "$MODE" = release ] && export RUSTFLAGS="--remap-path-prefix=$HOME=/x"
+if [ "${ESSAI:-}" = 1 ]; then
+    export RUSTFLAGS="$RUSTFLAGS -C debug-assertions=on" CARGO_TARGET_DIR="$PWD/build/cargo-essai"
+    SWIFT_PLUS=(-Xswiftc -DDEBUG)
+fi
 export MACOSX_DEPLOYMENT_TARGET=14.0
 (cd moteur && cargo build --quiet --target aarch64-apple-darwin $([ "$MODE" = release ] && echo --release || true))
 mkdir -p build/lib
-SRC=build/cargo/aarch64-apple-darwin/$MODE/libdomotech_moteur.a
+SRC=$CARGO_TARGET_DIR/aarch64-apple-darwin/$MODE/libdomotech_moteur.a
 if ! cmp -s "$SRC" build/lib/libdomotech_moteur.a; then
     cp "$SRC" build/lib/libdomotech_moteur.a
     # SwiftPM ne surveille pas la bibliothèque : il faut refaire l'édition des liens
     rm -f ".build/arm64-apple-macosx/$MODE/DomoTech"
 fi
-swift build -c "$MODE" --arch arm64
+swift build -c "$MODE" --arch arm64 ${SWIFT_PLUS[@]+"${SWIFT_PLUS[@]}"}
 APP=dist/DomoTech.app
 rm -rf dist && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$(swift build -c "$MODE" --arch arm64 --show-bin-path)/DomoTech" "$APP/Contents/MacOS/DomoTech"
+cp "$(swift build -c "$MODE" --arch arm64 ${SWIFT_PLUS[@]+"${SWIFT_PLUS[@]}"} --show-bin-path)/DomoTech" "$APP/Contents/MacOS/DomoTech"
 [ "$MODE" = release ] && strip -x "$APP/Contents/MacOS/DomoTech"
 cp ../bureau/assets/icon.icns "$APP/Contents/Resources/icon.icns"
 sed "s/@VERSION@/$VERSION/g" Info.plist > "$APP/Contents/Info.plist"
 # Signature « ad hoc », sans compte développeur ; « runtime » interdit d'injecter du code dans l'appli
 codesign --force --options runtime --entitlements DomoTech.entitlements --sign - "$APP"
 codesign --verify --strict "$APP"
-if [ "$MODE" = release ]; then
+if [ "$MODE" = release ] && [ "${ESSAI:-}" != 1 ]; then
     ditto -c -k --sequesterRsrc --keepParent "$APP" dist/DomoTech-Swift.zip
     echo "dist/DomoTech-Swift.zip ($(du -h dist/DomoTech-Swift.zip | cut -f1))"
 fi
