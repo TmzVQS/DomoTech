@@ -183,7 +183,7 @@ struct Calendrier: View {
         Task {
             // Relu juste avant : la dernière lettre tapée compte
             guard let x = try? await Moteur.appel("cal.phrase", ["texte": texte, "jour": Jour.texte(choisi), "habitude": habitude]), !x.editeur.nul else { return }
-            if let r = await m.fait("cal.enregistre", ["editeur": x.editeur.objet]) { m.message = r.texte.t + " Il partira au téléphone à son prochain passage."; if let d = r.jour.dt { choisi = d }; phrase = ""; habitude = true; version += 1 }
+            if let r = await m.fait("cal.enregistre", ["editeur": x.editeur.objet]) { m.message = r.texte.t + " " + Reveil.depart; if let d = r.jour.dt { choisi = d }; phrase = ""; habitude = true; version += 1 }
         }
     }
 

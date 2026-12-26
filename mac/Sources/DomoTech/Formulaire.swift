@@ -78,7 +78,7 @@ struct Formulaire: View {
                 if let erreur { Label(erreur, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Teinte.mal).lineLimit(2) }
                 Spacer()
                 Button("Annuler") { if change { abandon = true } else { ferme(nil, nil) } }.keyboardShortcut(.cancelAction)
-                Button("Enregistrer") { Task { do { let r = try await Moteur.appel("cal.enregistre", ["editeur": e]); ferme(r.jour.dt, r.texte.t + " Il partira au téléphone à son prochain passage.") } catch { erreur = error.localizedDescription } } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(j.title.t.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button("Enregistrer") { Task { do { let r = try await Moteur.appel("cal.enregistre", ["editeur": e]); Reveil.ici.dit(.agenda); ferme(r.jour.dt, r.texte.t + " " + Reveil.depart) } catch { erreur = error.localizedDescription } } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(j.title.t.trimmingCharacters(in: .whitespaces).isEmpty)
             }.padding(14)
         }
         .frame(width: 540, height: 620)

@@ -19,6 +19,7 @@
     <key>LSUIElement</key><true/>
     <!-- Les rappels du calendrier arrivent à l'heure même quand la fenêtre est fermée -->
     <key>LSAppNapIsDisabled</key><true/>
+    <key>NSBluetoothAlwaysUsageDescription</key><string>Pour réveiller Moni-vie sur votre iPhone quand vous demandez des données à jour. Aucune donnée ne passe par le Bluetooth.</string>
     <key>NSLocalNetworkUsageDescription</key><string>DomoTech reçoit la santé de votre iPhone et les sauvegardes de votre téléphone sur le Wi-Fi de la maison.</string>
     <key>NSBonjourServices</key><array><string>_entrepot._tcp</string><string>_domotech._tcp</string></array>
 </dict>

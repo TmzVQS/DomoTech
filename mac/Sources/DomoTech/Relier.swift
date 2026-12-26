@@ -68,6 +68,11 @@ struct Relier: View {
                 Text("L'app Moni-vie de l'iPhone lit l'app Santé (Apple Watch comprise) et l'envoie à ce Mac, chiffrée, sans passer par Internet.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button("Relier l'iPhone") { Task { await m.fait("iphone.ouvre") } }.buttonStyle(.borderedProminent)
             }
+            if !m.etat.sante.iphone.nul, m.etat.jumelage.code.nul, !m.etat.jumelage.ouvert.b {
+                Divider()
+                Fraicheur()
+                Label(m.etat.iphone.agenda.dt.map { "Calendrier de l'iPhone à jour \(Jour.court($0)) à \(Jour.ecrit($0, "HH:mm")) (\(m.etat.iphone.rendezVous.i) rendez-vous)." } ?? "Vos rendez-vous d'ici iront dans le calendrier « DomoTech » de l'iPhone à son prochain passage.", systemImage: "calendar").font(.callout).foregroundStyle(.secondary)
+            }
             if let e = m.etat.sante.erreur.s { Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Teinte.attention).font(.callout) }
         }
     }

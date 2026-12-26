@@ -188,7 +188,13 @@ final class Modele {
             try? await Task.sleep(for: .milliseconds(250))
             lecture = nil
             // Fenêtre fermée : rien à redessiner, sauf l'icône de la barre des menus
-            if let e = try? await Moteur.appel("etat") { etat = e; vEtat += 1 }
+            if let e = try? await Moteur.appel("etat") {
+                let avant = etat.sources.calendrimoi.date.d
+                etat = e; vEtat += 1
+                await Reveil.ici.suit(e)
+                // Le téléphone Android a envoyé des rendez-vous : l'iPhone vient les chercher
+                if avant != e.sources.calendrimoi.date.d { Reveil.ici.dit(.agenda) }
+            }
         }
     }
 
@@ -198,6 +204,7 @@ final class Modele {
         do {
             let r = try await Moteur.appel(m, a)
             if let dit { message = dit }
+            if ["cal.enregistre", "cal.supprime"].contains(m) { Reveil.ici.dit(.agenda) }
             relit()
             return r
         } catch { message = error.localizedDescription; return nil }

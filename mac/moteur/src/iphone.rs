@@ -171,6 +171,24 @@ pub struct Ctx {
     pub file: Arc<tokio::sync::Mutex<()>>,
     /// Numéro du dernier message accepté depuis le lancement.
     pub compteur: Arc<Mutex<i64>>,
+    /// Rendez-vous à montrer dans le calendrier de l'iPhone ; `None` : calendrier fermé (l'iPhone garde ce qu'il a).
+    pub agenda: Arc<dyn Fn() -> Option<Value> + Send + Sync>,
+    pub suivi: Arc<Mutex<Suivi>>,
+}
+
+/// Ce que l'iPhone a dit en dernier (millisecondes).
+#[derive(Clone, Copy, Default)]
+pub struct Suivi { pub agenda: Option<i64>, pub rendez_vous: usize, pub verrouille: Option<i64> }
+
+/// Identifiant Bluetooth qui sert à réveiller l'iPhone relié : tiré de la clé commune, il ne veut rien dire pour les autres.
+/// `quoi` : « service » ou « signal ».
+pub fn uuid(cle: &[u8], quoi: &str) -> String {
+    let h = hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, cle), format!("reveil\n{quoi}").as_bytes());
+    let mut b: [u8; 16] = h.as_ref()[..16].try_into().unwrap();
+    b[6] = b[6] & 0x0f | 0x40;
+    b[8] = b[8] & 0x3f | 0x80;
+    let x = hex::encode_upper(b);
+    format!("{}-{}-{}-{}-{}", &x[..8], &x[8..12], &x[12..16], &x[16..20], &x[20..])
 }
 
 pub fn router(ctx: Ctx) -> Router {
@@ -181,6 +199,7 @@ pub fn router(ctx: Ctx) -> Router {
         .route("/v2/jumelage/{id}", get(jumelage_etat))
         .layer(axum::extract::DefaultBodyLimit::max(8 << 10))
         .route("/v2/etat", post(message))
+        .route("/v2/agenda", post(message))
         .route("/v2/envoi", post(message))
         .with_state(ctx)
 }
@@ -212,7 +231,7 @@ async fn jumelage_etat(State(c): State<Ctx>, Path(id): Path<String>) -> Response
     Json(json!({ "etat": match d.etat { Etat::Accepte => "accepte", Etat::Refuse => "refuse", _ => "attente" }, "preuve": preuve })).into_response()
 }
 
-fn cle_reliee(c: &Ctx) -> Option<Vec<u8>> {
+pub fn cle_reliee(c: &Ctx) -> Option<Vec<u8>> {
     let g = c.coffre.read().unwrap();
     g.as_ref().ok()?.donnees.lien.as_ref().and_then(|l| B64.decode(&l.cle).ok()).filter(|k| k.len() == 32)
 }
@@ -238,7 +257,7 @@ async fn message(State(c): State<Ctx>, req: Request) -> Response {
     let r = tokio::task::spawn_blocking(move || -> Result<Vec<u8>> {
         let clair = descelle(&cle, &corps, &e.texte)?;
         drop(corps);
-        let rep = if chemin == "/v2/etat" { etat(&c2) } else {
+        let rep = if chemin == "/v2/etat" { etat(&c2) } else if chemin == "/v2/agenda" { agenda(&c2, &clair) } else {
             (c2.evenement)("debut");
             let r = recoit(&c2, &clair, &e);
             match r {
@@ -259,6 +278,28 @@ fn etat(c: &Ctx) -> Value {
     let g = c.coffre.read().unwrap();
     let l: Vec<&String> = g.as_ref().map(|x| x.donnees.iphone.seances.values().filter(|s| s.trace.is_some()).map(|s| &s.id).collect()).unwrap_or_default();
     json!({ "avecTrace": l, "vide": g.as_ref().map(|x| x.donnees.iphone.jours.is_empty()).unwrap_or(true) })
+}
+
+/// Calendrier : l'iPhone dit l'empreinte de ce qu'il a déjà, et reçoit la liste complète si elle a changé.
+fn agenda(c: &Ctx, clair: &[u8]) -> Value {
+    let o: Value = serde_json::from_slice(clair).unwrap_or_default();
+    let maintenant = chrono::Local::now().timestamp_millis();
+    let l = (o["calendrier"] == true).then(|| (c.agenda)()).flatten();
+    {
+        let mut s = c.suivi.lock().unwrap();
+        // Santé est illisible tant que l'iPhone est verrouillé : le Mac peut le dire au lieu de laisser attendre
+        s.verrouille = (o["verrouille"] == true).then_some(maintenant);
+        if let Some(l) = &l { s.agenda = Some(maintenant); s.rendez_vous = l.as_array().map_or(0, Vec::len); }
+    }
+    let r = match l {
+        None => json!({ "etat": "indisponible" }),
+        Some(l) => {
+            let e = hex::encode(digest::digest(&digest::SHA256, l.to_string().as_bytes()));
+            if o["empreinte"] == e { json!({ "etat": "pareil" }) } else { json!({ "etat": "pret", "empreinte": e, "evenements": l }) }
+        }
+    };
+    (c.evenement)("agenda");
+    r
 }
 
 fn recoit(c: &Ctx, clair: &[u8], e: &Entete) -> Result<String> {
@@ -362,7 +403,8 @@ mod tests {
 
     fn ctx(dir: &std::path::Path) -> Ctx {
         Ctx { coffre: Arc::new(RwLock::new(Coffre::avec(dir.join("s"), [3; 32]).map_err(|e| e.to_string()))), jumelage: Default::default(), nom: Arc::new(RwLock::new("Mac".into())),
-            evenement: Arc::new(|_| {}), file: Default::default(), compteur: Default::default() }
+            evenement: Arc::new(|_| {}), file: Default::default(), compteur: Default::default(), suivi: Default::default(),
+            agenda: Arc::new(|| Some(json!([{ "cle": "a|2026-12-26T09:30", "titre": "Dentiste" }]))) }
     }
 
     /// L'iPhone, joué ici : engagement, clé, code.
@@ -452,6 +494,38 @@ mod tests {
         let (r, tx) = requete("/v2/envoi", &cle, 15, "complet", "", &paquet("<HealthData></HealthData>"));
         assert_eq!(lit(envoie(&c, r).await.1, &tx)["ok"], false);
         assert_eq!(c.coffre.read().unwrap().as_ref().unwrap().vue().jours["steps"].len(), 1);
+    }
+
+    #[tokio::test]
+    async fn agenda_seulement_s_il_a_change() {
+        let t = tempfile::tempdir().unwrap();
+        let c = ctx(t.path());
+        let cle = [5u8; 32];
+        c.coffre.write().unwrap().as_mut().unwrap().donnees.lien = Some(Iphone { nom: "i".into(), cle: B64.encode(cle), compteur: 0 });
+        let mut n = 0;
+        let mut demande = async |o: Value| -> Value {
+            n += 1;
+            let (r, tx) = requete("/v2/agenda", &cle, n, "", "", o.to_string().as_bytes());
+            serde_json::from_slice(&descelle(&cle, &envoie(&c, r).await.1, &format!("reponse\n{tx}")).unwrap()).unwrap()
+        };
+        let r = demande(json!({ "calendrier": true, "empreinte": "" })).await;
+        assert_eq!((r["etat"].as_str(), r["evenements"][0]["titre"].as_str()), (Some("pret"), Some("Dentiste")));
+        assert_eq!(demande(json!({ "calendrier": true, "empreinte": r["empreinte"] })).await["etat"], "pareil");
+        assert_eq!(c.suivi.lock().unwrap().rendez_vous, 1);
+        // Option coupée sur l'iPhone : rien n'est donné ; il peut quand même dire qu'il est verrouillé
+        assert_eq!(demande(json!({ "calendrier": false, "verrouille": true })).await["etat"], "indisponible");
+        assert!(c.suivi.lock().unwrap().verrouille.is_some());
+    }
+
+    /// Les mêmes valeurs sont vérifiées par MoniKit (iPhone) et Moni-vie (Android).
+    #[test]
+    fn valeurs_communes_aux_trois_applis() {
+        let cle: Vec<u8> = (0..32).collect();
+        let e = Entete::new("/v2/envoi", 42, "complet", "2026-12-20", "iPhone", 100);
+        assert_eq!(hex::encode(sceau(&cle, &e)), "fd98d3766b8f59e37e449f2e2328fa3558b50cda2a7f974b721fc5df3871e33b");
+        assert_eq!(uuid(&cle, "service"), "0FC17DDF-C3D5-48E6-9DA2-4DC2C4C6D877");
+        assert_eq!(code(&cle), "558419");
+        assert_eq!(hex::encode(derive(&[0x22; 32], &[1, 2, 3]).unwrap()), "ad4d3b07acf7116f79b327c4e976a59c5e06f7cfa6520bdc0593cecfbd76f0ad");
     }
 
     /// 40 connexions muettes : elles sont coupées, puis une vraie demande passe.

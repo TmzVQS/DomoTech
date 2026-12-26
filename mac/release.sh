@@ -19,7 +19,7 @@ sed -i '' -E "1,/^version = /s/^version = \".*\"/version = \"$VERSION\"/" mac/mo
 (cd bureau && cargo test --quiet)
 (cd mac/moteur && CARGO_TARGET_DIR="$PWD/../build/cargo" cargo test --quiet)
 mac/build.sh release
-(cd mac/moteur && CARGO_TARGET_DIR="$PWD/../build/cargo" cargo run --quiet --example signe -- ../signature-maj.cle "$VERSION" ../dist/DomoTech-Swift.zip)
+(cd bureau && cargo run --quiet --example signe -- ../mac/signature-maj.cle "$VERSION" ../mac/dist/DomoTech-Swift.zip)
 # Rien des essais ni de ce Mac dans l'appli publiée
 if strings mac/dist/DomoTech.app/Contents/MacOS/DomoTech | grep -E "ENTREPOT_|/Users/$USER"; then echo "Traces d'essai ou chemins de ce Mac dans l'appli." >&2; exit 1; fi
 

@@ -16,6 +16,7 @@ struct Accueil: View {
             }
             if m.etat.maj.version.s != nil { BandeMaj() }
             if rien { PremierPas() }
+            Fraicheur()
             Grille(mini: 360) {
                 if sante.anneaux.donnees.b { Button { m.page = .sante } label: { CarteAnneaux(a: sante.anneaux).contentShape(Rectangle()) }.buttonStyle(.plain) }
                 if !sante.nuit.nul { Button { m.page = .sante } label: { CarteNuit(nuit: sante.nuit) }.buttonStyle(.plain) }

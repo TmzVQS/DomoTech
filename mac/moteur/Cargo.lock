@@ -881,6 +881,7 @@ dependencies = [
  "pbkdf2",
  "rand",
  "rcgen",
+ "ring",
  "rusqlite",
  "serde",
  "serde_json",

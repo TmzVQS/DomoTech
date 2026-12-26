@@ -8,7 +8,8 @@
 - Dépôt **public** TmzVQS/DomoTech (renommé depuis EntrepotMacDroid ; GitHub redirige l'ancienne adresse) (étiquette `android` pour Dépôt). Conception
   le 2026-12-03 sur le PC Bazzite, v1.0 développée sur le Mac (clé de signature Android
   `android/entrepot-release.jks` sur le Mac seulement).
-- Publication : `scripts/release.sh x.y.z "notes"` (même version téléphone et ordinateur).
+- Publication : `scripts/release.sh x.y.z "notes"` (même version téléphone et ordinateur ; les fichiers
+  d'ordinateur sont signés ici avec `mac/signature-maj.cle` avant que le brouillon soit publié).
 - Ne jamais publier de capture de la page « Jumeler » : le QR code contient le jeton secret.
 - `bureau/` = Rust + egui (eframe), un seul code pour macOS, Linux et Windows ;
   livrables `.app`/`.dmg`, `.exe`, `.AppImage` + `.zsync`.

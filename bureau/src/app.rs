@@ -444,7 +444,8 @@ impl EntrepotApp {
                 if let Some(Err(e)) = self.installing.lock().unwrap().clone() {
                     ui.horizontal_wrapped(|ui| {
                         ui.colored_label(p.bad, format!("Installation impossible : {e}."));
-                        if ui.link("Télécharger depuis la page de la version").clicked() { system::open_url(&u.url); }
+                        // Signature fausse : surtout ne pas proposer le même fichier à la main
+                        if !e.contains("signature") && ui.link("Télécharger depuis la page de la version").clicked() { system::open_url(&u.url); }
                     });
                 }
             });

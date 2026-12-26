@@ -37,7 +37,7 @@ final class Delegue: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task { @MainActor in
             await Modele.ici.demarre()
             // Lancée avec la session : elle reste dans la barre des menus
-            if !CommandLine.arguments.contains("--hidden") || Modele.ici.bloque != nil { Fenetre.montre() }
+            if !CommandLine.arguments.contains(where: { ["--cache", "--hidden"].contains($0) }) || Modele.ici.bloque != nil { Fenetre.montre() }
             #if DEBUG
             Essai.lance()
             #endif
@@ -97,6 +97,7 @@ enum Fenetre {
             fenetre = f
         }
         NSApp.setActivationPolicy(.regular)
+        Reveil.ici.ouvert()
         fenetre?.makeKeyAndOrderFront(nil)
         NSApp.activate()
     }

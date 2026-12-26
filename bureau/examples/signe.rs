@@ -1,6 +1,7 @@
 //! Signature des mises à jour. `cargo run --example signe -- cle <fichier>` crée la clé (une seule fois) ;
-//! `… -- <fichier clé> <version> <zip>` écrit `<zip>.sig`.
+//! `… -- <fichier clé> <version> <fichier>…` écrit `<fichier>.sig` à côté de chacun.
 use base64::Engine;
+use entrepot::signature;
 use ring::signature::{Ed25519KeyPair, KeyPair};
 
 fn main() -> anyhow::Result<()> {
@@ -14,11 +15,17 @@ fn main() -> anyhow::Result<()> {
         println!("{}", b64.encode(Ed25519KeyPair::from_seed_unchecked(&g).unwrap().public_key().as_ref()));
         return Ok(());
     }
-    anyhow::ensure!(a.len() == 3, "usage : signe <clé> <version> <zip>");
+    anyhow::ensure!(a.len() >= 3, "usage : signe <clé> <version> <fichier>…");
     let p = Ed25519KeyPair::from_seed_unchecked(&b64.decode(std::fs::read_to_string(&a[0])?.trim())?).map_err(|_| anyhow::anyhow!("clé illisible"))?;
-    let zip = std::fs::read(&a[2])?;
-    let sig = b64.encode(p.sign(&domotech_moteur::maj::a_signer(&a[1], &zip)));
-    domotech_moteur::maj::verifie(&a[1], &zip, &sig, include_str!("../cle-publique.txt"))?;
-    std::fs::write(format!("{}.sig", a[2]), sig)?;
+    for f in &a[2..] {
+        let nom = std::path::Path::new(f).file_name().and_then(|n| n.to_str()).unwrap_or_default();
+        // L'appli Mac en Swift signe sous ce nom depuis sa 2.0.0
+        let nom = if nom == "DomoTech-Swift.zip" { "macOS" } else { nom };
+        let contenu = std::fs::read(f)?;
+        let sig = b64.encode(p.sign(&signature::message(nom, &a[1], &contenu)));
+        signature::verifie(nom, &a[1], &contenu, &sig, signature::CLE)?;
+        std::fs::write(format!("{f}.sig"), sig)?;
+        println!("signé : {f}");
+    }
     Ok(())
 }

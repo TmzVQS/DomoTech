@@ -240,6 +240,23 @@ pub fn prochains(ag: &Agenda, store: &Store, n: usize) -> Value {
     calendar::occurrences(&snap, &events, auj, auj + Duration::days(30)).iter().filter(|o| o.end > maintenant && !o.is_holiday()).take(n).map(|o| occ(o, &attente, &set, &snap)).collect()
 }
 
+/// Rendez-vous copiés dans le calendrier de l'iPhone : un mois en arrière, un an en avant, chaque date d'une série à part.
+/// Sans les jours fériés ni les abonnements (l'iPhone a les siens).
+pub fn pour_iphone(ag: &Agenda, store: &Store) -> Result<Value> {
+    let (snap, events, _) = ag.pret(store)?;
+    let auj = Local::now().date_naive();
+    Ok(calendar::occurrences(&snap, &events, auj - Duration::days(30), auj + Duration::days(365)).iter()
+        .filter(|o| !o.is_holiday() && o.cal.as_ref().is_some_and(|c| c.kind != "SUBSCRIPTION"))
+        .take(4000)
+        .map(|o| {
+            let e = &o.event;
+            let f = |d: NaiveDateTime| d.format("%Y-%m-%dT%H:%M").to_string();
+            // Journée entière : le dernier jour compris, comme dans le calendrier d'Apple
+            let fin = if e.all_day { o.days().1.and_time(Default::default()) } else { o.end };
+            json!({ "cle": format!("{}|{}", e.uid, f(o.start)), "titre": e.title, "lieu": e.location, "notes": e.notes, "journee": e.all_day, "debut": f(o.start), "fin": f(fin), "rappels": e.reminders })
+        }).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -270,6 +287,11 @@ mod tests {
         let j = ag.appel("jours", &json!({ "du": d, "au": d }), &store).unwrap();
         let o = &j[&d][0];
         assert_eq!((o["titre"].as_str(), o["attente"].as_bool()), (Some("Dentiste"), Some(true)));
+        // L'iPhone reçoit le même rendez-vous, une fois
+        let i = pour_iphone(&ag, &store).unwrap();
+        let mien: Vec<_> = i.as_array().unwrap().iter().filter(|x| x["cle"].as_str().unwrap().starts_with(o["uid"].as_str().unwrap())).collect();
+        assert_eq!(mien.len(), 1);
+        assert_eq!((mien[0]["titre"].as_str(), mien[0]["debut"].as_str()), (Some("Dentiste"), Some(format!("{d}T09:30").as_str())));
         let mut ed = ag.appel("modifie", &json!({ "uid": o["uid"] }), &store).unwrap();
         ed["title"] = json!("Dentiste (contrôle)");
         ag.appel("enregistre", &json!({ "editeur": ed }), &store).unwrap();

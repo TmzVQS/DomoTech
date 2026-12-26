@@ -99,10 +99,12 @@ fn demarre(rappel: Rappel) -> Result<Value> {
     if let Err(e) = &coffre { shared.log(format!("Santé fermée : {e}")); }
     let compteur = coffre.as_ref().ok().and_then(|c| c.donnees.lien.as_ref()).map(|l| l.compteur).unwrap_or(0);
     let iph = iphone::Ctx {
-        coffre: Arc::new(RwLock::new(coffre)), jumelage: Default::default(), nom: Arc::new(RwLock::new(nom)), file: Default::default(), compteur: Arc::new(Mutex::new(compteur)),
+        coffre: Arc::new(RwLock::new(coffre)), jumelage: Default::default(), nom: Arc::new(RwLock::new(nom)), file: Default::default(), compteur: Arc::new(Mutex::new(compteur)), suivi: Default::default(),
+        agenda: Arc::new(|| MOTEUR.get().and_then(|m| cal::pour_iphone(&m.agenda, &m.store).ok())),
         evenement: {
             let (e, s, r, x) = (evenement.clone(), shared.clone(), recoit_iphone.clone(), erreur_iphone.clone());
             Arc::new(move |t: &str| {
+                if t == "agenda" { return e(json!({ "e": "change" })); }
                 *r.lock().unwrap() = t == "debut";
                 if let Some(m) = t.strip_prefix("recu:") { *x.lock().unwrap() = None; s.log(format!("iPhone : {m}")); }
                 if let Some(m) = t.strip_prefix("erreur:") { *x.lock().unwrap() = Some(m.to_string()); s.log(format!("iPhone : envoi refusé ({m})")); }
@@ -260,11 +262,14 @@ fn appel(texte: &str) -> Result<Value> {
             }
             etat(m)
         }
+        // Identifiants Bluetooth pour réveiller l'iPhone relié (null : aucun iPhone)
+        "iphone.reveil" => iphone::cle_reliee(&m.iphone).map(|k| json!({ "service": iphone::uuid(&k, "service"), "signal": iphone::uuid(&k, "signal") })).unwrap_or(Value::Null),
         "iphone.delie" => {
             let mut g = m.iphone.coffre.write().unwrap();
             let c = g.as_mut().map_err(|e| anyhow!(e.clone()))?;
             c.donnees.lien = None;
             c.garde()?;
+            *m.iphone.suivi.lock().unwrap() = Default::default();
             drop(g);
             m.shared.log("iPhone délié");
             etat(m)
@@ -344,8 +349,10 @@ fn etat(m: &Moteur) -> Value {
     let dernier = |src: Source| m.store.latest(src).map(|p| json!({ "nom": p.file_name().map(|n| n.to_string_lossy().into_owned()), "date": std::fs::metadata(&p).and_then(|x| x.modified()).ok().map(|t| chrono::DateTime::<chrono::Local>::from(t).timestamp_millis()) }));
     let g = m.iphone.coffre.read().unwrap();
     let j = m.iphone.jumelage.lock().unwrap();
+    let suivi = *m.iphone.suivi.lock().unwrap();
     json!({
         "version": env!("CARGO_PKG_VERSION"), "nom": i.nom, "adresse": s.address, "ip": services::local_ip(), "recoit": s.receiving, "probleme": s.problem,
+        "iphone": { "agenda": suivi.agenda, "rendezVous": suivi.rendez_vous, "verrouille": suivi.verrouille },
         "telephoneVu": s.phone_seen.map(|t| t.timestamp_millis()), "journal": s.journal.iter().take(200).map(|(t, x)| json!({ "date": t.timestamp_millis(), "texte": x })).collect::<Vec<_>>(),
         "sources": Source::ALL.iter().map(|x| (x.id().to_string(), dernier(*x).unwrap_or(Value::Null))).collect::<serde_json::Map<_, _>>(),
         "sante": match g.as_ref() {

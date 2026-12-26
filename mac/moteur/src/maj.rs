@@ -2,24 +2,11 @@
 //! s'il est signé (Ed25519) par la clé gardée sur le Mac de publication : un fichier changé sur GitHub ou en route est refusé.
 
 use anyhow::{bail, Context, Result};
-use base64::Engine;
-use entrepot::system;
+use entrepot::{signature, system};
 use serde_json::{json, Value};
 
 const PREFIXE: &str = "macos-v";
 const FICHIER: &str = "DomoTech-Swift.zip";
-const CLE_PUBLIQUE: &str = include_str!("../cle-publique.txt");
-const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
-
-/// Ce qui est signé : la version aussi, pour qu'une ancienne version ne passe pas pour une nouvelle.
-pub fn a_signer(version: &str, zip: &[u8]) -> Vec<u8> {
-    [format!("DomoTech macOS {version}\n").as_bytes(), ring::digest::digest(&ring::digest::SHA256, zip).as_ref()].concat()
-}
-
-pub fn verifie(version: &str, zip: &[u8], signature: &str, cle: &str) -> Result<()> {
-    let (s, c) = (B64.decode(signature.trim())?, B64.decode(cle.trim())?);
-    ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, c).verify(&a_signer(version, zip), &s).map_err(|_| anyhow::anyhow!("signature fausse : mise à jour refusée"))
-}
 
 fn lit(url: &str) -> Result<String> {
     Ok(ureq::get(url).header("User-Agent", "DomoTech").header("Accept", "application/vnd.github+json").call()?.body_mut().read_to_string()?)
@@ -49,7 +36,7 @@ pub fn installe(avance: impl FnMut(u64, u64)) -> Result<()> {
     let r = (|| {
         let zip = travail.join("maj.zip");
         system::download(&t("zip"), &zip, avance)?;
-        verifie(&t("version"), &std::fs::read(&zip)?, &lit(&t("sig"))?, CLE_PUBLIQUE)?;
+        signature::verifie("macOS", &t("version"), &std::fs::read(&zip)?, &lit(&t("sig"))?, signature::CLE)?;
         system::replace_app(&zip, &travail, &appli)
     })();
     let _ = std::fs::remove_dir_all(&travail);
@@ -59,19 +46,6 @@ pub fn installe(avance: impl FnMut(u64, u64)) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ring::signature::{Ed25519KeyPair, KeyPair};
-
-    #[test]
-    fn signature_exigee() {
-        let p = Ed25519KeyPair::from_seed_unchecked(&[4; 32]).unwrap();
-        let cle = B64.encode(p.public_key().as_ref());
-        let sig = B64.encode(p.sign(&a_signer("2.0.1", b"zip")));
-        assert!(verifie("2.0.1", b"zip", &sig, &cle).is_ok());
-        assert!(verifie("2.0.1", b"zlp", &sig, &cle).is_err());
-        assert!(verifie("9.9.9", b"zip", &sig, &cle).is_err());
-        assert!(verifie("2.0.1", b"zip", "", &cle).is_err());
-        assert_eq!(B64.decode(CLE_PUBLIQUE.trim()).unwrap().len(), 32);
-    }
 
     #[test]
     fn choisit_la_bonne_version() {

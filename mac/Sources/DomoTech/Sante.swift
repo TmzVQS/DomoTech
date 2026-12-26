@@ -43,6 +43,7 @@ struct Sante: View {
 
     private var resume: some View {
         Defile {
+            Fraicheur()
             if r.anneaux.donnees.b || !r.nuit.nul {
                 Grille(mini: 360) {
                     if r.anneaux.donnees.b { CarteAnneaux(a: r.anneaux) }
@@ -83,8 +84,7 @@ struct Sante: View {
     }
 
     private var pied: String {
-        let quand = m.etat.sante.recu.dt.map { "Reçu de l'iPhone \(Jour.court($0)) à \(Jour.ecrit($0, "HH:mm")). " } ?? ""
-        return quand + "Ces données restent chiffrées sur ce Mac. Elles aident à suivre des habitudes, elles ne remplacent pas un avis médical."
+        return "Ces données restent chiffrées sur ce Mac. Elles aident à suivre des habitudes, elles ne remplacent pas un avis médical."
     }
 }
 

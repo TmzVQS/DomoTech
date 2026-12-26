@@ -510,6 +510,15 @@ les statistiques, fusionne la plus récente de chaque appareil (`melodyx::merge_
 `docs/SYNCHRO.md` de MeloDyx : écoutes réunies par date + titre, totaux au plus grand, playlists réunies).
 
 
+## Mises à jour signées de l'appli Rust (1.3.3)
+
+Demande de l'utilisateur (2026-12-26) : l'appli Rust doit vérifier ses mises à jour. Chaque fichier d'ordinateur d'une version
+a son `.sig` : signature Ed25519 de « DomoTech {fichier} {version} » suivi du SHA-256 du contenu (`bureau/src/signature.rs`).
+Sans signature valable, rien n'est installé. La clé `mac/signature-maj.cle` est **sur le Mac de publication seulement** (jamais
+dans le dépôt ni dans GitHub Actions, à sauvegarder : perdue, plus aucune mise à jour automatique). `scripts/release.sh` crée
+donc un brouillon, attend les fichiers de GitHub Actions, les signe ici, puis publie. La 1.3.3 elle-même est encore installée
+par l'ancien code, qui ne vérifie pas ; la protection commence à la version suivante.
+
 ## DomoTech pour Mac en Swift (branche `macOS`, 2026-12-26)
 
 Demande de l'utilisateur : une appli Mac native, au visuel proche de Santé, pour suivre santé, sport et repas depuis
@@ -521,7 +530,7 @@ Photos** (AirDrop suffit). L'appli Rust reste l'appli de Mac/Linux/Windows sur `
   SwiftUI, Swift Charts, MapKit. Une correction du moteur va d'abord dans `bureau/`, sur les deux branches.
 - **Même dossier de réglages, trousseau, port et sauvegardes** que l'appli Rust : les téléphones restent reliés, mais une
   seule des deux peut tourner (verrou `instance`).
-- **Santé** : HealthKit n'existe pas sur Mac, donc c'est Moni-vie iPhone (≥ 1.5.0) qui envoie. Rangée dans
+- **Santé** : HealthKit n'existe pas sur Mac, donc c'est Moni-vie iPhone (≥ 1.6.0) qui envoie. Rangée dans
   `sante/sante.dat` et `sante/traces/`, AES-256-GCM, clé dans le trousseau. Clé perdue = renvoyer depuis l'iPhone.
 - **Protocole iPhone v2** (port 47823, `_domotech._tcp`, écrit en tête de `mac/moteur/src/iphone.rs`, côté iPhone dans
   `MacLink.swift`) : l'iPhone s'engage sur sa clé (empreinte) avant de voir celle du Mac, puis code à 6 chiffres à
@@ -538,8 +547,16 @@ Photos** (AirDrop suffit). L'appli Rust reste l'appli de Mac/Linux/Windows sur `
 - **Audit (2.0.0)** : `cargo audit` sans vulnérabilité (`quick-xml` et `serde_json` mis à jour ; restent des paquets « non
   maintenus », dont chrono). Requêtes sans sceau, tailles et numéros absurdes, chemins inconnus refusés sur l'appli en marche.
   Mesuré : fenêtre ouverte en 0,65 s ; 64 Mo fenêtre ouverte, 49 Mo fermée ; processeur à 0,3-0,4 % au repos.
-- **Limites connues** : le jumelage Android de Moni-vie/Moni-sport (v1) n'a ni engagement ni protection contre le renvoi ;
-  l'appli Rust ne vérifie pas de signature sur ses mises à jour (seulement HTTPS et GitHub).
+- **Protocole v2 partout (2.1.0)** : Moni-vie Android ≥ 1.11.0 et Moni-sport ≥ 1.5.0 parlent le même (`LinkV2.kt`), avec
+  Moni-vie iPhone ≥ 1.6.0. Les anciens jumelages Android sont abandonnés : relier une fois. Des valeurs de test identiques
+  sont vérifiées dans les trois codes (`valeurs_communes_aux_trois_applis`, `testSharedValues`, `sharedValues`).
+- **Calendrier de l'iPhone (2.1.0)** : `POST /v2/agenda`, un sens (Mac → iPhone), 30 jours en arrière et un an en avant,
+  chaque date d'une série à part, sans jours fériés ni abonnements. L'iPhone les range dans un calendrier « DomoTech » à lui
+  et ne touche qu'aux évènements qu'il a marqués (`domotech://rdv/…`). Rien n'est renvoyé si l'empreinte n'a pas changé.
+- **Réveil de l'iPhone (2.1.0)** : un compte Apple gratuit n'a pas les notifications push. Le Mac est donc un périphérique
+  Bluetooth (`Reveil.swift`) auquel Moni-vie reste abonnée ; il n'envoie qu'un octet (1 santé, 2 calendrier), avec des
+  identifiants tirés de la clé du jumelage. iPhone verrouillé : Santé est illisible, la demande est refaite toutes les
+  2 minutes pendant 30 minutes. Impossible à essayer au simulateur (pas de Bluetooth).
 - **Essais** : `ESSAI=1 mac/build.sh release` garde les variables `ENTREPOT_*` (`PAGE`, `TAILLE`, `CAPTURE`, `MESURE`,
   `PERIODE`, `JUMELAGE`…) ; toujours avec un `HOME` à part. `cargo run --example sante_demo` invente 400 jours de santé.
   Les tests ne doivent jamais lire le vrai trousseau (macOS ouvre une fenêtre et le test attend).

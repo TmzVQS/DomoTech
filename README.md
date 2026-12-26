@@ -18,8 +18,10 @@
 > 3. Quitte l'ancienne DomoTech (elles ne peuvent pas tourner ensemble). Réglages, sauvegardes et téléphones reliés sont repris.
 > 4. Si macOS demande l'accès au **trousseau**, choisis **Toujours autoriser** (tes mots de passe de sauvegarde y sont). Il
 >    peut le redemander après une mise à jour.
-> 5. Pour la santé : sur l'iPhone, installe [Moni-vie](https://github.com/TmzVQS/Monivie/tree/iOS) 1.5.0 ou plus récent. Sur le
+> 5. Pour la santé : sur l'iPhone, installe [Moni-vie](https://github.com/TmzVQS/Monivie/tree/iOS) 1.6.0 ou plus récent. Sur le
 >    Mac : **Relier › Relier l'iPhone** ; sur l'iPhone : **DomoTech sur Mac › Relier**. Vérifie que les deux codes sont identiques.
+>    Tes rendez-vous iront aussi dans un calendrier « DomoTech » de l'iPhone, et **Demander à l'iPhone** met tes données à jour
+>    (accepte le Bluetooth sur les deux appareils).
 >
 > L'appli Rust (Mac, Linux, Windows) décrite ci-dessous **continue d'exister** ; elle est sur la branche `main`.
 
