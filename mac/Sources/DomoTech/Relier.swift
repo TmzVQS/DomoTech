@@ -147,16 +147,15 @@ struct Journal: View {
             }.padding(.vertical, 2)
         }
         .overlay { if m.etat.journal.l.isEmpty { Text("Rien pour l'instant").foregroundStyle(.secondary) } }
-        .navigationTitle("Journal")
     }
 }
 
-struct Reglages: View {
-    @Bindable var m = Modele.ici
-    @State private var efface = false
-    @State private var cal = J()
-    @State private var maison = ""
+private func lien(_ v: Bool, _ methode: String) -> Binding<Bool> { Binding(get: { v }, set: { x in Task { if let e = await Modele.ici.fait(methode, ["oui": x]) { Modele.ici.etat = e } } }) }
 
+/// Les messages s'affichent dans la grande fenêtre : ici, la réponse est écrite à côté du bouton.
+struct ReglagesGeneral: View {
+    @Bindable var m = Modele.ici
+    @State private var reponse: String?
     var body: some View {
         Form {
             Section("Au quotidien") {
@@ -164,36 +163,63 @@ struct Reglages: View {
                 Toggle(isOn: lien(m.etat.reveil.b, "reglage.reveil")) { Text("Réveiller le Mac chaque nuit pour recevoir"); Text("macOS demande votre mot de passe.").font(.caption) }
                 LabeledContent("Dossier des sauvegardes") { VStack(alignment: .trailing) { Text(m.etat.dossier.t).textSelection(.enabled).multilineTextAlignment(.trailing); HStack { Button("Ouvrir") { NSWorkspace.shared.open(URL(fileURLWithPath: m.etat.dossier.t)) }; Button("Déplacer…", action: deplace) } } }
             }
+            Section("Mises à jour") {
+                Toggle("Chercher les mises à jour chaque jour", isOn: lien(m.etat.majAuto.b, "reglage.maj"))
+                LabeledContent {
+                    Button("Chercher maintenant") {
+                        reponse = "Recherche…"
+                        Task {
+                            do { let r = try await Moteur.appel("maj.cherche"); reponse = r.nul ? "DomoTech est à jour." : "La version \(r.version.t) est disponible : voir la page Résumé." } catch { reponse = error.localizedDescription }
+                        }
+                    }
+                } label: { Text("Version \(m.etat.version.t)"); if let reponse { Text(reponse) } }
+            }
+        }
+        .formStyle(.grouped)
+    }
+    private func deplace() {
+        let o = NSOpenPanel()
+        o.canChooseDirectories = true; o.canChooseFiles = false; o.canCreateDirectories = true
+        o.message = "Où ranger le dossier des sauvegardes ? Tout son contenu y sera déplacé."
+        if o.runModal() == .OK, let u = o.url { Task { if let r = await m.fait("dossier.deplace", ["chemin": u.path]) { m.message = "Le dossier est maintenant dans \(r.t)" } } }
+    }
+}
+
+struct ReglagesCalendrier: View {
+    @Bindable var m = Modele.ici
+    @State private var cal = J()
+    @State private var maison = ""
+    var body: some View {
+        Group {
             if cal.etat.t == "pret" {
-                Section("Calendrier") {
+                Form {
+                Section {
                     Toggle("Afficher les rappels sur ce Mac", isOn: calLien(cal.rappels.b, "rappels"))
                     Toggle("Prévenir quand il faut partir", isOn: calLien(cal.depart.b, "depart"))
                     Toggle("Prévenir aussi un peu avant le départ", isOn: calLien(cal.avance.b, "avance"))
                     TextField("Adresse de départ habituelle", text: $maison, prompt: Text("Celle de Calendrimoi")).onSubmit { regle("maison", maison) }
                     Picker("Je me déplace", selection: Binding(get: { cal.mode.t }, set: { regle("mode", $0) })) { Text("En voiture").tag("car"); Text("À vélo").tag("bike"); Text("À pied").tag("foot") }
                 }
-            }
-            Section("Mises à jour") {
-                Toggle("Chercher les mises à jour chaque jour", isOn: lien(m.etat.majAuto.b, "reglage.maj"))
-                LabeledContent("Version \(m.etat.version.t)") { Button("Chercher maintenant") { Task { if let r = await m.fait("maj.cherche"), r.nul { m.message = "DomoTech est à jour." } } } }
-            }
-            Section("Vie privée") {
+                }.formStyle(.grouped)
+            } else { Vide(symbole: "calendar", titre: "Aucun calendrier ouvert", texte: "Ces réglages apparaissent quand la page Calendrier affiche vos rendez-vous.") { EmptyView() } }
+        }
+        .task { cal = (try? await Moteur.appel("cal.etat")) ?? J(); maison = cal.maison.t }
+    }
+    private func calLien(_ v: Bool, _ cle: String) -> Binding<Bool> { Binding(get: { v }, set: { regle(cle, $0) }) }
+    private func regle(_ cle: String, _ v: Any) { Task { if let r = await m.fait("cal.reglages", [cle: v]) { cal = r } } }
+}
+
+struct ReglagesPrives: View {
+    @Bindable var m = Modele.ici
+    @State private var efface = false
+    var body: some View {
+        Form {
+            Section {
                 Text("Les données de santé sont gardées chiffrées sur ce Mac, avec une clé rangée dans le trousseau. Le tracé d'une séance ouvre une carte Apple : la zone affichée est demandée à Apple. Les trajets du calendrier et la recherche d'adresses interrogent OpenStreetMap.").font(.callout).foregroundStyle(.secondary)
                 Button("Effacer la santé de ce Mac…", role: .destructive) { efface = true }
             }
         }
-        .formStyle(.grouped).navigationTitle("Réglages")
-        .task { cal = (try? await Moteur.appel("cal.etat")) ?? J(); maison = cal.maison.t }
+        .formStyle(.grouped)
         .confirmationDialog("Effacer toutes les données de santé et de sport de ce Mac ?", isPresented: $efface) { Button("Effacer", role: .destructive) { Task { await m.fait("sante.efface", dit: "Santé effacée de ce Mac."); m.vSante += 1 } } } message: { Text("L'iPhone et l'app Santé ne sont pas touchés : le prochain envoi remplira de nouveau cette page.") }
-    }
-
-    private func lien(_ v: Bool, _ methode: String) -> Binding<Bool> { Binding(get: { v }, set: { x in Task { if let e = await m.fait(methode, ["oui": x]) { m.etat = e } } }) }
-    private func calLien(_ v: Bool, _ cle: String) -> Binding<Bool> { Binding(get: { v }, set: { regle(cle, $0) }) }
-    private func regle(_ cle: String, _ v: Any) { Task { if let r = await m.fait("cal.reglages", [cle: v]) { cal = r } } }
-    private func deplace() {
-        let o = NSOpenPanel()
-        o.canChooseDirectories = true; o.canChooseFiles = false; o.canCreateDirectories = true
-        o.message = "Où ranger le dossier des sauvegardes ? Tout son contenu y sera déplacé."
-        if o.runModal() == .OK, let u = o.url { Task { if let r = await m.fait("dossier.deplace", ["chemin": u.path]) { m.message = "Le dossier est maintenant dans \(r.t)" } } }
     }
 }

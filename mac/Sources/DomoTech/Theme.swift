@@ -29,7 +29,6 @@ enum Teinte {
         case .sport: return deux(0xf06a00, 0xff9f0a)
         case .repas: return deux(0x28a745, 0x30d158)
         case .calendrier: return deux(0x5856d6, 0x7d7aff)
-        case .journal, .reglages: return .secondary
         }
     }
     /// Couleur Calendrimoi (0xAARRGGBB).
@@ -59,6 +58,14 @@ struct Famille: Identifiable, Hashable {
 }
 
 // ---------- Briques communes ----------
+
+extension View {
+    /// Ce qui flotte au-dessus de la page : verre de macOS 26 et plus récent, matière translucide avant.
+    @ViewBuilder func verre(_ rayon: CGFloat) -> some View {
+        if #available(macOS 26, *) { glassEffect(.regular, in: .rect(cornerRadius: rayon)) }
+        else { background(.regularMaterial, in: .rect(cornerRadius: rayon)).overlay { RoundedRectangle(cornerRadius: rayon).strokeBorder(Teinte.trait) }.shadow(radius: 8, y: 2) }
+    }
+}
 
 extension Font {
     /// Grands chiffres, arrondis comme dans Santé et Forme.
@@ -174,7 +181,20 @@ struct Navigation: View {
     let dernier: Bool
     let bouge: (Int) -> Void
     var aujourdhui: (() -> Void)?
+    /// Toute la largeur : titre à gauche, flèches à droite, comme dans Calendrier.
+    var large = false
     var body: some View {
+        if large {
+            HStack(spacing: 6) {
+                Text(titre).font(.title.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 8)
+                Button { bouge(-1) } label: { Image(systemName: "chevron.left") }.buttonBorderShape(.circle).help("Avant").accessibilityLabel("Période d'avant")
+                if let aujourdhui { Button("Aujourd'hui", action: aujourdhui).buttonBorderShape(.capsule).keyboardShortcut("t") }
+                Button { bouge(1) } label: { Image(systemName: "chevron.right") }.buttonBorderShape(.circle).disabled(dernier).help("Après").accessibilityLabel("Période d'après")
+            }.controlSize(.large)
+        } else { serre }
+    }
+    private var serre: some View {
         HStack(spacing: 8) {
             Button { bouge(-1) } label: { Image(systemName: "chevron.left") }.help("Avant").accessibilityLabel("Période d'avant")
             Text(titre).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.8)

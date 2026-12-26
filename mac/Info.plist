@@ -6,7 +6,8 @@
     <key>CFBundleDisplayName</key><string>DomoTech</string>
     <key>CFBundleIdentifier</key><string>app.entrepot.mac</string>
     <key>CFBundleExecutable</key><string>DomoTech</string>
-    <key>CFBundleIconFile</key><string>icon.icns</string>
+    <key>CFBundleIconFile</key><string>Icone</string>
+    <key>CFBundleIconName</key><string>Icone</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleDevelopmentRegion</key><string>fr</string>
     <key>CFBundleLocalizations</key><array><string>fr</string></array>

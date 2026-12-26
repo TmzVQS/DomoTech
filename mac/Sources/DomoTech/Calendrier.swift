@@ -15,6 +15,8 @@ struct Calendrier: View {
     @State private var detail: Choix?
     @State private var formulaire: Formulaire.Ouvert?
     @State private var version = 0
+    @State private var ajout = false
+    @State private var etroit = false
     @FocusState private var ecrit: Bool
 
     struct Choix: Identifiable { let o: J; var id: String { o.uid.t + o.debut.t } }
@@ -36,8 +38,7 @@ struct Calendrier: View {
             #if DEBUG
             if etat.nul {
                 if let p = Essai.lit("CALENDRIER_MDP") { _ = try? await Moteur.appel("cal.motdepasse", ["mdp": p]) }
-                if let v = Essai.lit("VUE_ESSAI") { vue = v }
-                if let p = Essai.lit("PHRASE") { phrase = p; ecrit = true }
+                if let p = Essai.lit("PHRASE") { phrase = p; ajout = true }
                 if let c = Essai.lit("CHERCHE") { cherche = c }
             }
             #endif
@@ -82,15 +83,10 @@ struct Calendrier: View {
     private func ouvre(_ methode: String, _ a: [String: Any]) async { if let e = await m.fait(methode, a) { formulaire = .init(e: e.objet) } }
 
     private var page: some View {
-        VStack(spacing: 12) {
-            if etat.peutAjouter.b { saisie }
-            // Assez large : tout sur une ligne ; sinon les vues passent dessous
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { navigation; Spacer(minLength: 8); choixVue.fixedSize(); options }
-                VStack(alignment: .leading, spacing: 8) { HStack { navigation; Spacer(minLength: 0); options }; choixVue }
-            }
+        VStack(spacing: 0) {
             if !cherche.isEmpty { resultats }
             else {
+                navigation.padding(.horizontal, 16).padding(.vertical, 10)
                 switch vue {
                 case "mois": Mois(choisi: $choisi, jours: jours, ouvre: { detail = Choix(o: $0) }, nouveau: nouveau)
                 case "semaine": Heures(debut: Jour.debut(choisi, .weekOfYear), nb: 7, choisi: $choisi, jours: jours, ouvre: { detail = Choix(o: $0) }, nouveau: nouveau).id("s")
@@ -99,7 +95,23 @@ struct Calendrier: View {
                 default: Annee(annee: choisi, jours: jours) { choisi = $0; vue = "mois" }
                 }
             }
-        }.padding(16)
+        }
+        .background(Teinte.carte)
+        .background { GeometryReader { g in Color.clear.onChange(of: g.size.width < 780, initial: true) { _, v in etroit = v } } }
+        .searchable(text: $cherche, placement: .toolbar, prompt: "Rechercher")
+        .toolbar {
+            // Fenêtre étroite : un menu, pour que le bouton « + » reste toujours visible
+            if etroit { ToolbarItem(placement: .primaryAction) { choixVue.pickerStyle(.menu) } } else { ToolbarItem(placement: .principal) { choixVue.pickerStyle(.segmented).fixedSize() } }
+            ToolbarItemGroup(placement: .primaryAction) {
+                Menu {
+                    ForEach(etat.calendriers.l, id: \.id.i) { c in Toggle(c.nom.t, isOn: Binding(get: { c.visible.b }, set: { v in Task { await m.fait("cal.reglages", ["calendrier": c.id.i, "montre": v]); version += 1 } })) }
+                } label: { Label("Calendriers", systemImage: "line.3.horizontal.decrease") }.menuIndicator(.hidden).help("Calendriers affichés")
+                if etat.peutAjouter.b {
+                    Button { ajout = true } label: { Label("Nouveau rendez-vous", systemImage: "plus") }.keyboardShortcut("n").help("Nouveau rendez-vous (⌘N)")
+                        .popover(isPresented: $ajout, arrowEdge: .bottom) { saisie }
+                }
+            }
+        }
     }
 
     private func nouveau(_ d: Date, _ h: Int?) {
@@ -110,19 +122,9 @@ struct Calendrier: View {
     }
 
     private var navigation: some View {
-        Navigation(titre: titre, dernier: false, bouge: { n in choisi = Jour.plus(choisi, n * (vue == "agenda" ? 30 : 1), ["mois": .month, "semaine": .weekOfYear, "annee": .year][vue] ?? .day) }, aujourdhui: { choisi = Jour.aujourdhui })
+        Navigation(titre: titre, dernier: false, bouge: { n in choisi = Jour.plus(choisi, n * (vue == "agenda" ? 30 : 1), ["mois": .month, "semaine": .weekOfYear, "annee": .year][vue] ?? .day) }, aujourdhui: { choisi = Jour.aujourdhui }, large: true)
     }
-    private var choixVue: some View { Picker("Vue", selection: $vue) { ForEach(Self.vues, id: \.0) { Text($0.1).tag($0.0) } }.pickerStyle(.segmented).labelsHidden() }
-
-    private var options: some View {
-        HStack(spacing: 8) {
-            TextField("Rechercher", text: $cherche).textFieldStyle(.roundedBorder).frame(width: 130)
-            Menu {
-                ForEach(etat.calendriers.l, id: \.id.i) { c in Toggle(c.nom.t, isOn: Binding(get: { c.visible.b }, set: { v in Task { await m.fait("cal.reglages", ["calendrier": c.id.i, "montre": v]); version += 1 } })) }
-            } label: { Image(systemName: "line.3.horizontal.decrease.circle") }.menuStyle(.borderlessButton).fixedSize().help("Calendriers affichés").accessibilityLabel("Calendriers affichés")
-            if etat.peutAjouter.b { Button { nouveau(choisi, nil) } label: { Image(systemName: "plus") }.help("Nouveau rendez-vous").accessibilityLabel("Nouveau rendez-vous") }
-        }
-    }
+    private var choixVue: some View { Picker("Vue", selection: $vue) { ForEach(Self.vues, id: \.0) { Text($0.1).tag($0.0) } }.labelsHidden() }
 
     private var titre: String {
         switch vue {
@@ -137,14 +139,12 @@ struct Calendrier: View {
     // ---------- Ajout en une phrase ----------
 
     private var saisie: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Image(systemName: "sparkle.magnifyingglass").foregroundStyle(.secondary)
-                TextField("Écrivez le rendez-vous : Dentiste de Lyon à Paris mardi de 8h à 10h", text: $phrase).textFieldStyle(.plain).font(.title3).focused($ecrit).onSubmit(ajoute)
-                    .onExitCommand { phrase = "" }
-                if !phrase.isEmpty { Button { phrase = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Effacer") }
-            }
-            if ecrit || !phrase.isEmpty {
+        VStack(alignment: .leading, spacing: 12) {
+            TextField("Dentiste mardi à 8h", text: $phrase, axis: .vertical).textFieldStyle(.plain).font(.title2.weight(.semibold)).lineLimit(1...3).focused($ecrit).onSubmit(ajoute)
+            if phrase.isEmpty {
+                Text("Écrivez le rendez-vous en une phrase, avec le lieu et l'heure : « Dentiste de Lyon à Paris mardi de 8h à 10h ».").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Button("Remplir un formulaire…") { ajout = false; nouveau(choisi, nil) }
+            } else {
                 if !lu.idees.l.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
@@ -153,10 +153,10 @@ struct Calendrier: View {
                         }
                     }
                 }
-                if !phrase.isEmpty { compris }
+                compris
             }
         }
-        .padding(12).background(Teinte.carte, in: .rect(cornerRadius: 12)).overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Teinte.trait) }
+        .padding(18).frame(width: 400, alignment: .leading).onAppear { ecrit = true }
     }
 
     private var compris: some View {
@@ -171,7 +171,7 @@ struct Calendrier: View {
             ForEach(lu.conseils.textes, id: \.self) { Text($0).foregroundStyle(Teinte.attention) }
             HStack {
                 Button("Ajouter", action: ajoute).buttonStyle(.borderedProminent).disabled(lu.editeur.nul)
-                Button("Plus d'options") { formulaire = .init(e: lu.editeur.objet); phrase = "" }.disabled(lu.editeur.nul)
+                Button("Plus d'options…") { ajout = false; formulaire = .init(e: lu.editeur.objet); phrase = "" }.disabled(lu.editeur.nul)
                 if let p = lu.prevu.s { Button(habitude ? "Pas comme d'habitude" : "Comme d'habitude : \(p)") { habitude.toggle() } }
             }.padding(.top, 2)
         }
@@ -183,7 +183,7 @@ struct Calendrier: View {
         Task {
             // Relu juste avant : la dernière lettre tapée compte
             guard let x = try? await Moteur.appel("cal.phrase", ["texte": texte, "jour": Jour.texte(choisi), "habitude": habitude]), !x.editeur.nul else { return }
-            if let r = await m.fait("cal.enregistre", ["editeur": x.editeur.objet]) { m.message = r.texte.t + " " + Reveil.depart; if let d = r.jour.dt { choisi = d }; phrase = ""; habitude = true; version += 1 }
+            if let r = await m.fait("cal.enregistre", ["editeur": x.editeur.objet]) { m.message = r.texte.t + " " + Reveil.depart; if let d = r.jour.dt { choisi = d }; phrase = ""; ajout = false; habitude = true; version += 1 }
         }
     }
 
@@ -194,10 +194,10 @@ struct Calendrier: View {
             ForEach(jours.keys.sorted(), id: \.self) { k in
                 Section(Jour.lit(k).map { Jour.ecrit($0, "EEEE d MMMM").maj } ?? k) { ForEach(jours[k]!.map { Choix(o: $0) }) { c in LigneRdv(o: c.o, date: false).onTapGesture { if !c.o.ferie.b { detail = c } } } }
             }
-        }.clipShape(.rect(cornerRadius: 12)).overlay { if jours.isEmpty { Text("Rien de prévu").foregroundStyle(.secondary) } }
+        }.scrollContentBackground(.hidden).overlay { if jours.isEmpty { Text("Rien de prévu").foregroundStyle(.secondary) } }
     }
     private var resultats: some View {
-        List(trouves.map { Choix(o: $0) }) { c in LigneRdv(o: c.o, date: true).onTapGesture { detail = c } }.clipShape(.rect(cornerRadius: 12)).overlay { if trouves.isEmpty { Text("Aucun rendez-vous trouvé").foregroundStyle(.secondary) } }
+        List(trouves.map { Choix(o: $0) }) { c in LigneRdv(o: c.o, date: true).onTapGesture { detail = c } }.scrollContentBackground(.hidden).overlay { if trouves.isEmpty { Text("Aucun rendez-vous trouvé").foregroundStyle(.secondary) } }
     }
 }
 
@@ -254,7 +254,7 @@ private struct Mois: View {
                     }
                 }
             }.scrollBounceBehavior(.basedOnSize)
-        }.background(Teinte.carte, in: .rect(cornerRadius: 12)).clipShape(.rect(cornerRadius: 12))
+        }
     }
 
     private func caseJour(_ d: Date, _ mois: Date, _ place: Int) -> some View {
@@ -318,7 +318,7 @@ private struct Heures: View {
                     }.frame(height: h * 24).padding(.top, 8)
                 }.onAppear { s.scrollTo(7, anchor: .top) }
             }
-        }.background(Teinte.carte, in: .rect(cornerRadius: 12)).clipShape(.rect(cornerRadius: 12))
+        }
     }
 
     private func longue(_ o: J) -> Bool { o.journee.b || o.jour.t != o.dernier.t }
@@ -383,7 +383,7 @@ private struct Annee: View {
                     }.buttonStyle(.plain)
                 }
             }
-        }
+        }.contentMargins(16, for: .scrollContent)
     }
     private func jour(_ d: Date, _ m: Date) -> some View {
         let ici = Jour.cal.isDate(d, equalTo: m, toGranularity: .month)

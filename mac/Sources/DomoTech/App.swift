@@ -8,9 +8,9 @@ struct DomoTechApp: App {
         // La fenêtre est gérée par `Fenetre` ; cette scène ne sert qu'à avoir le menu normal (copier, coller, quitter…)
         Settings { EmptyView() }
             .commands {
-                CommandGroup(replacing: .appSettings) { Button("Réglages…") { Fenetre.montre(.reglages) }.keyboardShortcut(",") }
+                CommandGroup(replacing: .appSettings) { Button("Réglages…") { FenetreReglages.montre() }.keyboardShortcut(",") }
                 CommandGroup(replacing: .newItem) { Button("Ajouter une sauvegarde…") { Fenetre.choisitFichiers() }.keyboardShortcut("o") }
-                CommandGroup(replacing: .help) { Button("Page du projet") { NSWorkspace.shared.open(URL(string: "https://github.com/TmzVQS/DomoTech")!) } }
+                CommandGroup(replacing: .help) { Button("Page du projet") { NSWorkspace.shared.open(URL(string: "https://github.com/TmzVQS/DomoTech-Swift")!) } }
                 CommandGroup(after: .newItem) { Button("Demander à l'iPhone") { Reveil.ici.demandeSante() }.keyboardShortcut("r") }
                 CommandGroup(after: .sidebar) { Button("Afficher ou masquer la barre latérale") { Modele.ici.basculeBarre() }.keyboardShortcut("s", modifiers: [.command, .control]) }
                 CommandMenu("Aller") {
@@ -31,7 +31,7 @@ final class Delegue: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let p = Essai.lit("PAGE").flatMap(Page.init) { Modele.ici.page = p }
         #endif
         let i = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        i.button?.image = NSImage(systemSymbolName: "square.stack.3d.up.fill", accessibilityDescription: "DomoTech")
+        i.button?.image = NSImage(systemSymbolName: "heart.text.square.fill", accessibilityDescription: "DomoTech")
         let m = NSMenu()
         m.delegate = self
         i.menu = m
@@ -72,9 +72,13 @@ final class Delegue: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 m.addItem(i)
             }
             m.addItem(.separator())
+            let g = NSMenuItem(title: "Réglages…", action: #selector(reglages), keyEquivalent: ",")
+            g.target = self
+            m.addItem(g)
             m.addItem(NSMenuItem(title: "Quitter DomoTech", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         }
     }
+    @MainActor @objc private func reglages() { FenetreReglages.montre() }
     @MainActor @objc private func demande() { Reveil.ici.demandeSante() }
     @MainActor @objc private func ouvre(_ i: NSMenuItem) { Fenetre.montre((i.representedObject as? String).flatMap(Page.init)) }
 }
@@ -97,7 +101,11 @@ enum Fenetre {
             f.minSize = NSSize(width: 780, height: 560)
             f.setContentSize(NSSize(width: 1180, height: 780))
             f.center()
+            #if DEBUG
+            if Essai.lit("CAPTURE") == nil { f.setFrameAutosaveName("DomoTech") }
+            #else
             f.setFrameAutosaveName("DomoTech")
+            #endif
             f.isReleasedWhenClosed = false
             f.delegate = garde
             fenetre = f
@@ -121,7 +129,56 @@ enum Fenetre {
             MainActor.assumeIsolated {
                 fenetre?.contentViewController = nil
                 fenetre = nil
-                NSApp.setActivationPolicy(.accessory)
+                if !FenetreReglages.ouverte { NSApp.setActivationPolicy(.accessory) }
+            }
+        }
+    }
+}
+
+/// Réglages : une fenêtre à part, avec ses onglets en haut, comme dans les applis d'Apple.
+@MainActor
+enum FenetreReglages {
+    private static var fenetre: NSWindow?
+    private static let garde = Garde()
+
+    static func montre(_ onglet: Int? = nil) {
+        if fenetre == nil {
+            let t = NSTabViewController()
+            t.tabStyle = .toolbar
+            func ajoute(_ nom: String, _ symbole: String, _ v: some View) {
+                let h = NSHostingController(rootView: v.frame(width: 580, height: 440).environment(\.locale, Locale(identifier: "fr_FR")))
+                h.title = nom
+                h.preferredContentSize = NSSize(width: 580, height: 440)
+                let i = NSTabViewItem(viewController: h)
+                i.label = nom
+                i.image = NSImage(systemSymbolName: symbole, accessibilityDescription: nil)
+                t.addTabViewItem(i)
+            }
+            ajoute("Général", "gearshape", ReglagesGeneral())
+            ajoute("Calendrier", "calendar", ReglagesCalendrier())
+            ajoute("Vie privée", "hand.raised", ReglagesPrives())
+            ajoute("Journal", "list.bullet.rectangle", Journal())
+            let f = NSWindow(contentViewController: t)
+            f.styleMask = [.titled, .closable]
+            f.toolbarStyle = .preference
+            f.isReleasedWhenClosed = false
+            f.delegate = garde
+            f.center()
+            fenetre = f
+        }
+        if let onglet { (fenetre?.contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = onglet }
+        NSApp.setActivationPolicy(.regular)
+        fenetre?.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
+    static var ouverte: Bool { fenetre != nil }
+
+    private final class Garde: NSObject, NSWindowDelegate {
+        func windowWillClose(_ n: Notification) {
+            MainActor.assumeIsolated {
+                fenetre?.contentViewController = nil
+                fenetre = nil
+                if Fenetre.fenetre == nil { NSApp.setActivationPolicy(.accessory) }
             }
         }
     }
@@ -149,9 +206,9 @@ struct Racine: View {
                 Section { ligne(.accueil); ligne(.analyses); ligne(.calendrier) }
                 Section("Ma santé") { ligne(.sante); ligne(.sport); ligne(.repas) }
                 Section("Mes écoutes") { ligne(.musique) }
-                Section("DomoTech") { ligne(.relier); ligne(.journal); ligne(.reglages) }
+                Section("Appareils") { ligne(.relier) }
             }
-            .navigationSplitViewColumnWidth(min: 170, ideal: 195, max: 240)
+            .frame(minWidth: 190).navigationSplitViewColumnWidth(min: 190, ideal: 205, max: 260)
             .safeAreaInset(edge: .bottom) { pied }
             .toolbar(removing: .sidebarToggle)
         } detail: {
@@ -165,8 +222,6 @@ struct Racine: View {
                 case .musique: Rapport(source: "melodyx", appli: "MéloDyx").id("musique")
                 case .calendrier: Calendrier()
                 case .relier: Relier()
-                case .journal: Journal()
-                case .reglages: Reglages()
                 }
             }
             .background(Teinte.fond)
@@ -178,7 +233,7 @@ struct Racine: View {
     }
 
     private func ligne(_ p: Page) -> some View {
-        Label { Text(p.nom) } icon: { Image(systemName: p.symbole).foregroundStyle(Teinte.page(p)) }.tag(p)
+        Label(p.nom, systemImage: p.symbole).listItemTint(.fixed(Teinte.page(p))).tag(p)
     }
 
     private var pied: some View {
@@ -186,8 +241,9 @@ struct Racine: View {
             Image(systemName: m.etat.probleme.s == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(m.etat.probleme.s == nil ? Teinte.bien : Teinte.attention)
             Text(m.etat.probleme.s ?? (m.etat.recoit.s.map { "Réception : \($0)" } ?? "Prêt à recevoir")).lineLimit(2)
             Spacer(minLength: 0)
+            Button { FenetreReglages.montre() } label: { Image(systemName: "gearshape").font(.body) }.buttonStyle(.plain).help("Réglages (⌘,)").accessibilityLabel("Réglages")
         }
-        .font(.caption).foregroundStyle(.secondary).padding(12)
+        .font(.caption).foregroundStyle(.secondary).padding(14)
     }
 }
 
@@ -208,7 +264,7 @@ private struct Bloque: View {
     let texte: String
     var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: "square.stack.3d.up.slash").font(.system(size: 44)).foregroundStyle(.secondary)
+            Image(systemName: "heart.slash").font(.system(size: 44)).foregroundStyle(.secondary)
             Text(texte).multilineTextAlignment(.center).frame(maxWidth: 460)
             Button("Réessayer") { Task { await Modele.ici.demarre() } }.buttonStyle(.borderedProminent)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -224,8 +280,7 @@ private struct Bandeau: View {
                 Button { m.message = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Fermer")
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
-            .background(.regularMaterial, in: .rect(cornerRadius: 12)).overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Teinte.trait) }
-            .shadow(radius: 8, y: 2).frame(maxWidth: 560).padding(18)
+            .verre(18).frame(maxWidth: 560).padding(18)
             .task(id: t) { try? await Task.sleep(for: .seconds(6)); if !Task.isCancelled { m.message = nil } }
         }
     }
@@ -247,6 +302,7 @@ enum Essai {
 
     static func lance() {
         if let t = lit("TAILLE")?.split(separator: "x").compactMap({ Double($0) }), t.count == 2 { Fenetre.fenetre?.setContentSize(NSSize(width: t[0], height: t[1])) }
+        if let r = lit("REGLAGES").flatMap(Int.init) { FenetreReglages.montre(r) }
         // Jumelage accepté tout seul (essais avec le simulateur) ; le code est écrit pour être comparé
         if lit("JUMELAGE") != nil {
             Task {
@@ -267,7 +323,8 @@ enum Essai {
             if lit("BARRE") != nil { Modele.ici.basculeBarre(); try? await Task.sleep(for: .seconds(4)); func l(_ v: NSView) { if let s = v as? NSSplitView { print("volets", s.arrangedSubviews.map { "\($0.frame) \($0.isHidden)" }) }; v.subviews.forEach(l) }; Fenetre.fenetre?.contentView.map(l) }
             print("barre", Fenetre.fenetre?.toolbar?.items.map(\.itemIdentifier.rawValue) ?? ["aucune"], "fenetre", Fenetre.fenetre?.windowNumber ?? 0)
             fflush(stdout)
-            if let v = (Fenetre.fenetre?.attachedSheet ?? Fenetre.fenetre)?.contentView?.superview ?? Fenetre.fenetre?.contentView, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+            let bulle = lit("REGLAGES") != nil || lit("PHRASE") != nil ? NSApp.windows.last { $0.isVisible && $0 != Fenetre.fenetre && $0.frame.width > 200 } : nil
+            if let v = (bulle ?? Fenetre.fenetre?.attachedSheet ?? Fenetre.fenetre)?.contentView?.superview ?? Fenetre.fenetre?.contentView, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
                 v.cacheDisplay(in: v.bounds, to: r)
                 try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: f))
             }

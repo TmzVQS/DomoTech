@@ -129,9 +129,9 @@ func duree(minutes m: Double) -> String { let t = Int(m.rounded()); return t < 6
 // ---------- État de l'appli ----------
 
 enum Page: String, CaseIterable, Hashable {
-    case accueil, calendrier, analyses, sante, sport, repas, musique, relier, journal, reglages
-    var nom: String { ["Résumé", "Calendrier", "Analyses", "Santé", "Sport", "Repas", "Musique", "Relier", "Journal", "Réglages"][Page.allCases.firstIndex(of: self)!] }
-    var symbole: String { ["square.grid.2x2", "calendar", "chart.xyaxis.line", "heart", "figure.run", "fork.knife", "music.note", "iphone.gen3", "list.bullet", "gearshape"][Page.allCases.firstIndex(of: self)!] }
+    case accueil, calendrier, analyses, sante, sport, repas, musique, relier
+    var nom: String { ["Résumé", "Calendrier", "Analyses", "Santé", "Sport", "Repas", "Musique", "Relier"][Page.allCases.firstIndex(of: self)!] }
+    var symbole: String { ["square.grid.2x2", "calendar", "chart.xyaxis.line", "heart", "figure.run", "fork.knife", "music.note", "iphone.gen3"][Page.allCases.firstIndex(of: self)!] }
 }
 
 @MainActor @Observable
