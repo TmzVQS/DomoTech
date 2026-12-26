@@ -1,0 +1,48 @@
+[package]
+name = "domotech-moteur"
+version = "2.0.0"
+edition = "2024"
+description = "Relie l'appli Mac en Swift au moteur de DomoTech, et garde la santé reçue de l'iPhone"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+name = "domotech_moteur"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+entrepot = { path = "../../bureau", default-features = false }
+aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc"] }
+anyhow = "1.0.105"
+axum = "0.8.9"
+base64 = "0.23.1"
+chrono = { version = "0.4.45", features = ["serde"] }
+directories = "6.0.0"
+flate2 = "1.1.11"
+hex = "0.4.3"
+keyring = "4.2.0"
+mdns-sd = "0.22.1"
+notify = "9.0.0"
+quick-xml = "0.38"
+rand = "0.10.4"
+ring = "0.17"
+rusqlite = { version = "0.43.0", features = ["bundled", "serialize"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.3"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "sync", "time"] }
+ureq = "3.5.2"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"
+opt-level = 3
+panic = "unwind"
+
+# Déchiffrement et base de données rapides même en développement
+[profile.dev.package."*"]
+opt-level = 2

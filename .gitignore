@@ -28,3 +28,10 @@ bureau/dist-linux/
 
 # Ancienne clé de signature (gardée sur ce Mac seulement)
 *ancienne-cle*
+
+# Appli Mac en Swift (branche macOS)
+mac/build/
+mac/.build/
+mac/dist/
+# Clé qui signe les mises à jour (gardée sur ce Mac seulement)
+mac/*.cle

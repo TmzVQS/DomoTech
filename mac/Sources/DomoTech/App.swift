@@ -1,0 +1,235 @@
+import AppKit
+import SwiftUI
+
+@main
+struct DomoTechApp: App {
+    @NSApplicationDelegateAdaptor(Delegue.self) var delegue
+    var body: some Scene {
+        // La fenêtre est gérée par `Fenetre` ; cette scène ne sert qu'à avoir le menu normal (copier, coller, quitter…)
+        Settings { EmptyView() }
+            .commands {
+                CommandGroup(replacing: .appSettings) { Button("Réglages…") { Fenetre.montre(.reglages) }.keyboardShortcut(",") }
+                CommandGroup(replacing: .newItem) { Button("Ajouter une sauvegarde…") { Fenetre.choisitFichiers() }.keyboardShortcut("o") }
+                CommandGroup(replacing: .help) { Button("Page du projet") { NSWorkspace.shared.open(URL(string: "https://github.com/TmzVQS/DomoTech")!) } }
+                CommandMenu("Aller") {
+                    ForEach(Array(Page.allCases.enumerated()), id: \.element) { i, p in
+                        Button(p.nom) { Fenetre.montre(p) }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)")))
+                    }
+                }
+            }
+    }
+}
+
+final class Delegue: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private var icone: NSStatusItem?
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        #if DEBUG
+        if let t = Essai.lit("THEME") { NSApp.appearance = NSAppearance(named: t == "sombre" ? .darkAqua : .aqua) }
+        if let p = Essai.lit("PAGE").flatMap(Page.init) { Modele.ici.page = p }
+        #endif
+        let i = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        i.button?.image = NSImage(systemSymbolName: "square.stack.3d.up.fill", accessibilityDescription: "DomoTech")
+        let m = NSMenu()
+        m.delegate = self
+        i.menu = m
+        icone = i
+        Task { @MainActor in
+            await Modele.ici.demarre()
+            // Lancée avec la session : elle reste dans la barre des menus
+            if !CommandLine.arguments.contains("--hidden") || Modele.ici.bloque != nil { Fenetre.montre() }
+            #if DEBUG
+            Essai.lance()
+            #endif
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ a: NSApplication) -> Bool { false }
+    func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows f: Bool) -> Bool { MainActor.assumeIsolated { Fenetre.montre() }; return false }
+    func application(_ a: NSApplication, open urls: [URL]) { Task { @MainActor in await Modele.ici.importe(urls) } }
+
+    func menuNeedsUpdate(_ m: NSMenu) {
+        MainActor.assumeIsolated {
+            m.removeAllItems()
+            let e = Modele.ici.etat
+            let etat = NSMenuItem(title: Modele.ici.bloque != nil ? "En attente" : e.probleme.s ?? (e.recoit.s.map { "Réception : \($0)" } ?? "Prêt à recevoir"), action: nil, keyEquivalent: "")
+            etat.isEnabled = false
+            m.addItem(etat)
+            m.addItem(.separator())
+            for p in [Page.accueil, .sante, .sport, .calendrier, .relier] {
+                let i = NSMenuItem(title: p == .accueil ? "Ouvrir DomoTech" : p.nom, action: #selector(ouvre(_:)), keyEquivalent: "")
+                i.target = self
+                i.representedObject = p.rawValue
+                m.addItem(i)
+            }
+            m.addItem(.separator())
+            m.addItem(NSMenuItem(title: "Quitter DomoTech", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        }
+    }
+    @MainActor @objc private func ouvre(_ i: NSMenuItem) { Fenetre.montre((i.representedObject as? String).flatMap(Page.init)) }
+}
+
+/// La fenêtre principale : créée à l'ouverture, détruite à la fermeture (l'appli ne garde alors que le moteur en mémoire).
+@MainActor
+enum Fenetre {
+    private(set) static var fenetre: NSWindow?
+    private static let garde = Garde()
+
+    static func montre(_ p: Page? = nil) {
+        if let p { Modele.ici.page = p }
+        if fenetre == nil {
+            let h = NSHostingController(rootView: Racine())
+            h.sceneBridgingOptions = .title
+            let f = NSWindow(contentViewController: h)
+            f.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+            f.title = "DomoTech"
+            let barre = NSToolbar(identifier: "principale")
+            barre.delegate = garde
+            barre.displayMode = .iconOnly
+            f.toolbar = barre
+            f.toolbarStyle = .unified
+            f.minSize = NSSize(width: 780, height: 560)
+            f.setContentSize(NSSize(width: 1180, height: 780))
+            f.center()
+            f.setFrameAutosaveName("DomoTech")
+            f.isReleasedWhenClosed = false
+            f.delegate = garde
+            fenetre = f
+        }
+        NSApp.setActivationPolicy(.regular)
+        fenetre?.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
+
+    static func choisitFichiers() {
+        montre()
+        let o = NSOpenPanel()
+        o.allowsMultipleSelection = true
+        o.message = "Choisissez des sauvegardes NutriFood, MéloDyx, Calendrimoi, Moni-vie ou Moni-sport."
+        if o.runModal() == .OK { let l = o.urls; Task { await Modele.ici.importe(l) } }
+    }
+
+    private final class Garde: NSObject, NSWindowDelegate, NSToolbarDelegate {
+        func toolbarDefaultItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] { [.toggleSidebar, .sidebarTrackingSeparator] }
+        func toolbarAllowedItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] { [.toggleSidebar, .sidebarTrackingSeparator] }
+        func toolbar(_ t: NSToolbar, itemForItemIdentifier i: NSToolbarItem.Identifier, willBeInsertedIntoToolbar f: Bool) -> NSToolbarItem? { nil }
+
+        func windowWillClose(_ n: Notification) {
+            MainActor.assumeIsolated {
+                fenetre?.contentViewController = nil
+                fenetre = nil
+                NSApp.setActivationPolicy(.accessory)
+            }
+        }
+    }
+}
+
+struct Racine: View {
+    @Bindable var m = Modele.ici
+    @State private var survol = false
+
+    var body: some View {
+        Group {
+            if let b = m.bloque { Bloque(texte: b) }
+            else if !m.pret { ProgressView("Démarrage…").frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else { interieur }
+        }
+        .frame(minWidth: 780, minHeight: 520)
+        .environment(\.locale, Locale(identifier: "fr_FR"))
+        .environment(\.calendar, Jour.cal)
+        .overlay(alignment: .bottom) { Bandeau() }
+    }
+
+    private var interieur: some View {
+        NavigationSplitView {
+            List(selection: Binding(get: { m.page }, set: { if let p = $0 { m.page = p } })) {
+                Section { ligne(.accueil); ligne(.calendrier) }
+                Section("Ma santé") { ligne(.sante); ligne(.sport); ligne(.repas) }
+                Section("Mes écoutes") { ligne(.musique) }
+                Section("DomoTech") { ligne(.relier); ligne(.journal); ligne(.reglages) }
+            }
+            .navigationSplitViewColumnWidth(min: 170, ideal: 195, max: 240)
+            .safeAreaInset(edge: .bottom) { pied }
+        } detail: {
+            Group {
+                switch m.page {
+                case .accueil: Accueil()
+                case .sante: Sante()
+                case .sport: Sport()
+                case .repas: Rapport(source: "nutrifood", appli: "NutriFood").id("repas")
+                case .musique: Rapport(source: "melodyx", appli: "MéloDyx").id("musique")
+                case .calendrier: Calendrier()
+                case .relier: Relier()
+                case .journal: Journal()
+                case .reglages: Reglages()
+                }
+            }
+            .background(Teinte.fond)
+        }
+        .dropDestination(for: URL.self) { l, _ in Task { await m.importe(l) }; return true } isTargeted: { survol = $0 }
+        .overlay { if survol { RoundedRectangle(cornerRadius: 12).strokeBorder(.tint, lineWidth: 3).padding(6).allowsHitTesting(false) } }
+    }
+
+    private func ligne(_ p: Page) -> some View {
+        Label { Text(p.nom) } icon: { Image(systemName: p.symbole).foregroundStyle(Teinte.page(p)) }.tag(p)
+    }
+
+    private var pied: some View {
+        HStack(spacing: 6) {
+            Image(systemName: m.etat.probleme.s == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(m.etat.probleme.s == nil ? Teinte.bien : Teinte.attention)
+            Text(m.etat.probleme.s ?? (m.etat.recoit.s.map { "Réception : \($0)" } ?? "Prêt à recevoir")).lineLimit(2)
+            Spacer(minLength: 0)
+        }
+        .font(.caption).foregroundStyle(.secondary).padding(12)
+    }
+}
+
+private struct Bloque: View {
+    let texte: String
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "square.stack.3d.up.slash").font(.system(size: 44)).foregroundStyle(.secondary)
+            Text(texte).multilineTextAlignment(.center).frame(maxWidth: 460)
+            Button("Réessayer") { Task { await Modele.ici.demarre() } }.buttonStyle(.borderedProminent)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct Bandeau: View {
+    @Bindable var m = Modele.ici
+    var body: some View {
+        if let t = m.message {
+            HStack(spacing: 10) {
+                Text(t).fixedSize(horizontal: false, vertical: true)
+                Button { m.message = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Fermer")
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(.regularMaterial, in: .rect(cornerRadius: 12)).overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Teinte.trait) }
+            .shadow(radius: 8, y: 2).frame(maxWidth: 560).padding(18)
+            .task(id: t) { try? await Task.sleep(for: .seconds(6)); if !Task.isCancelled { m.message = nil } }
+        }
+    }
+}
+
+#if DEBUG
+/// Aides aux essais (version de développement seulement) : variables ENTREPOT_…
+@MainActor
+enum Essai {
+    nonisolated static func lit(_ k: String) -> String? { ProcessInfo.processInfo.environment["ENTREPOT_" + k] }
+
+    static func lance() {
+        if let t = lit("TAILLE")?.split(separator: "x").compactMap({ Double($0) }), t.count == 2 { Fenetre.fenetre?.setContentSize(NSSize(width: t[0], height: t[1])) }
+        guard let f = lit("CAPTURE") else { return }
+        Task {
+            if let s = lit("ATTENTE").flatMap(Double.init) { try? await Task.sleep(for: .seconds(s)) } else { try? await Task.sleep(for: .seconds(4)) }
+            print("barre", Fenetre.fenetre?.toolbar?.items.map(\.itemIdentifier.rawValue) ?? ["aucune"], "fenetre", Fenetre.fenetre?.windowNumber ?? 0)
+            fflush(stdout)
+            if let v = (Fenetre.fenetre?.attachedSheet ?? Fenetre.fenetre)?.contentView?.superview ?? Fenetre.fenetre?.contentView, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+                v.cacheDisplay(in: v.bounds, to: r)
+                try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: f))
+            }
+            exit(0)
+        }
+    }
+}
+#endif

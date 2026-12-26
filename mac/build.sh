@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Construit « DomoTech.app » en Swift (Mac Apple Silicon, macOS 14 ou plus récent).
+#   ./build.sh            → dist/DomoTech.app (développement : variables ENTREPOT_… actives)
+#   ./build.sh release    → dist/DomoTech.app et dist/DomoTech-Swift.zip
+set -euo pipefail
+cd "$(dirname "$0")"
+export PATH="/opt/homebrew/opt/rustup/bin:$PATH" CARGO_TARGET_DIR="$PWD/build/cargo"
+VERSION=$(grep -m1 '^version' moteur/Cargo.toml | cut -d'"' -f2)
+MODE=${1:-debug}
+export MACOSX_DEPLOYMENT_TARGET=14.0
+(cd moteur && cargo build --quiet --target aarch64-apple-darwin $([ "$MODE" = release ] && echo --release || true))
+mkdir -p build/lib
+SRC=build/cargo/aarch64-apple-darwin/$MODE/libdomotech_moteur.a
+if ! cmp -s "$SRC" build/lib/libdomotech_moteur.a; then
+    cp "$SRC" build/lib/libdomotech_moteur.a
+    # SwiftPM ne surveille pas la bibliothèque : il faut refaire l'édition des liens
+    rm -f ".build/arm64-apple-macosx/$MODE/DomoTech"
+fi
+swift build -c "$MODE" --arch arm64
+APP=dist/DomoTech.app
+rm -rf dist && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp "$(swift build -c "$MODE" --arch arm64 --show-bin-path)/DomoTech" "$APP/Contents/MacOS/DomoTech"
+[ "$MODE" = release ] && strip -x "$APP/Contents/MacOS/DomoTech"
+cp ../bureau/assets/icon.icns "$APP/Contents/Resources/icon.icns"
+sed "s/@VERSION@/$VERSION/g" Info.plist > "$APP/Contents/Info.plist"
+# Signature « ad hoc », sans compte développeur ; « runtime » interdit d'injecter du code dans l'appli
+codesign --force --options runtime --entitlements DomoTech.entitlements --sign - "$APP"
+codesign --verify --strict "$APP"
+if [ "$MODE" = release ]; then
+    ditto -c -k --sequesterRsrc --keepParent "$APP" dist/DomoTech-Swift.zip
+    echo "dist/DomoTech-Swift.zip ($(du -h dist/DomoTech-Swift.zip | cut -f1))"
+fi
