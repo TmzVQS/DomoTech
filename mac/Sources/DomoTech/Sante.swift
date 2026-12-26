@@ -23,11 +23,13 @@ struct Sante: View {
             }
             .navigationTitle("Santé")
             .navigationDestination(for: Lieu.self) { l in
+                Group {
                 switch l {
                 case .famille(let f): PageFamille(famille: .de(f), mesures: toutes.filter { $0.famille.t == f }, nuit: r.nuit)
                 case .mesure(let c): PageMesure(cle: c, mesure: toutes.first { $0.cle.t == c } ?? J(), epingles: $epingles)
                 case .nuit: PageNuit()
                 }
+                }.modifier(PageOuverte { if !chemin.isEmpty { chemin.removeLast() } })
             }
         }
         .task(id: m.vSante) {
@@ -117,14 +119,14 @@ struct CarteMesure: View {
             }.font(.callout.weight(.semibold)).foregroundStyle(f.couleur)
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(x.texte.t).font(.title2.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                    Text(x.texte.t).font(.chiffre).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                     if let e = x.evolution.d { Evolution(v: e, sens: x.sens.i, contre: "sur 7 jours") } else { Text(" ").font(.caption) }
                 }
                 Spacer(minLength: 8)
                 Etincelle(v: x.sparkline.l.map(\.d), barres: x.cumul.b, couleur: f.couleur).frame(width: 74, height: 34)
             }
         }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Teinte.carte, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Teinte.trait, lineWidth: 0.5) }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Teinte.carte, in: .rect(cornerRadius: 18, style: .continuous))
         .contentShape(Rectangle()).help(x.info.t).accessibilityElement(children: .combine)
     }
 }
@@ -201,7 +203,7 @@ struct CarteAnneaux: View {
     private func ligne(_ nom: String, _ v: Double, _ but: Double, _ u: String, _ c: Color) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 5) { Circle().fill(c).frame(width: 8, height: 8); Text(nom).font(.callout) }
-            Text("\(nombre(v)) / \(nombre(but)) \(u)").font(.title3.weight(.semibold)).monospacedDigit()
+            Text("\(nombre(v)) / \(nombre(but)) \(u)").font(.system(.title3, design: .rounded).weight(.semibold)).monospacedDigit()
         }.accessibilityElement(children: .combine)
     }
 }
@@ -249,7 +251,7 @@ struct CarteNuit: View {
         let dort = b.filter { ![.eveil, .auLit].contains($0.phase) }.reduce(0) { $0 + $1.minutes }
         Carte(titre: "Sommeil", symbole: "bed.double.fill", couleur: Famille.de("sommeil").couleur, note: nuit.jour.dt.map { "nuit du \(Jour.ecrit(Jour.plus($0, -1), "d")) au \(Jour.ecrit($0, "d MMMM"))" }) {
             HStack(alignment: .firstTextBaseline) {
-                Text(duree(minutes: dort > 0 ? dort : b.reduce(0) { $0 + $1.minutes })).font(.title2.weight(.semibold))
+                Text(duree(minutes: dort > 0 ? dort : b.reduce(0) { $0 + $1.minutes })).font(.chiffre)
                 if let a = b.first?.du, let z = b.last?.au { Text("de \(Jour.ecrit(a, "HH:mm")) à \(Jour.ecrit(z, "HH:mm"))").foregroundStyle(.secondary) }
             }
             Hypnogramme(bouts: b).frame(height: 104)
@@ -263,7 +265,7 @@ struct PageNuit: View {
     @State private var mois = J()
 
     var body: some View {
-        Defile(retour: true) {
+        Defile {
             Navigation(titre: titre, dernier: (jour ?? Jour.aujourdhui) >= Jour.aujourdhui, bouge: { d in jour = Jour.plus(jour ?? Jour.aujourdhui, d) }, aujourdhui: { jour = Jour.aujourdhui })
             let b = BoutNuit.lit(n)
             if b.isEmpty { Carte { Text("Pas de phases de sommeil pour cette nuit.").foregroundStyle(.secondary) } }
@@ -276,7 +278,7 @@ struct PageNuit: View {
                         if t > 0 {
                             Carte {
                                 HStack(spacing: 6) { Circle().fill(p.couleur).frame(width: 9, height: 9); Text(p.nom) }
-                                Text(duree(minutes: t)).font(.title2.weight(.semibold))
+                                Text(duree(minutes: t)).font(.chiffre)
                                 Text("\(nombre(t / max(1, total) * 100)) % de la nuit").font(.caption).foregroundStyle(.secondary)
                             }
                         }
@@ -414,7 +416,7 @@ struct PageFamille: View {
     let mesures: [J]
     let nuit: J
     var body: some View {
-        Defile(retour: true) {
+        Defile {
             if famille.id == "sommeil", !nuit.nul { NavigationLink(value: Sante.Lieu.nuit) { CarteNuit(nuit: nuit) }.buttonStyle(.plain) }
             Grille { ForEach(mesures, id: \.cle.t) { x in NavigationLink(value: Sante.Lieu.mesure(x.cle.t)) { CarteMesure(x: x) }.buttonStyle(.plain) } }
         }.navigationTitle(famille.nom)
@@ -439,7 +441,7 @@ struct PageMesure: View {
     var body: some View {
         let f = Famille.de(mesure.famille.t)
         let s = r.series.l
-        Defile(retour: true) {
+        Defile {
             Picker("Période", selection: $periode) { ForEach(Self.periodes, id: \.0) { Text($0.1).tag($0.0) } }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 380)
             Navigation(titre: r.titre.t, dernier: r.dernier.b, bouge: { d in
                 let (u, n): (Calendar.Component, Int) = ["jour": (.day, 1), "semaine": (.day, 7), "mois": (.month, 1), "6mois": (.day, 182)][periode] ?? (.year, 1)
@@ -450,7 +452,7 @@ struct PageMesure: View {
                     ForEach(s, id: \.cle.t) { x in
                         VStack(alignment: .leading, spacing: 1) {
                             Text(periode == "jour" && x.cumul.b ? "Total" : s.count > 1 ? x.court.t : "Moyenne").font(.caption).foregroundStyle(.secondary)
-                            Text(x.moyenne.s ?? "Aucune donnée").font(.title.weight(.semibold)).monospacedDigit()
+                            Text(x.moyenne.s ?? "Aucune donnée").font(.system(.title, design: .rounded).weight(.semibold)).monospacedDigit()
                         }
                     }
                     if s.count == 1, let e = s[0].evolution.d { Evolution(v: e, sens: s[0].sens.i, contre: "par rapport à avant") }

@@ -229,6 +229,16 @@ pub fn lit_xml(xml: &[u8]) -> Result<Lu> {
                     }
                 }
             }
+            b"Food" => {
+                let Some(t) = instant(a.get("startDate")) else { continue };
+                let texte = |k: &str| a.get(k).map(|s| s.chars().filter(|c| !c.is_control()).take(120).collect::<String>().trim().to_string()).unwrap_or_default();
+                let g = |k: &str| f(k).unwrap_or(0.0).clamp(0.0, 20_000.0);
+                use chrono::Timelike;
+                lu.jeu.repas.entry(t.date_naive()).or_default().push(crate::sante::Aliment {
+                    minute: (t.hour() * 60 + t.minute()) as u16, nom: texte("name"), repas: texte("meal"), source: texte("sourceName"),
+                    kcal: g("kcal"), proteines: g("protein"), glucides: g("carbs"), lipides: g("fat"), fibres: g("fiber"), sucres: g("sugar"),
+                });
+            }
             b"Workout" => {
                 let (Some(d), Some(fin)) = (instant(a.get("startDate")), instant(a.get("endDate"))) else { continue };
                 let dist = |v: f64| convertit("distance", a.get("totalDistanceUnit").map(String::as_str).unwrap_or("m"), v);

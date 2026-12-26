@@ -72,6 +72,24 @@ pub struct Jeu {
     pub heures: BTreeMap<String, BTreeMap<NaiveDate, Vec<Option<f32>>>>,
     pub nuits: BTreeMap<NaiveDate, Nuit>,
     pub seances: BTreeMap<String, Seance>,
+    /// Repas et aliments écrits dans Santé par les applis de repas, dans l'ordre de la journée.
+    pub repas: BTreeMap<NaiveDate, Vec<Aliment>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Aliment {
+    /// Minutes depuis minuit.
+    pub minute: u16,
+    pub nom: String,
+    pub repas: String,
+    pub source: String,
+    pub kcal: f64,
+    pub proteines: f64,
+    pub glucides: f64,
+    pub lipides: f64,
+    pub fibres: f64,
+    pub sucres: f64,
 }
 
 /// L'iPhone relié.
@@ -109,6 +127,7 @@ pub struct Vue {
     pub seances: Vec<Seance>,
     pub objectifs: Option<Objectifs>,
     pub taille_cm: Option<f64>,
+    pub repas: BTreeMap<NaiveDate, Vec<Aliment>>,
 }
 
 impl Donnees {
@@ -127,7 +146,7 @@ impl Donnees {
         nuits.extend(self.iphone.nuits.clone());
         let mut seances = fusionne(self.iphone.seances.values().chain(self.ancien.seances.values()));
         seances.sort_by_key(|s| std::cmp::Reverse(s.debut));
-        Vue { jours, heures: self.iphone.heures.clone(), nuits, seances, objectifs: self.objectifs, taille_cm: self.taille_cm }
+        Vue { jours, heures: self.iphone.heures.clone(), nuits, seances, objectifs: self.objectifs, taille_cm: self.taille_cm, repas: self.iphone.repas.clone() }
     }
 
     /// Range un envoi : tout l'historique (`depuis` absent), ou seulement les derniers jours.
@@ -153,6 +172,8 @@ impl Donnees {
             j.seances.retain(|_, s| s.debut < ms);
             j.seances.extend(neuf.seances.into_iter().filter(|x| x.1.debut >= ms));
             for (m, l) in neuf.heures { j.heures.entry(m).or_default().extend(l); }
+            j.repas.retain(|x, _| *x < d);
+            j.repas.extend(neuf.repas.into_iter().filter(|x| x.0 >= d));
             self.iphone = j;
         } else {
             // Le détail par heure n'est envoyé que pour les derniers jours : l'ancien reste

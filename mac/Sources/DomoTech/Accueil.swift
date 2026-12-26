@@ -7,6 +7,8 @@ struct Accueil: View {
     @State private var rdv = J()
     @State private var repas = J()
     @State private var musique = J()
+    @State private var analyse = J()
+    @State private var repasSante = J()
 
     var body: some View {
         Defile {
@@ -17,6 +19,13 @@ struct Accueil: View {
             if m.etat.maj.version.s != nil { BandeMaj() }
             if rien { PremierPas() }
             Fraicheur()
+            let bilans = Bilan.lit(analyse)
+            if !bilans.isEmpty { Grille(mini: 250) { ForEach(bilans) { b in Button { m.page = .analyses } label: { TuileBilan(b: b) }.buttonStyle(.plain) } } }
+            if !analyse.faits.l.isEmpty {
+                TitreGroupe("À retenir cette semaine")
+                CarteFaits(l: analyse.faits.l, max: 3)
+                TitreGroupe("Aujourd'hui")
+            }
             Grille(mini: 360) {
                 if sante.anneaux.donnees.b { Button { m.page = .sante } label: { CarteAnneaux(a: sante.anneaux).contentShape(Rectangle()) }.buttonStyle(.plain) }
                 if !sante.nuit.nul { Button { m.page = .sante } label: { CarteNuit(nuit: sante.nuit) }.buttonStyle(.plain) }
@@ -28,7 +37,14 @@ struct Accueil: View {
                         Button { m.seanceVoulue = s.id.t; m.page = .sport } label: { LigneSeance(s: s) }.buttonStyle(.plain)
                     }
                 }
-                resume("Repas cette semaine", "fork.knife", .repas, repas)
+                if repasSante.jours.i > 0 {
+                    Button { m.page = .repas } label: {
+                        Carte(titre: "Repas cette semaine", symbole: "fork.knife", couleur: Teinte.page(.repas), note: "moyenne par jour") {
+                            let x = repasSante.moyenne
+                            HStack(spacing: 24) { mini("Énergie", "\(nombre(x.kcal.n)) kcal"); mini("Protéines", "\(nombre(x.proteines.n)) g"); mini("Glucides", "\(nombre(x.glucides.n)) g"); mini("Lipides", "\(nombre(x.lipides.n)) g") }
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                } else { resume("Repas cette semaine", "fork.knife", .repas, repas) }
                 resume("Musique cette semaine", "music.note", .musique, musique)
             }
             if !sante.mesures.l.isEmpty {
@@ -37,9 +53,11 @@ struct Accueil: View {
                 Grille { ForEach(cles.compactMap { c in sante.mesures.l.first { $0.cle.t == c } }, id: \.cle.t) { x in Button { m.mesureVoulue = x.cle.t; m.page = .sante } label: { CarteMesure(x: x) }.buttonStyle(.plain) } }
             }
         }
-        .navigationTitle("Accueil")
+        .navigationTitle("Résumé")
         .task(id: m.vSante) {
             sante = (try? await Moteur.appel("sante.mesures")) ?? J()
+            analyse = (try? await Moteur.appel("analyse")) ?? J()
+            repasSante = (try? await Moteur.appel("repas.sante", ["periode": "week"])) ?? J()
             sport = (try? await Moteur.appel("sport.bilan", ["periode": "month"])) ?? J()
         }
         .task(id: m.vEtat) {
@@ -51,7 +69,7 @@ struct Accueil: View {
 
     private var rien: Bool { m.etat.sante.iphone.nul && m.etat.sante.vide.b && m.etat.sources.objet.values.allSatisfy { $0 is NSNull } }
 
-    private func mini(_ n: String, _ v: String) -> some View { VStack(alignment: .leading, spacing: 1) { Text(n).font(.caption).foregroundStyle(.secondary); Text(v).font(.title3.weight(.semibold)).monospacedDigit() } }
+    private func mini(_ n: String, _ v: String) -> some View { VStack(alignment: .leading, spacing: 1) { Text(n).font(.caption).foregroundStyle(.secondary); Text(v).font(.system(.title3, design: .rounded).weight(.semibold)).monospacedDigit() } }
 
     private var prochains: some View {
         Carte(titre: "Prochains rendez-vous", symbole: "calendar", couleur: Teinte.page(.calendrier)) {
@@ -112,5 +130,22 @@ struct BandeMaj: View {
                 }
             }
         }
+    }
+}
+
+/// Un score en bref, sur la page Résumé.
+struct TuileBilan: View {
+    let b: Bilan
+    var body: some View {
+        Carte {
+            HStack(spacing: 14) {
+                Jauge(b: b, taille: 56)
+                VStack(alignment: .leading, spacing: 3) {
+                    Label { Text(b.id == "charge" ? "Entraînement" : b.nom).lineLimit(1) } icon: { Image(systemName: b.symbole) }.font(.callout.weight(.semibold)).foregroundStyle(b.couleur)
+                    Label { Text(b.d.mot.t) } icon: { Image(systemName: b.signe).foregroundStyle(b.teinte) }.font(.title3.weight(.semibold))
+                }
+                Spacer(minLength: 0)
+            }
+        }.contentShape(Rectangle()).help(b.d.conseil.t).accessibilityElement(children: .combine)
     }
 }

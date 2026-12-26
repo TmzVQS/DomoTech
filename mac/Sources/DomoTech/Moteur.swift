@@ -1,6 +1,7 @@
 import CMoteur
 import Foundation
 import Observation
+import SwiftUI
 
 /// Valeur JSON renvoyée par le moteur, lue par nom : `r.total.km.d`.
 @dynamicMemberLookup
@@ -128,9 +129,9 @@ func duree(minutes m: Double) -> String { let t = Int(m.rounded()); return t < 6
 // ---------- État de l'appli ----------
 
 enum Page: String, CaseIterable, Hashable {
-    case accueil, sante, sport, repas, musique, calendrier, relier, journal, reglages
-    var nom: String { ["Accueil", "Santé", "Sport", "Repas", "Musique", "Calendrier", "Relier", "Journal", "Réglages"][Page.allCases.firstIndex(of: self)!] }
-    var symbole: String { ["house.fill", "heart.fill", "figure.run", "fork.knife", "music.note", "calendar", "iphone.gen3", "list.bullet", "gearshape.fill"][Page.allCases.firstIndex(of: self)!] }
+    case accueil, calendrier, analyses, sante, sport, repas, musique, relier, journal, reglages
+    var nom: String { ["Résumé", "Calendrier", "Analyses", "Santé", "Sport", "Repas", "Musique", "Relier", "Journal", "Réglages"][Page.allCases.firstIndex(of: self)!] }
+    var symbole: String { ["square.grid.2x2", "calendar", "chart.xyaxis.line", "heart", "figure.run", "fork.knife", "music.note", "iphone.gen3", "list.bullet", "gearshape"][Page.allCases.firstIndex(of: self)!] }
 }
 
 @MainActor @Observable
@@ -138,6 +139,8 @@ final class Modele {
     static let ici = Modele()
 
     var page: Page = .accueil
+    var barre = NavigationSplitViewVisibility.all
+    func basculeBarre() { barre = barre == .detailOnly ? .all : .detailOnly }
     var etat = J()
     var pret = false
     /// Message plein écran (moteur non démarré, ancienne appli ouverte).

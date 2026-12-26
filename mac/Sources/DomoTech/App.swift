@@ -11,9 +11,11 @@ struct DomoTechApp: App {
                 CommandGroup(replacing: .appSettings) { Button("Réglages…") { Fenetre.montre(.reglages) }.keyboardShortcut(",") }
                 CommandGroup(replacing: .newItem) { Button("Ajouter une sauvegarde…") { Fenetre.choisitFichiers() }.keyboardShortcut("o") }
                 CommandGroup(replacing: .help) { Button("Page du projet") { NSWorkspace.shared.open(URL(string: "https://github.com/TmzVQS/DomoTech")!) } }
+                CommandGroup(after: .newItem) { Button("Demander à l'iPhone") { Reveil.ici.demandeSante() }.keyboardShortcut("r") }
+                CommandGroup(after: .sidebar) { Button("Afficher ou masquer la barre latérale") { Modele.ici.basculeBarre() }.keyboardShortcut("s", modifiers: [.command, .control]) }
                 CommandMenu("Aller") {
                     ForEach(Array(Page.allCases.enumerated()), id: \.element) { i, p in
-                        Button(p.nom) { Fenetre.montre(p) }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)")))
+                        if i < 9 { Button(p.nom) { Fenetre.montre(p) }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)"))) } else { Button(p.nom) { Fenetre.montre(p) } }
                     }
                 }
             }
@@ -56,7 +58,14 @@ final class Delegue: NSObject, NSApplicationDelegate, NSMenuDelegate {
             etat.isEnabled = false
             m.addItem(etat)
             m.addItem(.separator())
-            for p in [Page.accueil, .sante, .sport, .calendrier, .relier] {
+            if !e.sante.iphone.nul {
+                let d = NSMenuItem(title: "Demander à l'iPhone", action: Reveil.ici.aPortee ? #selector(demande) : nil, keyEquivalent: "")
+                d.target = self
+                if !Reveil.ici.aPortee { d.toolTip = "L'iPhone n'est pas à portée de Bluetooth" }
+                m.addItem(d)
+                m.addItem(.separator())
+            }
+            for p in [Page.accueil, .analyses, .sante, .sport, .repas, .calendrier, .relier] {
                 let i = NSMenuItem(title: p == .accueil ? "Ouvrir DomoTech" : p.nom, action: #selector(ouvre(_:)), keyEquivalent: "")
                 i.target = self
                 i.representedObject = p.rawValue
@@ -66,6 +75,7 @@ final class Delegue: NSObject, NSApplicationDelegate, NSMenuDelegate {
             m.addItem(NSMenuItem(title: "Quitter DomoTech", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         }
     }
+    @MainActor @objc private func demande() { Reveil.ici.demandeSante() }
     @MainActor @objc private func ouvre(_ i: NSMenuItem) { Fenetre.montre((i.representedObject as? String).flatMap(Page.init)) }
 }
 
@@ -79,14 +89,10 @@ enum Fenetre {
         if let p { Modele.ici.page = p }
         if fenetre == nil {
             let h = NSHostingController(rootView: Racine())
-            h.sceneBridgingOptions = .title
+            h.sceneBridgingOptions = [.title, .toolbars]
             let f = NSWindow(contentViewController: h)
             f.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
             f.title = "DomoTech"
-            let barre = NSToolbar(identifier: "principale")
-            barre.delegate = garde
-            barre.displayMode = .iconOnly
-            f.toolbar = barre
             f.toolbarStyle = .unified
             f.minSize = NSSize(width: 780, height: 560)
             f.setContentSize(NSSize(width: 1180, height: 780))
@@ -110,11 +116,7 @@ enum Fenetre {
         if o.runModal() == .OK { let l = o.urls; Task { await Modele.ici.importe(l) } }
     }
 
-    private final class Garde: NSObject, NSWindowDelegate, NSToolbarDelegate {
-        func toolbarDefaultItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] { [.toggleSidebar, .sidebarTrackingSeparator] }
-        func toolbarAllowedItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] { [.toggleSidebar, .sidebarTrackingSeparator] }
-        func toolbar(_ t: NSToolbar, itemForItemIdentifier i: NSToolbarItem.Identifier, willBeInsertedIntoToolbar f: Bool) -> NSToolbarItem? { nil }
-
+    private final class Garde: NSObject, NSWindowDelegate {
         func windowWillClose(_ n: Notification) {
             MainActor.assumeIsolated {
                 fenetre?.contentViewController = nil
@@ -142,22 +144,24 @@ struct Racine: View {
     }
 
     private var interieur: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $m.barre) {
             List(selection: Binding(get: { m.page }, set: { if let p = $0 { m.page = p } })) {
-                Section { ligne(.accueil); ligne(.calendrier) }
+                Section { ligne(.accueil); ligne(.analyses); ligne(.calendrier) }
                 Section("Ma santé") { ligne(.sante); ligne(.sport); ligne(.repas) }
                 Section("Mes écoutes") { ligne(.musique) }
                 Section("DomoTech") { ligne(.relier); ligne(.journal); ligne(.reglages) }
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 195, max: 240)
             .safeAreaInset(edge: .bottom) { pied }
+            .toolbar(removing: .sidebarToggle)
         } detail: {
             Group {
                 switch m.page {
                 case .accueil: Accueil()
+                case .analyses: Analyses()
                 case .sante: Sante()
                 case .sport: Sport()
-                case .repas: Rapport(source: "nutrifood", appli: "NutriFood").id("repas")
+                case .repas: Repas()
                 case .musique: Rapport(source: "melodyx", appli: "MéloDyx").id("musique")
                 case .calendrier: Calendrier()
                 case .relier: Relier()
@@ -166,6 +170,8 @@ struct Racine: View {
                 }
             }
             .background(Teinte.fond)
+            .toolbar { BoutonBarre() }
+            .toolbar { ToolbarItem(placement: .primaryAction) { if !m.etat.sante.iphone.nul && [.accueil, .analyses, .sante, .sport, .repas].contains(m.page) { BoutonDemande() } } }
         }
         .dropDestination(for: URL.self) { l, _ in Task { await m.importe(l) }; return true } isTargeted: { survol = $0 }
         .overlay { if survol { RoundedRectangle(cornerRadius: 12).strokeBorder(.tint, lineWidth: 3).padding(6).allowsHitTesting(false) } }
@@ -258,6 +264,7 @@ enum Essai {
         guard let f = lit("CAPTURE") else { return }
         Task {
             if let s = lit("ATTENTE").flatMap(Double.init) { try? await Task.sleep(for: .seconds(s)) } else { try? await Task.sleep(for: .seconds(4)) }
+            if lit("BARRE") != nil { Modele.ici.basculeBarre(); try? await Task.sleep(for: .seconds(4)); func l(_ v: NSView) { if let s = v as? NSSplitView { print("volets", s.arrangedSubviews.map { "\($0.frame) \($0.isHidden)" }) }; v.subviews.forEach(l) }; Fenetre.fenetre?.contentView.map(l) }
             print("barre", Fenetre.fenetre?.toolbar?.items.map(\.itemIdentifier.rawValue) ?? ["aucune"], "fenetre", Fenetre.fenetre?.windowNumber ?? 0)
             fflush(stdout)
             if let v = (Fenetre.fenetre?.attachedSheet ?? Fenetre.fenetre)?.contentView?.superview ?? Fenetre.fenetre?.contentView, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) {

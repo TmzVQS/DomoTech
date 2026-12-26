@@ -24,6 +24,7 @@ struct Rapport: View {
             }
         }
         .navigationTitle(source == "nutrifood" ? "Repas" : "Musique")
+        .toolbar { if r.etat.t == "pret" { ChoixPeriode(periode: $periode, jour: true) } }
         .task(id: "\(periode) \(Jour.texte(jour)) \(incompletes) \(m.vEtat)") {
             #if DEBUG
             if r.nul, let p = Essai.lit("PERIODE") { periode = p }
@@ -38,11 +39,10 @@ struct Rapport: View {
         let graphes = x.charts.l
         return Defile {
             HStack(spacing: 12) {
-                Picker("Période", selection: $periode) { Text("Jour").tag("day"); Text("Semaine").tag("week"); Text("Mois").tag("month"); Text("Année").tag("year") }.pickerStyle(.segmented).labelsHidden().fixedSize()
-                if source == "nutrifood" { Toggle("Compter les journées incomplètes", isOn: $incompletes).toggleStyle(.checkbox) }
-                Spacer()
+                Navigation(titre: r.titre.t, dernier: r.dernier.b, bouge: { d in jour = min(Jour.aujourdhui, Jour.plus(jour, d, ["day": .day, "week": .weekOfYear, "month": .month][periode] ?? .year)) }, aujourdhui: { jour = Jour.aujourdhui })
+                Spacer(minLength: 8)
+                if source == "nutrifood" { Toggle("Journées incomplètes", isOn: $incompletes).toggleStyle(.checkbox).help("Compter aussi les journées incomplètes") }
             }
-            Navigation(titre: r.titre.t, dernier: r.dernier.b, bouge: { d in jour = min(Jour.aujourdhui, Jour.plus(jour, d, ["day": .day, "week": .weekOfYear, "month": .month][periode] ?? .year)) }, aujourdhui: { jour = Jour.aujourdhui })
             if !x.recap.l.isEmpty {
                 Carte(titre: "Récapitulatif") {
                     ForEach(x.recap.textes, id: \.self) { t in HStack(alignment: .firstTextBaseline, spacing: 8) { Circle().fill(.tint).frame(width: 5, height: 5).offset(y: -3); Text(t).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) } }
@@ -53,7 +53,7 @@ struct Rapport: View {
                     Carte {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(k.label.t).font(.callout).foregroundStyle(.secondary).lineLimit(2)
-                            HStack(alignment: .firstTextBaseline, spacing: 4) { Text(k.value.t).font(.title2.weight(.semibold)).monospacedDigit(); Text(k.unit.t).foregroundStyle(.secondary) }.lineLimit(1).minimumScaleFactor(0.7)
+                            HStack(alignment: .firstTextBaseline, spacing: 4) { Text(k.value.t).font(.chiffre).monospacedDigit(); Text(k.unit.t).foregroundStyle(.secondary) }.lineLimit(1).minimumScaleFactor(0.7)
                             if let d = k.delta.d { Evolution(v: d, sens: k.better.i).help("Par rapport à \(r.precedent.t)") }
                         }
                     }

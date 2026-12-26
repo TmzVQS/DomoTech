@@ -135,10 +135,6 @@ struct Fraicheur: View {
             HStack(spacing: 8) {
                 if m.etat.sante.recoit.b || r.demande != nil { ProgressView().controlSize(.small) }
                 Text(texte).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                Button { r.demandeSante() } label: { Label("Demander à l'iPhone", systemImage: "arrow.clockwise") }
-                    .disabled(m.etat.sante.recoit.b || !r.aPortee).keyboardShortcut("r")
-                    .help(r.aPortee ? "Réveille Moni-vie sur l'iPhone, qui envoie ses données (⌘R)" : "L'iPhone n'est pas à portée de Bluetooth : ouvrez Moni-vie dessus, il enverra tout seul")
             }
         }
     }
@@ -152,5 +148,16 @@ struct Fraicheur: View {
         let recu = m.etat.sante.recu.dt.map { "Données de l'iPhone reçues \(Jour.court($0)) à \(Jour.ecrit($0, "HH:mm"))." } ?? "Rien reçu de l'iPhone pour l'instant."
         if let p = r.probleme { return recu + " " + p }
         return r.aPortee ? recu : recu + " L'iPhone n'est pas à portée : ouvrez Moni-vie dessus pour mettre à jour."
+    }
+}
+
+/// Dans la barre d'outils : demande ses données à l'iPhone.
+struct BoutonDemande: View {
+    @Bindable var m = Modele.ici
+    @Bindable var r = Reveil.ici
+    var body: some View {
+        Button { r.demandeSante() } label: { Label("Demander à l'iPhone", systemImage: "arrow.clockwise") }
+            .disabled(m.etat.sante.recoit.b || !r.aPortee)
+            .help(r.aPortee ? "Demander ses données à l'iPhone (⌘R)" : "L'iPhone n'est pas à portée de Bluetooth : ouvrez Moni-vie dessus, il enverra tout seul")
     }
 }

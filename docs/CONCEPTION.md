@@ -530,7 +530,7 @@ Photos** (AirDrop suffit). L'appli Rust reste l'appli de Mac/Linux/Windows sur `
   SwiftUI, Swift Charts, MapKit. Une correction du moteur va d'abord dans `bureau/`, sur les deux branches.
 - **Même dossier de réglages, trousseau, port et sauvegardes** que l'appli Rust : les téléphones restent reliés, mais une
   seule des deux peut tourner (verrou `instance`).
-- **Santé** : HealthKit n'existe pas sur Mac, donc c'est Moni-vie iPhone (≥ 1.6.0) qui envoie. Rangée dans
+- **Santé** : HealthKit n'existe pas sur Mac, donc c'est Moni-vie iPhone (≥ 1.7.0) qui envoie. Rangée dans
   `sante/sante.dat` et `sante/traces/`, AES-256-GCM, clé dans le trousseau. Clé perdue = renvoyer depuis l'iPhone.
 - **Protocole iPhone v2** (port 47823, `_domotech._tcp`, écrit en tête de `mac/moteur/src/iphone.rs`, côté iPhone dans
   `MacLink.swift`) : l'iPhone s'engage sur sa clé (empreinte) avant de voir celle du Mac, puis code à 6 chiffres à
@@ -557,6 +557,17 @@ Photos** (AirDrop suffit). L'appli Rust reste l'appli de Mac/Linux/Windows sur `
   Bluetooth (`Reveil.swift`) auquel Moni-vie reste abonnée ; il n'envoie qu'un octet (1 santé, 2 calendrier), avec des
   identifiants tirés de la clé du jumelage. iPhone verrouillé : Santé est illisible, la demande est refaite toutes les
   2 minutes pendant 30 minutes. Impossible à essayer au simulateur (pas de Bluetooth).
+- **Plusieurs Mac (Moni-vie iPhone ≥ 1.7.0)** : l'iPhone garde un jumelage par Mac et envoie à chacun ; un seul Mac remplit son
+  calendrier. Relier de nouveau le même Mac remplace l'ancien jumelage.
+- **Repas venus de Santé (2.2.0)** : MyFitnessPal, Bevel, Yazio… écrivent dans Santé ; Moni-vie envoie chaque aliment
+  (`<Food …/>`) et les totaux du jour. `mac/moteur/src/repas.rs` ; les totaux de Santé font foi, les aliments servent au détail.
+  La page Repas choisit entre Santé et NutriFood quand les deux existent.
+- **Analyses (2.2.0, `mac/moteur/src/analyse.rs`)** : récupération, sommeil, charge (TRIMP de Banister, 7 jours contre 28), énergie
+  et poids, faits de la semaine, liens entre habitudes et mesures. Règles : comparer la personne à elle-même ; ne rien afficher
+  sans assez de jours ; un lien doit résister au hasard (Spearman sur l'écart à la tendance de 4 semaines, nombre de jours corrigé
+  de l'autocorrélation, Benjamini-Hochberg à 5 %) et se dit « va ensemble », jamais « cause ».
+- **Apparence (2.2.0)** : barre d'outils de SwiftUI (`sceneBridgingOptions`), donc le verre de macOS 26 et plus. Dans cette
+  fenêtre gérée à la main, ni le bouton de la barre latérale ni celui de retour ne sont fournis : `BoutonBarre` et `PageOuverte`.
 - **Essais** : `ESSAI=1 mac/build.sh release` garde les variables `ENTREPOT_*` (`PAGE`, `TAILLE`, `CAPTURE`, `MESURE`,
   `PERIODE`, `JUMELAGE`…) ; toujours avec un `HOME` à part. `cargo run --example sante_demo` invente 400 jours de santé.
   Les tests ne doivent jamais lire le vrai trousseau (macOS ouvre une fenêtre et le test attend).

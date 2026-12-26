@@ -40,7 +40,8 @@ struct Sport: View {
                 else { page }
             }
             .navigationTitle("Sport")
-            .navigationDestination(for: String.self) { Seance(id: $0) }
+            .toolbar { if !r.connus.l.isEmpty { ChoixPeriode(periode: $periode) } }
+            .navigationDestination(for: String.self) { Seance(id: $0).modifier(PageOuverte { if !chemin.isEmpty { chemin.removeLast() } }) }
         }
         .task(id: "\(periode) \(Jour.texte(jour)) \(sport) \(m.vSante)") {
             #if DEBUG
@@ -59,14 +60,14 @@ struct Sport: View {
 
     private var page: some View {
         Defile {
+            Fraicheur()
             HStack(spacing: 12) {
-                Picker("Période", selection: $periode) { Text("Semaine").tag("week"); Text("Mois").tag("month"); Text("Année").tag("year") }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                Navigation(titre: r.titre.t, dernier: (r.au.dt ?? .now) >= Jour.aujourdhui, bouge: { d in jour = min(Jour.aujourdhui, Jour.plus(jour, d, ["week": .weekOfYear, "month": .month][periode] ?? .year)) }, aujourdhui: { jour = Jour.aujourdhui })
+                Spacer(minLength: 8)
                 if r.connus.l.count > 1 || !sport.isEmpty {
                     Picker("Sport", selection: $sport) { Text("Tous les sports").tag(""); ForEach(r.connus.l, id: \.sport.t) { Text($0.nom.t).tag($0.sport.t) } }.labelsHidden().fixedSize()
                 }
-                Spacer()
             }
-            Navigation(titre: r.titre.t, dernier: (r.au.dt ?? .now) >= Jour.aujourdhui, bouge: { d in jour = min(Jour.aujourdhui, Jour.plus(jour, d, ["week": .weekOfYear, "month": .month][periode] ?? .year)) }, aujourdhui: { jour = Jour.aujourdhui })
             Grille(mini: 165) {
                 kpi("Séances", r.total.seances.n, r.avant.seances.n, nombre(r.total.seances.n))
                 kpi("Durée", r.total.minutes.n, r.avant.minutes.n, duree(minutes: r.total.minutes.n))
@@ -120,7 +121,7 @@ struct Sport: View {
         Carte {
             VStack(alignment: .leading, spacing: 3) {
                 Text(nom).font(.callout).foregroundStyle(.secondary)
-                Text(t).font(.title2.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                Text(t).font(.chiffre).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                 if avant > 0 { Evolution(v: v / avant - 1, sens: 0).help("Par rapport à \(r.precedent.t)") } else { Text(" ").font(.caption) }
             }
         }
@@ -189,7 +190,7 @@ struct Seance: View {
     private static let zones: [(String, UInt32, UInt32)] = [("Très facile", 0x9fb9d8, 0x6d87a8), ("Facile", 0x5f93cf, 0x4f86c6), ("Modéré", 0x1f9e78, 0x26a883), ("Soutenu", 0xe58a1f, 0xe08a2a), ("Maximum", 0xd4403a, 0xe5605a)]
 
     var body: some View {
-        Defile(retour: true) {
+        Defile {
             if let erreur { Text(erreur).foregroundStyle(.secondary) }
             if !s.nul {
                 VStack(alignment: .leading, spacing: 2) {
@@ -230,7 +231,7 @@ struct Seance: View {
     }
 
     private func chiffre(_ nom: String, _ v: String) -> some View {
-        Carte { VStack(alignment: .leading, spacing: 2) { Text(nom).font(.caption).foregroundStyle(.secondary); Text(v).font(.title3.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7) } }
+        Carte { VStack(alignment: .leading, spacing: 2) { Text(nom).font(.caption).foregroundStyle(.secondary); Text(v).font(.system(.title3, design: .rounded).weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7) } }
     }
 
     private var carte: some View {

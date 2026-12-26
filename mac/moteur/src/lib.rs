@@ -6,6 +6,8 @@ pub mod export;
 pub mod iphone;
 pub mod maj;
 pub mod mesures;
+pub mod analyse;
+pub mod repas;
 pub mod sante;
 pub mod sport;
 pub mod tableau;
@@ -112,11 +114,14 @@ fn demarre(rappel: Rappel) -> Result<Value> {
             })
         },
     };
-    match std::net::TcpListener::bind(("0.0.0.0", iphone::PORT)).and_then(|l| { l.set_nonblocking(true)?; Ok(l) }) {
+    // Essais : deux Mac sur un seul (port et nom à part), sans s'annoncer sur le Wi-Fi
+    let essai = std::env::var("ENTREPOT_PORT_IPHONE").ok().and_then(|p| p.parse::<u16>().ok()).filter(|_| cfg!(debug_assertions));
+    if let (true, Ok(n)) = (essai.is_some(), std::env::var("ENTREPOT_NOM")) { *iph.nom.write().unwrap() = n; }
+    match std::net::TcpListener::bind(("0.0.0.0", essai.unwrap_or(iphone::PORT))).and_then(|l| { l.set_nonblocking(true)?; Ok(l) }) {
         Ok(l) => {
             let app = iphone::router(iph.clone());
             rt.spawn(async move { if let Ok(l) = tokio::net::TcpListener::from_std(l) { let _ = axum::serve(iphone::Porte::new(l), app).await; } });
-            if let Some(d) = &marche.mdns { let _ = annonce(d, &id.nom); }
+            if let (Some(d), None) = (&marche.mdns, essai) { let _ = annonce(d, &id.nom); }
         }
         Err(e) => { *erreur_iphone.lock().unwrap() = Some(format!("port {} occupé ({e})", iphone::PORT)); }
     }
@@ -184,6 +189,8 @@ fn reprend_historique(force: bool) -> Vec<String> {
     dit
 }
 
+static ANALYSE: Mutex<Option<(String, Value, Arc<sante::Vue>)>> = Mutex::new(None);
+
 fn source(a: &Value) -> Result<Source> { a["source"].as_str().and_then(Source::from_id).context("appli inconnue") }
 
 fn appel(texte: &str) -> Result<Value> {
@@ -228,6 +235,16 @@ fn appel(texte: &str) -> Result<Value> {
             }
             json!(reprend_historique(true))
         }
+        "analyse" => {
+            let v = vue()?;
+            // Toutes les séries sont relues : gardé tant que rien n'a changé
+            let nutri = match datasets::latest(&m.store, Source::NutriFood) { Ok((datasets::Loaded::NutriFood(d), f)) => Some((d, f)), _ => None };
+            let cle = format!("{auj} {} {:p}", nutri.as_ref().map(|n| n.1.as_str()).unwrap_or(""), std::sync::Arc::as_ptr(&v));
+            let mut g = ANALYSE.lock().unwrap();
+            if g.as_ref().is_none_or(|x| x.0 != cle) { *g = Some((cle, analyse::bilan(&v, nutri.as_ref().map(|n| &*n.0), auj), v.clone())); }
+            g.as_ref().unwrap().1.clone()
+        }
+        "repas.sante" => repas::bilan(&*vue()?, periode(Period::Week), jour("date").unwrap_or(auj).min(auj), auj),
         "sante.efface" => {
             // Efface tout ce que ce Mac garde de la santé (l'iPhone et les sauvegardes ne sont pas touchés)
             let mut g = m.iphone.coffre.write().unwrap();
@@ -356,7 +373,7 @@ fn etat(m: &Moteur) -> Value {
         "telephoneVu": s.phone_seen.map(|t| t.timestamp_millis()), "journal": s.journal.iter().take(200).map(|(t, x)| json!({ "date": t.timestamp_millis(), "texte": x })).collect::<Vec<_>>(),
         "sources": Source::ALL.iter().map(|x| (x.id().to_string(), dernier(*x).unwrap_or(Value::Null))).collect::<serde_json::Map<_, _>>(),
         "sante": match g.as_ref() {
-            Ok(c) => json!({ "ouvert": true, "iphone": c.donnees.lien.as_ref().map(|l| &l.nom), "recu": c.donnees.recu, "resume": c.donnees.resume, "vide": c.vue().jours.is_empty() && c.vue().seances.is_empty(),
+            Ok(c) => json!({ "ouvert": true, "iphone": c.donnees.lien.as_ref().map(|l| &l.nom), "recu": c.donnees.recu, "resume": c.donnees.resume, "vide": c.vue().jours.is_empty() && c.vue().seances.is_empty(), "repas": repas::connus(&c.vue()),
                 "repris": c.donnees.repris, "recoit": *m.recoit_iphone.lock().unwrap(), "erreur": *m.erreur_iphone.lock().unwrap() }),
             Err(e) => json!({ "ouvert": false, "vide": true, "repris": {}, "recoit": false, "resume": "", "erreur": e }),
         },

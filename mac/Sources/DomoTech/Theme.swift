@@ -11,7 +11,7 @@ enum Teinte {
     }
     static let fond = deux(0xf5f5f7, 0x1c1c1e)
     static let carte = deux(0xffffff, 0x2c2c2e)
-    static let trait = deux(0xe3e3e8, 0x3a3a3c)
+    static let trait = deux(0xe3e3e8, 0x3f3f42)
     static let piste = deux(0xe8e8ed, 0x3a3a3c)
     static let bien = deux(0x1f8a3b, 0x30d158)
     static let attention = deux(0xc96a00, 0xff9f0a)
@@ -25,6 +25,7 @@ enum Teinte {
         switch p {
         case .accueil, .relier: return deux(0x007aff, 0x0a84ff)
         case .sante, .musique: return deux(0xff2d55, 0xff375f)
+        case .analyses: return deux(0x8944ab, 0xbf5af2)
         case .sport: return deux(0xf06a00, 0xff9f0a)
         case .repas: return deux(0x28a745, 0x30d158)
         case .calendrier: return deux(0x5856d6, 0x7d7aff)
@@ -59,6 +60,40 @@ struct Famille: Identifiable, Hashable {
 
 // ---------- Briques communes ----------
 
+extension Font {
+    /// Grands chiffres, arrondis comme dans Santé et Forme.
+    static let chiffre = Font.system(.title2, design: .rounded).weight(.semibold)
+}
+
+/// Page ouverte depuis une autre : retour, dans la barre d'outils.
+struct PageOuverte: ViewModifier {
+    let retour: () -> Void
+    func body(content: Content) -> some View {
+        content.frame(maxWidth: .infinity, maxHeight: .infinity).background(Teinte.fond).navigationBarBackButtonHidden().toolbar {
+            BoutonBarre()
+            ToolbarItem(placement: .navigation) { Button(action: retour) { Label("Retour", systemImage: "chevron.backward") }.keyboardShortcut("[").help("Revenir (⌘[)") }
+        }
+    }
+}
+
+/// Afficher ou masquer la barre latérale.
+struct BoutonBarre: ToolbarContent {
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .navigation) { Button { Modele.ici.basculeBarre() } label: { Label("Barre latérale", systemImage: "sidebar.leading") }.help("Afficher ou masquer la barre latérale") }
+    }
+}
+
+/// Choix de la période, dans la barre d'outils.
+struct ChoixPeriode: ToolbarContent {
+    @Binding var periode: String
+    var jour = false
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            Picker("Période", selection: $periode) { if jour { Text("Jour").tag("day") }; Text("Semaine").tag("week"); Text("Mois").tag("month"); Text("Année").tag("year") }.pickerStyle(.segmented).labelsHidden().fixedSize()
+        }
+    }
+}
+
 struct Carte<C: View>: View {
     var titre: String?
     var symbole: String?
@@ -70,7 +105,7 @@ struct Carte<C: View>: View {
             if let titre {
                 HStack(spacing: 6) {
                     if let symbole { Image(systemName: symbole).foregroundStyle(couleur) }
-                    Text(titre).font(.headline)
+                    Text(titre).font(.headline).lineLimit(1)
                     Spacer(minLength: 8)
                     if let note { Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 }
@@ -78,20 +113,16 @@ struct Carte<C: View>: View {
             contenu
         }
         .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Teinte.carte, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Teinte.trait, lineWidth: 0.5) }
+        .background(Teinte.carte, in: .rect(cornerRadius: 18, style: .continuous))
     }
 }
 
 /// Page qui défile, avec une largeur maximale confortable.
 struct Defile<C: View>: View {
-    /// Page ouverte depuis une autre : montre le bouton de retour.
-    var retour = false
-    @Environment(\.dismiss) private var ferme
     @ViewBuilder var contenu: C
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if retour { Button { ferme() } label: { Label("Retour", systemImage: "chevron.left") }.buttonStyle(.link).keyboardShortcut("[").help("Revenir (⌘[)") }
                 contenu
             }
                 .padding(20).frame(maxWidth: 1280).frame(maxWidth: .infinity)
@@ -146,10 +177,10 @@ struct Navigation: View {
     var body: some View {
         HStack(spacing: 8) {
             Button { bouge(-1) } label: { Image(systemName: "chevron.left") }.help("Avant").accessibilityLabel("Période d'avant")
-            Text(titre).font(.headline).lineLimit(1)
+            Text(titre).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.8)
             Button { bouge(1) } label: { Image(systemName: "chevron.right") }.disabled(dernier).help("Après").accessibilityLabel("Période d'après")
-            if !dernier, let aujourdhui { Button("Aujourd'hui", action: aujourdhui).font(.callout) }
-        }
+            if !dernier, let aujourdhui { Button("Aujourd'hui", action: aujourdhui) }
+        }.buttonBorderShape(.circle)
     }
 }
 

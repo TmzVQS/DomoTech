@@ -3,9 +3,11 @@
 > ## 🍎 Branche `macOS` : DomoTech pour Mac, en Swift
 >
 > Une vraie appli Mac (SwiftUI) avec tes données de l'**iPhone et de l'Apple Watch** : **Santé** (anneaux, sommeil,
-> cœur, poids, tendances…), **Sport** (séances, tracés, records), **Repas** (NutriFood), **Musique** (MéloDyx) et
-> **Calendrier** (Calendrimoi). Rien ne passe par Internet : l'iPhone envoie au Mac par le Wi-Fi, chiffré.
+> cœur, poids, tendances…), **Sport** (séances, tracés, records), **Repas** (NutriFood, ou une appli qui écrit dans Santé comme MyFitnessPal), **Musique** (MéloDyx) et
+> **Calendrier** (Calendrimoi). L'onglet **Analyses** dit où tu en es (récupération, sommeil, charge d'entraînement, énergie), ce
+> qui a changé cette semaine et ce qui va ensemble dans tes habitudes. Rien ne passe par Internet : l'iPhone envoie au Mac par le Wi-Fi, chiffré.
 >
+> <img src="docs/captures/mac-resume.png" width="49%" alt="Résumé"> <img src="docs/captures/mac-analyses.png" width="49%" alt="Analyses">
 > <img src="docs/captures/mac-sante.png" width="49%" alt="Santé"> <img src="docs/captures/mac-nuit.png" width="49%" alt="Une nuit">
 > <img src="docs/captures/mac-sport.png" width="49%" alt="Sport"> <img src="docs/captures/mac-repas.png" width="49%" alt="Repas">
 > <img src="docs/captures/mac-calendrier.png" width="49%" alt="Calendrier"> *(données inventées)*
@@ -18,8 +20,8 @@
 > 3. Quitte l'ancienne DomoTech (elles ne peuvent pas tourner ensemble). Réglages, sauvegardes et téléphones reliés sont repris.
 > 4. Si macOS demande l'accès au **trousseau**, choisis **Toujours autoriser** (tes mots de passe de sauvegarde y sont). Il
 >    peut le redemander après une mise à jour.
-> 5. Pour la santé : sur l'iPhone, installe [Moni-vie](https://github.com/TmzVQS/Monivie/tree/iOS) 1.6.0 ou plus récent. Sur le
->    Mac : **Relier › Relier l'iPhone** ; sur l'iPhone : **DomoTech sur Mac › Relier**. Vérifie que les deux codes sont identiques.
+> 5. Pour la santé : sur l'iPhone, installe [Moni-vie](https://github.com/TmzVQS/Monivie/tree/iOS) 1.7.0 ou plus récent. Sur le
+>    Mac : **Relier › Relier l'iPhone** ; sur l'iPhone : **Ajouter un appareil › DomoTech sur Mac** (à faire pour chaque Mac). Vérifie que les deux codes sont identiques.
 >    Tes rendez-vous iront aussi dans un calendrier « DomoTech » de l'iPhone, et **Demander à l'iPhone** met tes données à jour
 >    (accepte le Bluetooth sur les deux appareils).
 >
