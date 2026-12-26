@@ -24,5 +24,5 @@
   parcours de premier lancement testé comme un débutant avant chaque release.
 - Ne jamais committer de sauvegardes réelles ni de clés (`*.monivie`,
   `MeloDyx-*.json`, `Nutrifood-*.json`, `*.jks`, `keystore.properties`).
-- **Appli Mac en Swift** : branche `macOS` (dossier `mac/`, conception et publication décrites là-bas). Elle réutilise
-  `bureau/` comme moteur : reporter chaque correction de `bureau/` sur les deux branches.
+- **DomoTech-Swift** (Mac et iPhone) : projet à part depuis le 2026-12-26, TmzVQS/DomoTech-Swift (avant : branche `macOS`). Elle
+  réutilise une copie de `bureau/` comme moteur : reporter chaque correction dans les deux projets.
