@@ -25,3 +25,4 @@
   `MeloDyx-*.json`, `Nutrifood-*.json`, `*.jks`, `keystore.properties`).
 - **Branche `macOS`** : appli Mac en Swift (`mac/`), voir la dernière section de la conception. Publication :
   `mac/release.sh x.y.z "notes"` (étiquette `macos-v…`, jamais « latest »). Ne jamais committer `mac/*.cle`.
+  `bureau/` est commun avec `main` : reporter chaque correction sur les deux branches.

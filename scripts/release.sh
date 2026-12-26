@@ -50,7 +50,7 @@ fi
 git tag -a "v$VERSION" -m "Entrepôt MacDroid $VERSION"
 
 # Dernière vérification avant de publier : seuls des e-mails noreply
-if git log --format='%ae%n%ce' | grep -vq '@users.noreply.github.com'; then
+if [[ -n "$(git log --format='%ae%n%ce' | sort -u | grep -v '@users.noreply.github.com' || true)" ]]; then
   echo "Un commit contient une adresse non-noreply : publication annulée." >&2
   exit 1
 fi
