@@ -115,8 +115,8 @@ fn demarre(rappel: Rappel) -> Result<Value> {
         },
     };
     // Essais : deux Mac sur un seul (port et nom à part), sans s'annoncer sur le Wi-Fi
-    let essai = std::env::var("ENTREPOT_PORT_IPHONE").ok().and_then(|p| p.parse::<u16>().ok()).filter(|_| cfg!(debug_assertions));
-    if let (true, Ok(n)) = (essai.is_some(), std::env::var("ENTREPOT_NOM")) { *iph.nom.write().unwrap() = n; }
+    let essai = if cfg!(debug_assertions) { std::env::var("ENTREPOT_PORT_IPHONE").ok().and_then(|p| p.parse::<u16>().ok()) } else { None };
+    if cfg!(debug_assertions) && essai.is_some() && let Ok(n) = std::env::var("ENTREPOT_NOM") { *iph.nom.write().unwrap() = n; }
     match std::net::TcpListener::bind(("0.0.0.0", essai.unwrap_or(iphone::PORT))).and_then(|l| { l.set_nonblocking(true)?; Ok(l) }) {
         Ok(l) => {
             let app = iphone::router(iph.clone());
