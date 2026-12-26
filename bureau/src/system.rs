@@ -178,12 +178,26 @@ pub fn check_update() -> Option<Update> {
     if !newer(&tag, env!("CARGO_PKG_VERSION")) {
         return None;
     }
-    let asset = v["assets"].as_array().and_then(|a| {
-        a.iter().filter_map(|x| x["browser_download_url"].as_str()).find(|u| u.ends_with(asset_suffix())).map(str::to_string)
-    });
-    // Le paquet de ce système n'est pas (encore) joint à la version : rien à installer pour l'instant
+    let liens: Vec<&str> = v["assets"].as_array().map(|a| a.iter().filter_map(|x| x["browser_download_url"].as_str()).collect()).unwrap_or_default();
+    let asset = asset_in(&liens);
+    // Le paquet de ce système, ou sa signature, n'est pas (encore) joint à la version : rien à installer pour l'instant
     asset.as_ref()?;
     Some(Update { version: tag, url: v["html_url"].as_str().unwrap_or("").to_string(), notes: v["body"].as_str().unwrap_or("").to_string(), asset })
+}
+
+/// Le paquet de ce système, seulement si sa signature est jointe aussi.
+fn asset_in(liens: &[&str]) -> Option<String> {
+    liens.iter().find(|u| u.starts_with("https://github.com/") && u.ends_with(asset_suffix()) && liens.contains(&format!("{u}.sig").as_str())).map(|u| u.to_string())
+}
+
+/// Le fichier téléchargé est-il bien signé par l'auteur, pour cette version ? Sinon il est effacé et rien n'est installé.
+fn check_signature(u: &Update, url: &str, file: &std::path::Path) -> anyhow::Result<()> {
+    let r = (|| {
+        let sig = ureq::get(format!("{url}.sig")).header("User-Agent", USER_AGENT).call()?.body_mut().with_config().limit(1000).read_to_string()?;
+        crate::signature::verifie(url.rsplit('/').next().unwrap_or(""), &u.version, &std::fs::read(file)?, &sig, crate::signature::CLE)
+    })();
+    if r.is_err() { let _ = std::fs::remove_file(file); }
+    r
 }
 
 /// Télécharge [url] dans [dest], en signalant l'avancement (octets reçus, total).
@@ -225,6 +239,7 @@ pub fn install_update(u: &Update, progress: impl FnMut(u64, u64)) -> anyhow::Res
         let target = PathBuf::from(std::env::var("APPIMAGE").map_err(|_| anyhow::anyhow!("pas lancée depuis une AppImage"))?);
         let tmp = target.with_extension("nouvelle");
         download(url, &tmp, progress)?;
+        check_signature(u, url, &tmp)?;
         std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))?;
         std::fs::rename(&tmp, &target)?;
         std::process::Command::new(&target).spawn()?;
@@ -236,6 +251,7 @@ pub fn install_update(u: &Update, progress: impl FnMut(u64, u64)) -> anyhow::Res
         let exe = std::env::current_exe()?;
         let tmp = exe.with_extension("nouveau.exe");
         download(url, &tmp, progress)?;
+        check_signature(u, url, &tmp)?;
         let old = exe.with_extension("ancien.exe");
         let _ = std::fs::remove_file(&old);
         std::fs::rename(&exe, &old)?;
@@ -249,6 +265,7 @@ pub fn install_update(u: &Update, progress: impl FnMut(u64, u64)) -> anyhow::Res
         let (bundle, work) = mac_update_dirs()?;
         let zip_path = work.join("maj.zip");
         download(url, &zip_path, progress)?;
+        check_signature(u, url, &zip_path)?;
         replace_app(&zip_path, &work, &bundle)?;
     }
     #[allow(unreachable_code)]
@@ -339,6 +356,16 @@ pub fn open_url(url: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn update_needs_its_signature() {
+        let a = format!("https://github.com/x/DomoTech{}", asset_suffix());
+        let s = format!("{a}.sig");
+        assert_eq!(asset_in(&[&a, &s]), Some(a.clone()));
+        assert_eq!(asset_in(&[&a]), None, "sans signature, la version est ignorée");
+        let d = format!("https://ailleurs.example/DomoTech{}", asset_suffix());
+        assert_eq!(asset_in(&[&d, &format!("{d}.sig")]), None);
+    }
 
     #[test]
     fn versions_and_wake_window() {

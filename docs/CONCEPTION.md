@@ -508,3 +508,12 @@ MeloDyx pour iPhone envoie lui-même sa sauvegarde à l'ordinateur (pas de DomoT
 L'ordinateur garde une sauvegarde par jour **et par appareil** (`store::device_of` : le nom avant la date) et, pour
 les statistiques, fusionne la plus récente de chaque appareil (`melodyx::merge_texts`, mêmes règles que
 `docs/SYNCHRO.md` de MeloDyx : écoutes réunies par date + titre, totaux au plus grand, playlists réunies).
+
+## Mises à jour signées de l'appli Rust (1.3.3)
+
+Demande de l'utilisateur (2026-12-26) : l'appli Rust doit vérifier ses mises à jour. Chaque fichier d'ordinateur d'une version
+a son `.sig` : signature Ed25519 de « DomoTech {fichier} {version} » suivi du SHA-256 du contenu (`bureau/src/signature.rs`).
+Sans signature valable, rien n'est installé. La clé `mac/signature-maj.cle` est **sur le Mac de publication seulement** (jamais
+dans le dépôt ni dans GitHub Actions, à sauvegarder : perdue, plus aucune mise à jour automatique). `scripts/release.sh` crée
+donc un brouillon, attend les fichiers de GitHub Actions, les signe ici, puis publie. La 1.3.3 elle-même est encore installée
+par l'ancien code, qui ne vérifie pas ; la protection commence à la version suivante.

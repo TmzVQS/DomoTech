@@ -5,8 +5,10 @@
 #
 # - compile et signe l'APK localement (la clé ne quitte jamais ce Mac) ;
 # - met à jour la version (android/gradle.properties et bureau/Cargo.toml), committe, crée le tag v<version> ;
-# - pousse sur GitHub et publie la release avec l'APK ; l'action GitHub y ajoute ensuite
-#   les paquets de l'ordinateur (.dmg, .exe, .AppImage).
+# - pousse sur GitHub et prépare la release (brouillon, invisible) avec l'APK ; l'action GitHub y ajoute les paquets
+#   de l'ordinateur ;
+# - télécharge ces paquets, les signe avec mac/signature-maj.cle (sur ce Mac seulement), puis publie la release.
+#   Les applis installées refusent une mise à jour sans cette signature.
 set -euo pipefail
 
 VERSION="${1:-}"
@@ -19,6 +21,7 @@ fi
 cd "$(dirname "$0")/.."
 
 [[ -f android/keystore.properties ]] || { echo "android/keystore.properties manquant : impossible de signer." >&2; exit 1; }
+[[ -f mac/signature-maj.cle ]] || { echo "mac/signature-maj.cle manquant : impossible de signer les paquets de l'ordinateur." >&2; exit 1; }
 [[ -z "$(git status --porcelain)" ]] || { echo "Des modifications ne sont pas commitées." >&2; exit 1; }
 git rev-parse "v$VERSION" >/dev/null 2>&1 && { echo "Le tag v$VERSION existe déjà." >&2; exit 1; }
 
@@ -56,10 +59,28 @@ if [[ -n "$(git log --format='%ae%n%ce' | sort -u | grep -v '@users.noreply.gith
 fi
 
 git push --quiet origin HEAD "v$VERSION"
-if gh release view "v$VERSION" >/dev/null 2>&1; then
-  gh release upload "v$VERSION" "release/DomoTech-$VERSION.apk" --clobber
-  gh release edit "v$VERSION" --title "DomoTech $VERSION" --notes "${NOTES:-DomoTech $VERSION}"
-else
-  gh release create "v$VERSION" "release/DomoTech-$VERSION.apk" --title "DomoTech $VERSION" --notes "${NOTES:-DomoTech $VERSION}"
-fi
-echo "Release v$VERSION publiée. Les paquets de l'ordinateur arrivent dans quelques minutes (action GitHub « Appli bureau »)."
+TITRE="DomoTech $VERSION"
+gh release view "v$VERSION" >/dev/null 2>&1 || gh release create "v$VERSION" --draft --title "$TITRE" --notes "${NOTES:-$TITRE}"
+gh release upload "v$VERSION" "release/DomoTech-$VERSION.apk" --clobber
+
+echo "Paquets de l'ordinateur en construction sur GitHub (une dizaine de minutes)…"
+RUN=""
+for _ in $(seq 1 30); do
+  RUN="$(gh run list --workflow bureau.yml --commit "$(git rev-parse HEAD)" --event push --limit 1 --json databaseId -q '.[0].databaseId')"
+  [[ -n "$RUN" ]] && break; sleep 5
+done
+[[ -n "$RUN" ]] || { echo "La construction n'a pas démarré : release laissée en brouillon." >&2; exit 1; }
+# GitHub n'attribue pas toujours de machine (surtout les Mac) : jusqu'à trois essais
+for essai in 1 2 3; do
+  gh run watch "$RUN" --interval 15 --exit-status >/dev/null && break
+  [[ $essai = 3 ]] && { echo "Construction en échec : release laissée en brouillon." >&2; exit 1; }
+  gh run rerun "$RUN" --failed; sleep 15
+done
+
+PAQUETS=(DomoTech-Mac.zip DomoTech.exe DomoTech-x86_64.AppImage)
+DOSSIER="$(mktemp -d)"
+for p in "${PAQUETS[@]}"; do gh release download "v$VERSION" --pattern "$p" --dir "$DOSSIER"; done
+(cd bureau && cargo run --quiet --example signe -- ../mac/signature-maj.cle "$VERSION" "${PAQUETS[@]/#/$DOSSIER/}")
+gh release upload "v$VERSION" "${PAQUETS[@]/#/$DOSSIER/}" "$DOSSIER"/*.sig --clobber
+gh release edit "v$VERSION" --draft=false --latest --title "$TITRE" --notes "${NOTES:-$TITRE}" >/dev/null
+echo "Release v$VERSION publiée, paquets signés."

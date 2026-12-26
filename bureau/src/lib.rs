@@ -17,6 +17,7 @@ pub mod gallery;
 #[cfg(feature = "fenetre")]
 pub mod look;
 pub mod phrase;
+pub mod signature;
 pub mod system;
 pub mod calendar;
 #[cfg(feature = "fenetre")]
