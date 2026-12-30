@@ -23,7 +23,7 @@ pub fn keyring_entry(src: Source) -> Option<keyring::Entry> {
 /// Mot de passe connu (trousseau, ou variable d'essai en développement).
 pub fn password(src: Source) -> Option<String> {
     let dev = if cfg!(debug_assertions) { std::env::var("ENTREPOT_MDP_TEST").ok() } else { None };
-    dev.or_else(|| keyring_entry(src).and_then(|e| e.get_password().ok()))
+    dev.or_else(|| crate::secret::lit(src.id()).ok())
 }
 
 /// Données lues dans la dernière sauvegarde d'une appli.

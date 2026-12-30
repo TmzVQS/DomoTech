@@ -19,7 +19,7 @@ use std::sync::{Mutex, OnceLock};
 
 const MAGIC: &[u8] = b"CALMOI01";
 const ITERATIONS: u32 = 210_000;
-const KEYRING: (&str, &str) = ("Entrepot MacDroid", "calendrimoi");
+const SECRET: &str = "calendrimoi";
 
 #[derive(Debug)]
 pub enum Error {
@@ -85,10 +85,6 @@ pub fn encrypt(plain: &[u8], password: &str) -> Vec<u8> {
 
 // ---------- Mot de passe ----------
 
-pub fn keyring_entry() -> Option<keyring::Entry> {
-    keyring::Entry::new(KEYRING.0, KEYRING.1).ok()
-}
-
 /// Mot de passe lu une fois dans le trousseau, puis gardé en mémoire : sinon le trousseau est relu sans arrêt
 /// (et peut redemander l'autorisation).
 static PASSWORD: Mutex<Option<Option<String>>> = Mutex::new(None);
@@ -99,12 +95,12 @@ pub fn saved_password() -> Option<String> {
         && let Ok(p) = std::env::var("ENTREPOT_CALENDRIER_MDP") {
             return Some(p);
         }
-    PASSWORD.lock().unwrap().get_or_insert_with(|| keyring_entry().and_then(|e| e.get_password().ok())).clone()
+    PASSWORD.lock().unwrap().get_or_insert_with(|| crate::secret::lit(SECRET).ok()).clone()
 }
 
 /// Retient le mot de passe dans le trousseau. Faux si le trousseau refuse.
 pub fn remember_password(pw: &str) -> bool {
-    let ok = keyring_entry().is_some_and(|e| e.set_password(pw).is_ok());
+    let ok = crate::secret::retient(SECRET, pw).is_ok();
     if ok {
         *PASSWORD.lock().unwrap() = Some(Some(pw.to_string()));
     }

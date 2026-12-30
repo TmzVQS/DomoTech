@@ -2,6 +2,7 @@
 
 pub mod instance;
 pub mod pairing;
+pub mod secret;
 pub mod server;
 pub mod state;
 pub mod store;
