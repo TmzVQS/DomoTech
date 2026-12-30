@@ -74,6 +74,14 @@ impl Period {
         }
     }
 
+    /// Période d'avant, pour comparer. Tant que la période de `anchor` est en cours, seulement le même nombre de jours : le 3 du mois
+    /// se compare aux 3 premiers jours du mois d'avant, pas au mois entier.
+    pub fn previous_range(self, anchor: NaiveDate, today: NaiveDate) -> (NaiveDate, NaiveDate) {
+        let (from, to) = self.range(anchor);
+        let (pf, pt) = self.range(self.shift(anchor, -1));
+        if from <= today && today < to { (pf, pt.min(pf + (today - from))) } else { (pf, pt) }
+    }
+
     /// « avec la semaine d'avant »
     pub fn previous_label(self) -> &'static str {
         match self {
@@ -409,6 +417,10 @@ mod tests {
         assert_eq!(Period::Month.range(d).1, NaiveDate::from_ymd_opt(2026, 12, 31).unwrap());
         assert_eq!(Period::Month.shift(d, -1), NaiveDate::from_ymd_opt(2026, 11, 3).unwrap());
         assert_eq!(Period::Year.shift(d, 1).year(), 2027);
+        let j = |m, d| NaiveDate::from_ymd_opt(2026, m, d).unwrap();
+        assert_eq!(Period::Month.previous_range(j(12, 3), j(12, 3)), (j(11, 1), j(11, 3)));
+        assert_eq!(Period::Month.previous_range(j(11, 3), j(12, 3)), (j(10, 1), j(10, 31)));
+        assert_eq!(Period::Month.previous_range(j(3, 30), j(3, 30)), (j(2, 1), j(2, 28)));
         assert_eq!(Period::Month.title(d.with_day(1).unwrap(), d), "Décembre 2026");
         assert_eq!(num(1720.4, 0), "1\u{202f}720");
         assert_eq!(num(4.44, 1), "4,4");

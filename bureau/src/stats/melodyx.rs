@@ -217,9 +217,10 @@ fn in_range(d: &Data, from: NaiveDate, to: NaiveDate) -> Vec<&Listen> {
 
 pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate) -> Report {
     let (from, to) = period.range(anchor);
-    let (pf, pt) = period.range(period.shift(anchor, -1));
+    let (pf, pt) = period.previous_range(anchor, today);
     let cur = in_range(d, from, to);
-    let prev = in_range(d, pf, pt);
+    // La journée en cours ne se compare pas à la veille entière
+    let prev = if period == Period::Day && anchor == today { vec![] } else { in_range(d, pf, pt) };
     let mut r = Report::default();
     if cur.is_empty() {
         r.recap.push("Aucune écoute sur cette période.".into());

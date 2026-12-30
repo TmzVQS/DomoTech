@@ -240,7 +240,7 @@ const HIGHLIGHTS: [&str; 6] = ["steps", "sleep_total", "weight", "hr_resting", "
 
 pub fn report(d: &Data, period: Period, anchor: NaiveDate, today: NaiveDate) -> Report {
     let (from, to) = period.range(anchor);
-    let (pf, pt) = period.range(period.shift(anchor, -1));
+    let (pf, pt) = period.previous_range(anchor, today);
     let chart_to = to;
     let to = to.min(today);
     let mut r = Report::default();
